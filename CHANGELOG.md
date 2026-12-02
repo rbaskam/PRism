@@ -13,10 +13,27 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 ### Added
 
 - **Reviews at once**, under Settings → PR review: how many reviews Claude works on at the same time, from 1 to 4. It's 2 unless you change it, so one long review no longer holds up the rest. Questions, reply drafts and Fix with Claude share these runners. More take work straight away; fewer finish what they're doing first.
+- A **Stats** page in the sidebar, for the last 7, 30 or 90 days. It shows the pull requests you were asked to review, the reviews you submitted (approved, changes requested, commented) and how long you usually take, with a chart of each per day. For Claude it shows how many reviews it ran, how long it worked, how long a review usually takes, what it cost and how many findings you marked as not useful, per day and per repository. Every chart can be read with the arrow keys or shown as a table.
+- **Recently added** in the sidebar, above Recently viewed: the open pull requests you were asked to review, or that were opened, in the last week, newest first, with how long ago.
+- Settings → Appearance has a switch for each of the sidebar's lists, **Recently added** and **Recently viewed**, to hide the ones you don't use.
+- The sidebar shows what Claude is doing: how many reviews, questions, reply drafts and code changes are running and how many are waiting. Its menu lists what each runner is working on, the free runners and the queue in the order it will start, and opens the pull request on the right tab.
+- A queued review says where it is in line (**next in line**, **2nd in line**…), how many runners are busy and how long reviews of that repository usually take. A running review shows how far it is through that time, and says when it's taking longer than usual.
+- The **Review history** tab charts how the findings changed from one AI review to the next: the ones still open after each review, new ones on top, and the ones it saw resolved.
+- Pull requests in the lists show how many open AI findings they have of each severity, e.g. **1 Critical**, **2 High**.
+- My pull requests says when Claude is reviewing: **AI review running** (or queued) above the list, and on each repository when the list is grouped, so you can tell with the group collapsed.
+- Settings → PR review shows what the runners are doing right now, under the setting for how many there are.
 
 ### Changed
 
 - A queued review says it's waiting for a free review runner.
+- **Inbox** and **Settings** moved from the sidebar to icons in the header, next to the notifications bell. The Inbox icon counts what is unread. This leaves the sidebar to your pull requests.
+- The lists move smoothly. In the sidebar, a pull request you open glides to the top of Recently viewed instead of jumping there. In My pull requests and on a repository, pull requests fade in when they arrive, fade out when they leave and slide into place when the order changes. Nothing moves if your system asks for reduced motion.
+- My pull requests refreshes every ten seconds while Claude is reviewing one of them, so findings show up soon after it finishes.
+- What used to say "AI reviews running" in the sidebar now also counts the questions, reply drafts and code changes that share the runners.
+
+### Fixed
+
+- Pull requests in My pull requests and on a repository's page show **AI reviewing…**, **AI review queued** or **AI review failed** again. These badges never appeared.
 
 ## [0.25.0] - 2026-11-18
 

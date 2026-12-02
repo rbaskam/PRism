@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { severityStyles } from '@/lib/pull-requests';
 import { filterChipClass } from '@/lib/utils';
-import type { FindingSeverity, FindingStatus, PullRequest, PullRequestPermissions, ReviewFinding, ReviewRun } from '@/types';
+import type { FindingSeverity, FindingStatus, PullRequest, PullRequestPermissions, ReviewFinding, ReviewRun, TypicalReviewDuration } from '@/types';
 import { Link, router } from '@inertiajs/vue3';
 import { Check, FlagOff, Keyboard, Loader2, RotateCcw, SearchX, Sparkles, ThumbsDown, Wand2, X } from 'lucide-vue-next';
 import { computed, reactive, ref, watch } from 'vue';
@@ -21,6 +21,8 @@ const props = defineProps<{
     reviewRuns: ReviewRun[];
     permissions: PullRequestPermissions;
     reviewPrompt: string;
+    /** How long reviews usually take; null until enough have finished to say. */
+    typicalReviewDuration?: TypicalReviewDuration | null;
 }>();
 
 const emit = defineEmits<{
@@ -145,7 +147,12 @@ function resetFilters(): void {
 
 <template>
     <div class="space-y-4">
-        <ReviewRunStatus :pull-request="pullRequest" :review-runs="reviewRuns" :can-run-review="permissions.can_run_review" />
+        <ReviewRunStatus
+            :pull-request="pullRequest"
+            :review-runs="reviewRuns"
+            :can-run-review="permissions.can_run_review"
+            :typical-review-duration="typicalReviewDuration"
+        />
 
         <template v-if="findings.length > 0">
             <div class="flex flex-wrap items-center gap-x-5 gap-y-2">

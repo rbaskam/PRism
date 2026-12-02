@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CodeChangeTarget;
+use App\Enums\FindingSeverity;
 use App\Enums\FindingStatus;
 use App\Enums\ReviewAttention;
 use App\Enums\ReviewState;
@@ -43,6 +44,7 @@ use Illuminate\Support\Carbon;
  * @property ReviewState|null $my_review_state
  * @property Carbon|null $my_review_submitted_at
  * @property string|null $my_review_commit_sha
+ * @property Carbon|null $review_requested_at
  * @property bool $is_review_requested_from_me
  * @property bool $is_review_requested_directly
  * @property list<string>|null $requested_via_teams
@@ -89,6 +91,16 @@ class PullRequest extends Model
     public const RECENTLY_VIEWED_LIMIT = 5;
 
     /**
+     * How many pull requests the sidebar's "Recently added" list shows.
+     */
+    public const RECENTLY_ADDED_LIMIT = 5;
+
+    /**
+     * A pull request stops counting as recently added this long after it came to involve the user.
+     */
+    public const RECENTLY_ADDED_DAYS = 7;
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var list<string>
@@ -120,6 +132,7 @@ class PullRequest extends Model
         'my_review_state',
         'my_review_submitted_at',
         'my_review_commit_sha',
+        'review_requested_at',
         'is_review_requested_from_me',
         'is_review_requested_directly',
         'requested_via_teams',
@@ -158,6 +171,7 @@ class PullRequest extends Model
             'maintainer_can_modify' => 'boolean',
             'my_review_state' => ReviewState::class,
             'my_review_submitted_at' => 'datetime',
+            'review_requested_at' => 'datetime',
             'is_review_requested_from_me' => 'boolean',
             'is_review_requested_directly' => 'boolean',
             'requested_via_teams' => 'array',
@@ -305,6 +319,33 @@ class PullRequest extends Model
     }
 
     /**
+     * Scope the query to the open pull requests in tracked repositories that came to involve the user in the last
+     * week, newest first: by when their review was last asked for, or else when the pull request was opened.
+     *
+     * @param  Builder<PullRequest>  $query
+     */
+    public function scopeRecentlyAdded(Builder $query, bool $withAnsweredTeamRequests = false): void
+    {
+        $addedAt = 'coalesce(review_requested_at, github_created_at)';
+
+        $query->open()
+            ->involvingMe($withAnsweredTeamRequests)
+            ->whereHas('repository', fn (Builder $query) => $query->tracked())
+            ->whereRaw("{$addedAt} >= ?", [now()->subDays(self::RECENTLY_ADDED_DAYS)])
+            ->orderByRaw("{$addedAt} desc")
+            ->orderByDesc('id');
+    }
+
+    /**
+     * When the pull request came to involve the user: when their review was last asked for, or else when it was
+     * opened.
+     */
+    public function addedAt(): ?Carbon
+    {
+        return $this->review_requested_at ?? $this->github_created_at;
+    }
+
+    /**
      * Scope the query to pull requests the user hasn't snoozed, or whose snooze has ended.
      *
      * @param  Builder<PullRequest>  $query
@@ -368,13 +409,19 @@ class PullRequest extends Model
      */
     public function scopeWithFindingCounts(Builder $query): void
     {
+        $open = fn (Builder $query): Builder => $query
+            ->whereNull('resolved_at')
+            ->whereIn('status', [FindingStatus::New, FindingStatus::Read]);
+
         $query->withCount([
-            'findings as open_findings_count' => fn (Builder $query) => $query
-                ->whereNull('resolved_at')
-                ->whereIn('status', [FindingStatus::New, FindingStatus::Read]),
+            'findings as open_findings_count' => $open,
             'findings as unread_findings_count' => fn (Builder $query) => $query
                 ->whereNull('resolved_at')
                 ->where('status', FindingStatus::New),
+            // The open findings again per severity, so a list can show a critical one apart from a few low ones.
+            ...collect(FindingSeverity::cases())->mapWithKeys(fn (FindingSeverity $severity): array => [
+                "findings as open_{$severity->value}_findings_count" => fn (Builder $query) => $open($query)->where('severity', $severity),
+            ])->all(),
         ]);
     }
 

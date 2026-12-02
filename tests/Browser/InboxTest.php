@@ -82,3 +82,17 @@ it('opens a pull request notification in the app', function () {
         ->assertPathBeginsWith('/pull-requests/')
         ->assertNoJavaScriptErrors();
 });
+
+it('opens from the header, which counts what is unread', function () {
+    $page = visit('/')
+        ->assertSee('Add rate limiting')
+        ->assertAttribute('[data-header-link="inbox"]', 'aria-label', 'Inbox, 3 unread')
+        ->assertSeeIn('[data-header-link="inbox"] [data-header-count]', '3')
+        ->assertAttributeMissing('[data-header-link="inbox"]', 'aria-current');
+
+    clickOnce($page, '[data-header-link="inbox"]')
+        ->waitForText('Review requested')
+        ->assertPathIs('/inbox')
+        ->assertAttribute('[data-header-link="inbox"]', 'aria-current', 'page')
+        ->assertNoJavaScriptErrors();
+});

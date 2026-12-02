@@ -5,17 +5,24 @@ import { formatDuration, timeAgo } from '@/lib/pull-requests';
 import type { ReviewRun } from '@/types';
 import { ChevronRight, History, Loader2 } from 'lucide-vue-next';
 import ElapsedTime from './ElapsedTime.vue';
+import FindingCounts from './FindingCounts.vue';
 import MarkdownText from './MarkdownText.vue';
+import ReviewRunTrend from './ReviewRunTrend.vue';
 import { formatCost, formatDateTime, runStartedAt, runStatusStyles, shortSha, verdictStyles } from './utils';
 
-/** Every AI review of the pull request, newest first, with what it cost and the prompt it ran with. */
+/**
+ * Every AI review of the pull request, newest first, with what it cost and the prompt it ran with. Above them, once
+ * there are two completed reviews to compare, a chart of how the findings changed from one to the next.
+ */
 defineProps<{
     reviewRuns: ReviewRun[];
 }>();
 </script>
 
 <template>
-    <div>
+    <div class="space-y-4">
+        <ReviewRunTrend :review-runs="reviewRuns" />
+
         <div v-if="reviewRuns.length === 0" class="rounded-lg border border-dashed px-6 py-10 text-center">
             <History class="mx-auto size-8 text-muted-foreground/60" />
             <p class="mt-2 text-sm font-medium">No AI reviews yet</p>
@@ -36,17 +43,7 @@ defineProps<{
                 </div>
 
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    <template v-if="run.status === 'completed'">
-                        <span
-                            ><span class="font-semibold tabular-nums text-foreground">{{ run.new_findings_count }}</span> new</span
-                        >
-                        <span
-                            ><span class="font-semibold tabular-nums text-foreground">{{ run.repeated_findings_count }}</span> still present</span
-                        >
-                        <span
-                            ><span class="font-semibold tabular-nums text-foreground">{{ run.resolved_findings_count }}</span> resolved</span
-                        >
-                    </template>
+                    <FindingCounts v-if="run.status === 'completed'" :run="run" />
                     <span v-if="run.cost_usd != null" class="tabular-nums">{{ formatCost(run.cost_usd) }}</span>
                     <span v-if="run.duration_ms != null" class="tabular-nums">{{ formatDuration(run.duration_ms) }}</span>
                     <span v-if="run.model" class="font-mono">{{ run.model }}</span>

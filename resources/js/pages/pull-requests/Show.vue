@@ -29,6 +29,7 @@ import type {
     ReviewFinding,
     ReviewRun,
     SubmitReviewEvent,
+    TypicalReviewDuration,
 } from '@/types';
 import { Deferred, Head, router, usePage, usePoll } from '@inertiajs/vue3';
 import { useResizeObserver, useScroll } from '@vueuse/core';
@@ -48,6 +49,8 @@ const props = defineProps<{
     /** Comments on lines added to the review, posted when it's submitted. */
     pendingComments: PendingReviewComment[];
     reviewPrompt: string;
+    /** How long AI reviews usually take, to set expectations while one is queued or running; null until enough have finished. */
+    typicalReviewDuration: TypicalReviewDuration | null;
     permissions: PullRequestPermissions;
     /** Deferred: read live from GitHub after the page renders, which also refreshes the pull request. */
     conversation?: PullRequestConversation;
@@ -133,7 +136,7 @@ const unresolvedThreadCount = computed(() => props.conversation?.threads.filter(
  */
 const { start: startPolling, stop: stopPolling } = usePoll(
     3000,
-    { only: ['reviewRuns', 'findings', 'pullRequest', 'replyDrafts', 'codeQuestions', 'codeChanges'] },
+    { only: ['reviewRuns', 'findings', 'pullRequest', 'replyDrafts', 'codeQuestions', 'codeChanges', 'claudeActivity'] },
     { autoStart: false },
 );
 
@@ -320,6 +323,7 @@ function openPostDialog(finding: ReviewFinding): void {
                         :review-runs="reviewRuns"
                         :permissions="permissions"
                         :review-prompt="reviewPrompt"
+                        :typical-review-duration="typicalReviewDuration"
                         @post="openPostDialog"
                         @fix="(findingIds: number[]) => openFixDialog({ findingIds })"
                     />

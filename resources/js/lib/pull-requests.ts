@@ -157,3 +157,58 @@ export function formatDuration(milliseconds: number | null | undefined): string 
 
     return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
 }
+
+/** "45s", "12m", "3h 12m", "2d 4h": for totals too long to read as minutes and seconds. */
+export function formatLongDuration(milliseconds: number | null | undefined): string {
+    if (milliseconds == null) {
+        return '';
+    }
+
+    const totalMinutes = Math.round(milliseconds / 60000);
+
+    if (totalMinutes < 1) {
+        return `${Math.round(milliseconds / 1000)}s`;
+    }
+
+    if (totalMinutes < 60) {
+        return `${totalMinutes}m`;
+    }
+
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+
+    if (hours < 24) {
+        return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+    }
+
+    const days = Math.floor(hours / 24);
+
+    return hours % 24 > 0 ? `${days}d ${hours % 24}h` : `${days}d`;
+}
+
+/** "now", "5m", "2h", "3d": a time ago short enough for a sidebar row. */
+export function shortTimeAgo(iso: string | null | undefined): string {
+    if (!iso) {
+        return '';
+    }
+
+    const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+
+    if (minutes < 1) {
+        return 'now';
+    }
+
+    if (minutes < 60) {
+        return `${minutes}m`;
+    }
+
+    return minutes < 60 * 24 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / (60 * 24))}d`;
+}
+
+/** "1st", "2nd", "3rd", "4th", "11th", "22nd" */
+export function ordinal(position: number): string {
+    const lastTwo = position % 100;
+    const suffix = lastTwo >= 11 && lastTwo <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][position % 10] ?? 'th');
+
+    return `${position}${suffix}`;
+}

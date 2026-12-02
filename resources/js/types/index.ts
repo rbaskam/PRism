@@ -28,6 +28,34 @@ export interface RecentPullRequest {
     merged_at: string | null;
     /** An AI review found something new since the user last opened the pull request. */
     has_unseen_findings: boolean;
+    /** When it came to involve the user: when they were last asked to review it, or else when it was opened. */
+    added_at: string | null;
+}
+
+export type ClaudeTaskKind = 'review' | 'question' | 'reply' | 'change';
+
+/** A review, question, reply draft or code change that a review runner is working on, or that waits for one. */
+export interface ClaudeTask {
+    /** e.g. "review-12" */
+    id: string;
+    kind: ClaudeTaskKind;
+    pull_request_id: number;
+    /** e.g. "acme/api#42" */
+    reference: string;
+    title: string;
+    status: 'queued' | 'running';
+    /** When it started (running) or was queued. */
+    since: string | null;
+}
+
+/** What Claude's review runners are doing right now. */
+export interface ClaudeActivity {
+    /** How many run at once (Settings → PR review). */
+    runners: number;
+    /** Longest running first. */
+    running: ClaudeTask[];
+    /** Next to start first. */
+    queued: ClaudeTask[];
 }
 
 export interface GithubUser {
@@ -58,12 +86,13 @@ export interface SharedData {
         unread_inbox: number;
         /** Alerts under the bell in the header that haven't been read. */
         unread_alerts: number;
-        active_reviews: number;
-        /** Pull requests Claude is reviewing right now, oldest first. */
-        reviewing: { pull_request_id: number; reference: string; title: string; status: 'queued' | 'running' }[];
     };
+    /** The reviews, questions, reply drafts and code changes Claude is working on, and the ones waiting their turn. */
+    claudeActivity: ClaudeActivity;
     /** The pull requests the user opened most recently, newest first, for the sidebar's "Recently viewed" list. */
     recentPullRequests: RecentPullRequest[];
+    /** Open pull requests that came to involve the user in the last week, newest first, for "Recently added". */
+    recentlyAddedPullRequests: RecentPullRequest[];
     flash: { success: string | null; error: string | null };
     errors: Record<string, string>;
     ziggy: {
@@ -219,6 +248,8 @@ export interface PullRequest {
     is_authored_by_me: boolean;
     is_assigned_to_me: boolean;
     open_findings_count?: number;
+    /** The open findings by severity. Present when the pull request was loaded with finding counts. */
+    open_findings_by_severity?: Record<FindingSeverity, number>;
     unread_findings_count?: number;
     /** An AI review found something new since the user last opened the pull request. */
     has_unseen_findings: boolean;
@@ -470,4 +501,59 @@ export interface AppAlert {
     url: string | null;
     is_read: boolean;
     created_at: string | null;
+}
+
+/** How long AI reviews usually take, from the latest ones of this repository or, with too few of those, of all. */
+export interface TypicalReviewDuration {
+    duration_ms: number;
+    scope: 'repository' | 'all';
+}
+
+/** The user's own reviewing over the period of the Stats page. */
+export interface ReviewerStats {
+    totals: {
+        /** Pull requests the user, or one of their teams, was asked to review. */
+        requests: number;
+        reviews: number;
+        approved: number;
+        changes_requested: number;
+        commented: number;
+        /** Median time from the request to the user's review; null without a review that followed a request. */
+        typical_time_to_review_ms: number | null;
+    };
+    /** When each request came in, oldest first. */
+    requests: string[];
+    /** Each review the user submitted, oldest first. */
+    reviews: { at: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' }[];
+}
+
+export type ClaudeWorkKind = 'review' | 'question' | 'change';
+
+/** What Claude did over the period of the Stats page. */
+export interface ClaudeUsageStats {
+    totals: {
+        reviews: number;
+        questions: number;
+        code_changes: number;
+        duration_ms: number;
+        cost_usd: number;
+        cost_by_kind: Record<ClaudeWorkKind, number>;
+        typical_review_duration_ms: number | null;
+        findings: number;
+        not_useful_findings: number;
+    };
+    /** Each piece of work that took time or reported a cost, oldest first. */
+    work: { at: string; kind: ClaudeWorkKind; cost_usd: number; duration_ms: number }[];
+    /** Most expensive first. */
+    repositories: {
+        id: number;
+        full_name: string;
+        has_custom_review_prompt: boolean;
+        reviews: number;
+        duration_ms: number;
+        cost_usd: number;
+        typical_review_duration_ms: number | null;
+        findings: number;
+        not_useful_findings: number;
+    }[];
 }

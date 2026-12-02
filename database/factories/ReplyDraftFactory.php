@@ -29,4 +29,20 @@ class ReplyDraftFactory extends Factory
             'body' => fake()->paragraph(),
         ];
     }
+
+    public function queued(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => AiTaskStatus::Queued,
+            'body' => null,
+        ]);
+    }
+
+    public function running(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => AiTaskStatus::Running,
+            'body' => null,
+        ]);
+    }
 }

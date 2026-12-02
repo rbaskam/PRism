@@ -21,7 +21,7 @@ import {
 import type { PullRequest } from '@/types';
 import { Link } from '@inertiajs/vue3';
 import { useEventListener, useStorage } from '@vueuse/core';
-import { AlarmClock, ChevronRight, ChevronsDownUp, ChevronsUpDown, FilterX, GitPullRequest, SearchX, X } from 'lucide-vue-next';
+import { AlarmClock, ChevronRight, ChevronsDownUp, ChevronsUpDown, FilterX, GitPullRequest, LoaderCircle, SearchX, X } from 'lucide-vue-next';
 import { computed, useTemplateRef, watch } from 'vue';
 
 const props = withDefaults(
@@ -173,7 +173,48 @@ interface RepositoryGroup {
     pullRequests: PullRequest[];
     awaiting: number;
     approved: number;
+    /** "AI review running", "2 AI reviews running · 1 queued"…, or null while Claude isn't reviewing any of them. */
+    aiReviews: string | null;
 }
+
+/**
+ * What Claude is doing across these pull requests, for a badge: "AI review running", "2 AI reviews running · 1 queued",
+ * "AI review queued"… Null when none of them has a review running or waiting.
+ */
+function aiReviewsLabel(pullRequests: PullRequest[]): string | null {
+    const active = pullRequests.map((pullRequest) => pullRequest.latest_review_run).filter((run) => run?.is_active);
+    const running = active.filter((run) => run?.status === 'running').length;
+    const queued = active.length - running;
+    const count = (reviews: number, state: string): string => (reviews === 1 ? `AI review ${state}` : `${reviews} AI reviews ${state}`);
+
+    if (active.length === 0) {
+        return null;
+    }
+
+    if (running === 0) {
+        return count(queued, 'queued');
+    }
+
+    return queued > 0 ? `${count(running, 'running')} · ${queued} queued` : count(running, 'running');
+}
+
+const aiReviewBadgeClass = 'border-violet-300 text-violet-700 dark:border-violet-500/40 dark:text-violet-300';
+
+/** Shown above the list. With groups, each group's own badge says it instead. */
+const visibleAiReviews = computed(() => aiReviewsLabel(visiblePullRequests.value));
+
+/*
+ * Rows fade in when a pull request arrives, fade out when it leaves, and slide to their new place when the order
+ * changes, instead of the list jumping. The leaving row steps out of the layout so the rows below can slide up under
+ * it. Nothing moves for people who asked their system for less motion.
+ */
+const rowTransition = {
+    moveClass: '!transition-transform !duration-300 ease-out motion-reduce:!transition-none',
+    enterActiveClass: '!transition-[opacity,transform] !duration-300 ease-out motion-reduce:!transition-none',
+    enterFromClass: '-translate-y-1 opacity-0',
+    leaveActiveClass: 'absolute inset-x-0 !transition-opacity !duration-200 ease-in motion-reduce:!transition-none',
+    leaveToClass: 'opacity-0',
+};
 
 const isGrouped = computed(() => props.canGroupByRepository && filters.value.groupByRepository);
 
@@ -186,7 +227,14 @@ const groups = computed<RepositoryGroup[]>(() => {
         let group = byRepository.get(id);
 
         if (!group) {
-            group = { id, fullName: pullRequest.repository?.full_name ?? 'Unknown repository', pullRequests: [], awaiting: 0, approved: 0 };
+            group = {
+                id,
+                fullName: pullRequest.repository?.full_name ?? 'Unknown repository',
+                pullRequests: [],
+                awaiting: 0,
+                approved: 0,
+                aiReviews: null,
+            };
             byRepository.set(id, group);
         }
 
@@ -195,7 +243,7 @@ const groups = computed<RepositoryGroup[]>(() => {
         group.approved += pullRequest.attention === 'approved' ? 1 : 0;
     }
 
-    return [...byRepository.values()];
+    return [...byRepository.values()].map((group) => ({ ...group, aiReviews: aiReviewsLabel(group.pullRequests) }));
 });
 
 const collapsedRepositories = useStorage<number[]>(`prism:collapsed-repositories:${props.storageKey}`, []);
@@ -283,6 +331,10 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                             pullRequestsInScope.length === 1 ? '' : 's'
                         }}
                     </span>
+                    <Badge v-if="visibleAiReviews && !isGrouped" variant="outline" :class="aiReviewBadgeClass" data-ai-reviews-running>
+                        <LoaderCircle class="animate-spin" />
+                        {{ visibleAiReviews }}
+                    </Badge>
                     <div v-if="activeFilters.length > 0" class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Active filters">
                         <span>Filtered by</span>
                         <button
@@ -361,16 +413,16 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                         </Button>
                     </EmptyState>
 
-                    <div v-else-if="!isGrouped" class="divide-y">
+                    <TransitionGroup v-else-if="!isGrouped" tag="div" class="relative divide-y" v-bind="rowTransition">
                         <PullRequestRow
                             v-for="pullRequest in visiblePullRequests"
                             :key="pullRequest.id"
                             :pull-request="pullRequest"
                             :show-repository="showRepository"
                         />
-                    </div>
+                    </TransitionGroup>
 
-                    <div v-else class="divide-y">
+                    <TransitionGroup v-else tag="div" class="relative divide-y" v-bind="rowTransition">
                         <Collapsible
                             v-for="group in groups"
                             :key="group.id"
@@ -389,6 +441,10 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                                     }}</span>
                                     <Badge v-if="group.awaiting > 0" variant="danger">{{ group.awaiting }} awaiting</Badge>
                                     <Badge v-if="group.approved > 0" variant="success">{{ group.approved }} approved</Badge>
+                                    <Badge v-if="group.aiReviews" variant="outline" :class="aiReviewBadgeClass" data-ai-reviews-running>
+                                        <LoaderCircle class="animate-spin" />
+                                        {{ group.aiReviews }}
+                                    </Badge>
                                 </CollapsibleTrigger>
                                 <Link
                                     v-if="group.id"
@@ -399,17 +455,17 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                                 </Link>
                             </div>
                             <CollapsibleContent>
-                                <div class="divide-y border-t">
+                                <TransitionGroup tag="div" class="relative divide-y border-t" v-bind="rowTransition">
                                     <PullRequestRow
                                         v-for="pullRequest in group.pullRequests"
                                         :key="pullRequest.id"
                                         :pull-request="pullRequest"
                                         :show-repository="false"
                                     />
-                                </div>
+                                </TransitionGroup>
                             </CollapsibleContent>
                         </Collapsible>
-                    </div>
+                    </TransitionGroup>
                 </div>
             </div>
         </template>

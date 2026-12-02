@@ -55,4 +55,12 @@ class CodeChangeFactory extends Factory
             'diff' => null,
         ]);
     }
+
+    public function running(): static
+    {
+        return $this->queued()->state(fn (array $attributes) => [
+            'status' => CodeChangeStatus::Running,
+            'started_at' => now(),
+        ]);
+    }
 }

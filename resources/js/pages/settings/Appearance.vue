@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useMemeReactions } from '@/composables/useMemeReactions';
+import { useSidebarSections } from '@/composables/useSidebarSections';
 import { memeMoments } from '@/lib/memes';
 import { type BreadcrumbItem } from '@/types';
 
@@ -22,6 +23,7 @@ const breadcrumbItems: BreadcrumbItem[] = [
 ];
 
 const { enabled: memeReactionsEnabled, celebrate } = useMemeReactions();
+const { showRecentlyAdded, showRecentlyViewed } = useSidebarSections();
 
 function previewMeme(): void {
     celebrate(memeMoments[Math.floor(Math.random() * memeMoments.length)]);
@@ -47,6 +49,31 @@ function previewMeme(): void {
                         <p class="text-sm text-muted-foreground">Used for buttons, switches, focus rings and the selected item in the sidebar.</p>
                     </div>
                     <AccentPicker />
+                </div>
+
+                <div class="space-y-3">
+                    <div class="space-y-1">
+                        <p class="text-sm font-medium">Sidebar</p>
+                        <p class="text-sm text-muted-foreground">Choose which lists of pull requests the sidebar shows.</p>
+                    </div>
+                    <div class="divide-y rounded-lg border">
+                        <div class="flex items-start justify-between gap-4 p-4">
+                            <div class="min-w-0 space-y-1">
+                                <Label for="sidebar-recently-added" class="cursor-pointer">Recently added</Label>
+                                <p class="text-sm text-muted-foreground">
+                                    Open pull requests you were asked to review, or that were opened, in the last week. Newest first.
+                                </p>
+                            </div>
+                            <Switch id="sidebar-recently-added" v-model:checked="showRecentlyAdded" class="mt-0.5" />
+                        </div>
+                        <div class="flex items-start justify-between gap-4 p-4">
+                            <div class="min-w-0 space-y-1">
+                                <Label for="sidebar-recently-viewed" class="cursor-pointer">Recently viewed</Label>
+                                <p class="text-sm text-muted-foreground">The pull requests you opened last, so you can get back to them.</p>
+                            </div>
+                            <Switch id="sidebar-recently-viewed" v-model:checked="showRecentlyViewed" class="mt-0.5" />
+                        </div>
+                    </div>
                 </div>
 
                 <div class="flex items-start justify-between gap-4 rounded-lg border p-4">

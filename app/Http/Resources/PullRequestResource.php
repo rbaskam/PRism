@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\CodeChangeTarget;
+use App\Enums\FindingSeverity;
 use App\Models\PullRequest;
 use App\Services\AppSettings;
 use Illuminate\Http\Request;
@@ -69,8 +70,15 @@ class PullRequestResource extends JsonResource
             'is_assigned_to_me' => $this->is_assigned_to_me,
             'open_findings_count' => $this->whenCounted('open_findings_count'),
             'unread_findings_count' => $this->whenCounted('unread_findings_count'),
+            // How many open findings there are of each severity, most severe first, where a list loaded them.
+            'open_findings_by_severity' => $this->whenCounted('open_critical_findings_count', fn (): array => collect(FindingSeverity::cases())
+                ->mapWithKeys(fn (FindingSeverity $severity): array => [$severity->value => (int) $this->resource->getAttribute("open_{$severity->value}_findings_count")])
+                ->all()),
             'has_unseen_findings' => $this->hasUnseenFindings(),
-            'latest_review_run' => ReviewRunResource::make($this->whenLoaded('latestReviewRun')),
+            // Resolved here: a resource left inside the array would reach the page wrapped in a "data" key.
+            'latest_review_run' => $this->whenLoaded('latestReviewRun', fn (): ?array => $this->latestReviewRun === null
+                ? null
+                : ReviewRunResource::make($this->latestReviewRun)->resolve($request)),
             'created_at' => $this->github_created_at?->toIso8601String(),
             'updated_at' => $this->github_updated_at?->toIso8601String(),
             'closed_at' => $this->closed_at?->toIso8601String(),

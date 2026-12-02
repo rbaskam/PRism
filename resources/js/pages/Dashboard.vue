@@ -9,7 +9,7 @@ import type { BreadcrumbItem, PullRequest } from '@/types';
 import { Head, Link, usePoll } from '@inertiajs/vue3';
 import { useNow } from '@vueuse/core';
 import { Clock, FolderGit2, PartyPopper } from 'lucide-vue-next';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 
 const props = defineProps<{
     pullRequests: PullRequest[];
@@ -23,8 +23,21 @@ const props = defineProps<{
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'My pull requests', href: route('dashboard') }];
 
-// Pick up new review requests and AI review progress without a manual refresh.
+// Pick up new review requests without a manual refresh.
 usePoll(60000);
+
+/*
+ * While Claude is reviewing one of these pull requests, check back often, so its findings and the "AI review running"
+ * badges change soon after it finishes instead of up to a minute later.
+ */
+const isClaudeReviewing = computed(() => props.pullRequests.some((pullRequest) => pullRequest.latest_review_run?.is_active));
+const { start: startWatchingReviews, stop: stopWatchingReviews } = usePoll(
+    10000,
+    { only: ['pullRequests', 'claudeActivity', 'counts'] },
+    { autoStart: false },
+);
+
+watch(isClaudeReviewing, (isReviewing) => (isReviewing ? startWatchingReviews() : stopWatchingReviews()), { immediate: true });
 
 /** Re-renders the "last synced" label as time passes. */
 const now = useNow({ interval: 30000 });

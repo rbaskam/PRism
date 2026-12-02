@@ -6,6 +6,7 @@ use App\Models\CodeChange;
 use App\Models\CodeQuestion;
 use App\Models\PendingReviewComment;
 use App\Models\PullRequest;
+use App\Models\ReviewRun;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -168,4 +169,18 @@ it('sends empty lists when nothing has been drafted, asked or changed yet', func
         ->where('pendingComments', [])
         ->where('codeQuestions', [])
         ->where('codeChanges', []));
+});
+
+it('says how long a review of the repository\'s pull requests usually takes', function () {
+    $pullRequest = PullRequest::factory()->create();
+    ReviewRun::factory()
+        ->count(3)
+        ->for($pullRequest)
+        ->sequence(['duration_ms' => 60_000], ['duration_ms' => 90_000], ['duration_ms' => 240_000])
+        ->create();
+
+    $response = $this->get(route('pull-requests.show', $pullRequest));
+
+    $response->assertInertia(fn (Assert $page) => $page
+        ->where('typicalReviewDuration', ['duration_ms' => 90_000, 'scope' => 'repository']));
 });

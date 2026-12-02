@@ -15,6 +15,7 @@ import { useEventListener } from '@vueuse/core';
 import {
     Bell,
     Bot,
+    ChartColumn,
     FileCode2,
     FolderGit2,
     Github,
@@ -101,6 +102,7 @@ const pageItems: PageItem[] = [
     { title: 'My pull requests', href: route('dashboard'), icon: LayoutGrid, keywords: 'dashboard home review requests' },
     { title: 'Repositories', href: route('repositories.index'), icon: FolderGit2, keywords: '' },
     { title: 'Inbox', href: route('inbox.index'), icon: Inbox, keywords: 'github notifications' },
+    { title: 'Stats', href: route('stats.index'), icon: ChartColumn, keywords: 'graphs charts usage cost time approved review requests claude' },
     { title: 'GitHub settings', href: route('settings.github'), icon: Github, keywords: 'account tracked repositories local checkouts cli' },
     { title: 'Claude settings', href: route('settings.claude'), icon: Bot, keywords: 'ai model api key subscription token' },
     { title: 'PR review settings', href: route('settings.review'), icon: FileCode2, keywords: 'prompt permissions posting comments code changes' },

@@ -17,6 +17,7 @@ use App\Models\PullRequest;
 use App\Models\ReviewFinding;
 use App\Services\AppSettings;
 use App\Services\Claude\PullRequestReviewPrompt;
+use App\Services\ClaudeUsage;
 use App\Services\Github\GithubClient;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -27,7 +28,7 @@ use Inertia\Support\Header;
 
 class PullRequestController extends Controller
 {
-    public function show(Request $request, PullRequest $pullRequest, AppSettings $settings, PullRequestReviewPrompt $reviewPrompt, RefreshPullRequest $refresh, LoadPullRequestFiles $loadFiles): Response
+    public function show(Request $request, PullRequest $pullRequest, AppSettings $settings, PullRequestReviewPrompt $reviewPrompt, RefreshPullRequest $refresh, LoadPullRequestFiles $loadFiles, ClaudeUsage $usage): Response
     {
         // Polls and deferred props reload the page in the background; only opening it counts as viewing it. New
         // findings that arrive while the page is open have been seen, though.
@@ -59,6 +60,8 @@ class PullRequestController extends Controller
                 $pullRequest->codeChanges()->where('status', '!=', CodeChangeStatus::Discarded)->latest('id')->limit(10)->get(),
             )->resolve(),
             'reviewPrompt' => $reviewPrompt->prompt($pullRequest),
+            // How long a review usually takes here, shown while one is waiting or running.
+            'typicalReviewDuration' => $usage->typicalReviewDuration($pullRequest->repository),
             'permissions' => [
                 'can_run_review' => $settings->isClaudeConfigured(),
                 'can_post_findings' => $settings->allowsPostingFindings(),

@@ -5,9 +5,9 @@ import SnoozeMenu from '@/components/pull-requests/SnoozeMenu.vue';
 import UnseenFindingsDot from '@/components/pull-requests/UnseenFindingsDot.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { attentionStyles, checksLabel, closedStateLabel, formatSnoozedUntil, ownReviewDecision, timeAgo } from '@/lib/pull-requests';
+import { attentionStyles, checksLabel, closedStateLabel, formatSnoozedUntil, ownReviewDecision, severityStyles, timeAgo } from '@/lib/pull-requests';
 import { cn } from '@/lib/utils';
-import type { PullRequest } from '@/types';
+import type { FindingSeverity, PullRequest } from '@/types';
 import { Link, router } from '@inertiajs/vue3';
 import {
     AlarmClock,
@@ -68,6 +68,17 @@ const isConflicting = computed(() => props.pullRequest.mergeable === 'CONFLICTIN
 const reviewRun = computed(() => props.pullRequest.latest_review_run ?? null);
 const openFindings = computed(() => props.pullRequest.open_findings_count ?? 0);
 const unreadFindings = computed(() => props.pullRequest.unread_findings_count ?? 0);
+
+const SEVERITIES: FindingSeverity[] = ['critical', 'high', 'medium', 'low'];
+
+/** How many of the open findings are of each severity, worst first, leaving out the severities with none. */
+const findingSeverities = computed(() =>
+    SEVERITIES.map((severity) => ({
+        severity,
+        count: props.pullRequest.open_findings_by_severity?.[severity] ?? 0,
+        style: severityStyles[severity],
+    })).filter((entry) => entry.count > 0),
+);
 /** "OC" for octocat; punctuation in a login such as "a-dev" is skipped, so it shows "AD" rather than "A-". */
 const authorInitials = computed(
     () =>
@@ -262,6 +273,18 @@ const hasStatusBadges = computed(
                             {{ unreadFindings }} new
                         </span>
                     </Badge>
+                    <span v-if="findingSeverities.length > 0" class="inline-flex items-center gap-1" data-finding-severities>
+                        <Badge
+                            v-for="entry in findingSeverities"
+                            :key="entry.severity"
+                            :variant="entry.style.badge"
+                            class="px-1.5 text-[10px] uppercase tracking-wide"
+                            :title="`${entry.count} open ${entry.style.label.toLowerCase()} finding${entry.count === 1 ? '' : 's'}`"
+                        >
+                            <span class="tabular-nums">{{ entry.count }}</span>
+                            {{ entry.style.label }}
+                        </Badge>
+                    </span>
                     <Badge
                         v-if="reviewRun?.is_active"
                         variant="outline"

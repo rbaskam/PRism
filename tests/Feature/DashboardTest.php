@@ -1,8 +1,12 @@
 <?php
 
+use App\Enums\FindingSeverity;
+use App\Enums\FindingStatus;
 use App\Models\PendingReviewComment;
 use App\Models\PullRequest;
 use App\Models\Repository;
+use App\Models\ReviewFinding;
+use App\Models\ReviewRun;
 use App\Services\AppSettings;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -116,4 +120,35 @@ it('does not say a teammate reviewed a pull request for the user\'s team while t
         ->has('pullRequests', 1)
         ->where('pullRequests.0.id', $assigned->id)
         ->where('pullRequests.0.answered_team_requests', []));
+});
+
+it('counts each pull request\'s open AI findings by severity, leaving out resolved and dismissed ones', function () {
+    onboardedAccount();
+    $run = ReviewRun::factory()->for(PullRequest::factory()->awaitingMyReview())->create();
+    ReviewFinding::factory()->for($run)->create(['severity' => FindingSeverity::Critical]);
+    ReviewFinding::factory()->for($run)->count(2)->create(['severity' => FindingSeverity::Low, 'status' => FindingStatus::Read]);
+    ReviewFinding::factory()->for($run)->create(['severity' => FindingSeverity::High, 'status' => FindingStatus::NotUseful]);
+    ReviewFinding::factory()->for($run)->create(['severity' => FindingSeverity::Medium, 'resolved_at' => now()]);
+
+    $response = $this->get(route('dashboard'));
+
+    $response->assertInertia(fn (Assert $page) => $page
+        ->where('pullRequests.0.open_findings_count', 3)
+        ->where('pullRequests.0.open_findings_by_severity', ['critical' => 1, 'high' => 0, 'medium' => 0, 'low' => 2]));
+});
+
+it('sends the latest AI review of each pull request, so the list can show that Claude is reviewing it', function () {
+    onboardedAccount();
+    $pullRequest = PullRequest::factory()->for(trackedRepository('acme/api'))->awaitingMyReview()->create();
+    ReviewRun::factory()->for($pullRequest)->create();
+    $running = ReviewRun::factory()->running()->for($pullRequest)->create();
+    PullRequest::factory()->for(trackedRepository('acme/web'))->awaitingMyReview()->create(['github_updated_at' => now()->subYear()]);
+
+    $response = $this->get(route('dashboard'));
+
+    $response->assertInertia(fn (Assert $page) => $page
+        ->where('pullRequests.0.latest_review_run.id', $running->id)
+        ->where('pullRequests.0.latest_review_run.status', 'running')
+        ->where('pullRequests.0.latest_review_run.is_active', true)
+        ->where('pullRequests.1.latest_review_run', null));
 });

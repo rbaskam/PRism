@@ -51,6 +51,7 @@ it('shares the most recently opened pull requests in tracked repositories, newes
             'is_draft' => false,
             'merged_at' => null,
             'has_unseen_findings' => false,
+            'added_at' => $pullRequests[0]->github_created_at->toIso8601String(),
         ])
         ->where('recentPullRequests.1.state', 'closed')
         ->where('recentPullRequests.1.merged_at', fn (?string $mergedAt) => $mergedAt !== null)
@@ -109,4 +110,48 @@ it('counts new AI findings as seen when they load on the open pull request, but 
     expect($pullRequest->fresh())
         ->hasUnseenFindings()->toBeFalse()
         ->last_viewed_at->toBeNull();
+});
+
+it('shares the open pull requests that came to involve the user in the last week, newest first', function () {
+    $this->freezeTime();
+    onboardedAccount();
+    $repository = trackedRepository('acme/api');
+    $requested = PullRequest::factory()->for($repository)->awaitingMyReview()->create([
+        'number' => 7,
+        'title' => 'Add rate limiting',
+        'github_created_at' => now()->subMonth(),
+        'review_requested_at' => now()->subHour(),
+    ]);
+    $opened = PullRequest::factory()->for($repository)->authoredByMe()->create(['github_created_at' => now()->subDays(2)]);
+    PullRequest::factory()->for($repository)->awaitingMyReview()->create(['github_created_at' => now()->subMonth(), 'review_requested_at' => now()->subDays(8)]);
+    PullRequest::factory()->for($repository)->create(['github_created_at' => now()->subMinute()]);
+    PullRequest::factory()->for($repository)->awaitingMyReview()->closed()->create(['review_requested_at' => now()]);
+    PullRequest::factory()->for(Repository::factory()->untracked())->awaitingMyReview()->create(['review_requested_at' => now()]);
+
+    $response = $this->get(route('dashboard'));
+
+    $response->assertInertia(fn (Assert $page) => $page
+        ->has('recentlyAddedPullRequests', 2)
+        ->where('recentlyAddedPullRequests.0', [
+            'id' => $requested->id,
+            'reference' => 'acme/api#7',
+            'number' => 7,
+            'repository' => 'api',
+            'title' => 'Add rate limiting',
+            'state' => 'open',
+            'is_draft' => false,
+            'merged_at' => null,
+            'has_unseen_findings' => false,
+            'added_at' => now()->subHour()->toIso8601String(),
+        ])
+        ->where('recentlyAddedPullRequests.1.id', $opened->id));
+});
+
+it('shares no more recently added pull requests than the sidebar shows', function () {
+    onboardedAccount();
+    PullRequest::factory()->count(PullRequest::RECENTLY_ADDED_LIMIT + 1)->for(trackedRepository('acme/api'))->awaitingMyReview()->create(['review_requested_at' => now()]);
+
+    $response = $this->get(route('dashboard'));
+
+    $response->assertInertia(fn (Assert $page) => $page->has('recentlyAddedPullRequests', PullRequest::RECENTLY_ADDED_LIMIT));
 });

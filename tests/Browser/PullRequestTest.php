@@ -5,6 +5,7 @@ use App\Enums\ClaudeAuthMode;
 use App\Enums\FindingSeverity;
 use App\Enums\FindingStatus;
 use App\Jobs\MakeCodeChanges;
+use App\Models\CodeQuestion;
 use App\Models\PendingReviewComment;
 use App\Models\PullRequest;
 use App\Models\PullRequestFileView;
@@ -520,5 +521,55 @@ it('renders Markdown from Claude that is crafted to be slow without freezing the
     visit("/pull-requests/{$pullRequest->id}")
         ->assertSee('The rest of the summary still shows.')
         ->assertSee('deeply quoted')
+        ->assertNoJavaScriptErrors();
+});
+
+it('says where a queued AI review is in line and how long reviews usually take', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $other = PullRequest::factory()->for($pullRequest->repository)->create();
+    app(AppSettings::class)->set(AppSettings::REVIEW_RUNNERS, 1);
+    ReviewRun::factory()->count(3)->for($other)->create(['duration_ms' => 180_000]);
+    CodeQuestion::factory()->running()->for($other)->create();
+    ReviewRun::factory()->queued()->for($pullRequest)->create();
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertSeeIn('[data-queue-position]', 'Queued — next in line')
+        ->assertSee('1 of 1 runner busy')
+        ->assertSeeIn('[data-typical-duration]', 'Reviews of this repository usually take about 3m.')
+        ->assertNoJavaScriptErrors();
+});
+
+it('says when a running AI review is taking longer than reviews usually do', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewRun::factory()->count(3)->for(PullRequest::factory()->for($pullRequest->repository)->create())->create(['duration_ms' => 180_000]);
+    ReviewRun::factory()->running()->for($pullRequest)->create(['started_at' => now()->subMinutes(5)]);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertSee('Claude is reviewing…')
+        ->assertSeeIn('[data-typical-duration]', 'This one is taking longer than usual. Reviews of this repository usually take about 3m.')
+        ->assertNoJavaScriptErrors();
+});
+
+it('charts how the findings changed from one AI review to the next', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewRun::factory()->for($pullRequest)->create(['new_findings_count' => 4, 'finished_at' => now()->subDay()]);
+    ReviewRun::factory()->for($pullRequest)->create(['new_findings_count' => 1, 'repeated_findings_count' => 2, 'resolved_findings_count' => 2]);
+
+    visit("/pull-requests/{$pullRequest->id}?tab=history")
+        ->assertSee('Findings after each review')
+        ->assertCount('[data-review-trend-column]', 2)
+        ->assertSeeIn('[data-review-trend-readout]', 'Latest review: 3 open (1 new, 2 still present), 2 resolved')
+        ->keys('[data-review-trend] [role="group"]', 'ArrowLeft')
+        ->assertSeeIn('[data-review-trend-readout]', '4 open (4 new, 0 still present), 0 resolved')
+        ->assertNoJavaScriptErrors();
+});
+
+it('leaves the findings chart out until there are two AI reviews to compare', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewRun::factory()->for($pullRequest)->create(['new_findings_count' => 4]);
+
+    visit("/pull-requests/{$pullRequest->id}?tab=history")
+        ->assertSee('Prompt used')
+        ->assertMissing('[data-review-trend]')
         ->assertNoJavaScriptErrors();
 });
