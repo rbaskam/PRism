@@ -75,6 +75,16 @@ export const reviewStateStyles: Record<SubmittedReview['state'], { label: string
     PENDING: { label: 'Pending', badge: 'muted' },
 };
 
+/**
+ * How a review's findings are coloured wherever they are drawn (the counts under a review and the review history
+ * chart): violet for new, like everything else AI, green for resolved, and a quiet grey for the ones still there.
+ */
+export const findingTrendStyles = {
+    new: { label: 'New', swatch: 'bg-violet-600 dark:bg-violet-500' },
+    repeated: { label: 'Still present', swatch: 'bg-muted-foreground/50' },
+    resolved: { label: 'Resolved', swatch: 'bg-emerald-600 dark:bg-emerald-500' },
+} as const;
+
 /** "$0.42" */
 export function formatCost(cost: number | null | undefined): string {
     if (cost == null) {

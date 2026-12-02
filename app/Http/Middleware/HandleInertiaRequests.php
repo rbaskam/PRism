@@ -2,15 +2,14 @@
 
 namespace App\Http\Middleware;
 
-use App\Actions\QueuePullRequestReview;
 use App\Models\Alert;
 use App\Models\GithubAccount;
 use App\Models\GithubNotification;
 use App\Models\PullRequest;
-use App\Models\ReviewRun;
 use App\Services\AppLock;
 use App\Services\AppSettings;
 use App\Services\Changelog;
+use App\Services\ClaudeActivity;
 use App\Services\UpdateChecker;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -79,44 +78,30 @@ class HandleInertiaRequests extends Middleware
             'update' => fn (): ?array => app(UpdateChecker::class)->updateIsAvailable() ? app(UpdateChecker::class)->latestRelease() : null,
             'whatsNew' => fn (): ?array => $this->whatsNew(),
             'counts' => fn (): array => $this->counts(),
+            'claudeActivity' => fn (): array => app(ClaudeActivity::class)->summary(),
             'recentPullRequests' => fn (): array => $this->recentPullRequests(),
+            'recentlyAddedPullRequests' => fn (): array => $this->recentlyAddedPullRequests(),
         ];
     }
 
     /**
-     * Sidebar badges, plus the pull requests Claude is reviewing so the sidebar can link to them.
+     * Sidebar badges.
      *
-     * @return array{awaiting_review: int, unread_inbox: int, unread_alerts: int, active_reviews: int, reviewing: list<array{pull_request_id: int, reference: string, title: string, status: string}>}
+     * @return array{awaiting_review: int, unread_inbox: int, unread_alerts: int}
      */
     private function counts(): array
     {
-        $reviewing = ReviewRun::query()
-            ->where(QueuePullRequestReview::whereActive(...))
-            ->with('pullRequest.repository')
-            ->oldest('id')
-            ->get()
-            ->map(fn (ReviewRun $run): array => [
-                'pull_request_id' => $run->pull_request_id,
-                'reference' => $run->pullRequest->reference(),
-                'title' => $run->pullRequest->title,
-                'status' => $run->status->value,
-            ])
-            ->values()
-            ->all();
-
         return [
             'awaiting_review' => PullRequest::query()->awaitingMyReview()->count(),
             'unread_inbox' => GithubNotification::query()->where('is_unread', true)->count(),
             'unread_alerts' => Alert::query()->unread()->count(),
-            'active_reviews' => count($reviewing),
-            'reviewing' => $reviewing,
         ];
     }
 
     /**
      * The pull requests the user opened most recently, for the sidebar's "Recently viewed" list.
      *
-     * @return list<array{id: int, reference: string, number: int, repository: string, title: string, state: string, is_draft: bool, merged_at: string|null, has_unseen_findings: bool}>
+     * @return list<array{id: int, reference: string, number: int, repository: string, title: string, state: string, is_draft: bool, merged_at: string|null, has_unseen_findings: bool, added_at: string|null}>
      */
     private function recentPullRequests(): array
     {
@@ -125,19 +110,45 @@ class HandleInertiaRequests extends Middleware
             ->with('repository')
             ->limit(PullRequest::RECENTLY_VIEWED_LIMIT)
             ->get()
-            ->map(fn (PullRequest $pullRequest): array => [
-                'id' => $pullRequest->id,
-                'reference' => $pullRequest->reference(),
-                'number' => $pullRequest->number,
-                'repository' => $pullRequest->repository->name,
-                'title' => $pullRequest->title,
-                'state' => $pullRequest->state,
-                'is_draft' => $pullRequest->is_draft,
-                'merged_at' => $pullRequest->merged_at?->toIso8601String(),
-                'has_unseen_findings' => $pullRequest->hasUnseenFindings(),
-            ])
+            ->map($this->sidebarPullRequest(...))
             ->values()
             ->all();
+    }
+
+    /**
+     * The pull requests that came to involve the user most recently, for the sidebar's "Recently added" list.
+     *
+     * @return list<array{id: int, reference: string, number: int, repository: string, title: string, state: string, is_draft: bool, merged_at: string|null, has_unseen_findings: bool, added_at: string|null}>
+     */
+    private function recentlyAddedPullRequests(): array
+    {
+        return PullRequest::query()
+            ->recentlyAdded(withAnsweredTeamRequests: app(AppSettings::class)->keepsAnsweredTeamRequests())
+            ->with('repository')
+            ->limit(PullRequest::RECENTLY_ADDED_LIMIT)
+            ->get()
+            ->map($this->sidebarPullRequest(...))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array{id: int, reference: string, number: int, repository: string, title: string, state: string, is_draft: bool, merged_at: string|null, has_unseen_findings: bool, added_at: string|null}
+     */
+    private function sidebarPullRequest(PullRequest $pullRequest): array
+    {
+        return [
+            'id' => $pullRequest->id,
+            'reference' => $pullRequest->reference(),
+            'number' => $pullRequest->number,
+            'repository' => $pullRequest->repository->name,
+            'title' => $pullRequest->title,
+            'state' => $pullRequest->state,
+            'is_draft' => $pullRequest->is_draft,
+            'merged_at' => $pullRequest->merged_at?->toIso8601String(),
+            'has_unseen_findings' => $pullRequest->hasUnseenFindings(),
+            'added_at' => $pullRequest->addedAt()?->toIso8601String(),
+        ];
     }
 
     /**

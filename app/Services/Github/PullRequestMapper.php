@@ -104,7 +104,29 @@ class PullRequestMapper
             $attributes['body_html'] = $node['bodyHTML'];
         }
 
+        // GitHub only sends a pull request's latest review requests, so one that has scrolled out of them keeps the
+        // time PRism already recorded.
+        $reviewRequestedAt = $isAuthoredByMe ? null : $this->reviewLastRequestedAt($node, $account);
+
+        if ($reviewRequestedAt !== null) {
+            $attributes['review_requested_at'] = $reviewRequestedAt;
+        }
+
         return $attributes;
+    }
+
+    /**
+     * When the user, or one of their teams, was last asked to review, whether or not they have answered since.
+     *
+     * @param  array<string, mixed>  $node
+     */
+    private function reviewLastRequestedAt(array $node, GithubAccount $account): ?Carbon
+    {
+        return $this->latestEventPerReviewer($node, 'reviewRequestedEvents')
+            ->filter(fn (array $event): bool => $this->isMe($event['reviewer'], $account))
+            ->pluck('at')
+            ->sort()
+            ->last();
     }
 
     /**

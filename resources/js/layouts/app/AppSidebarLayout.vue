@@ -19,9 +19,9 @@ withDefaults(defineProps<Props>(), {
     breadcrumbs: () => [],
 });
 
-// Keep the sidebar badges (awaiting reviews, unread inbox, running AI reviews) and new AI findings on recently viewed
-// pull requests fresh.
-usePoll(30000, { only: ['counts', 'recentPullRequests'] });
+// Keep the counts (awaiting reviews, unread inbox and alerts), what Claude is working on and the sidebar's lists of
+// recently added and viewed pull requests fresh.
+usePoll(30000, { only: ['counts', 'claudeActivity', 'recentPullRequests', 'recentlyAddedPullRequests'] });
 
 // Clicking, typing and scrolling count as using the app, so the app lock doesn't kick in while it's in use.
 useActivityHeartbeat();

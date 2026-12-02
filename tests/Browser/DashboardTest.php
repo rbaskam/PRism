@@ -1,8 +1,11 @@
 <?php
 
 use App\Actions\RecordReviewResult;
+use App\Enums\FindingSeverity;
+use App\Models\CodeQuestion;
 use App\Models\PullRequest;
 use App\Models\Repository;
+use App\Models\ReviewFinding;
 use App\Models\ReviewRun;
 use App\Services\AppSettings;
 use Tests\Browser\Support\FakeGithub;
@@ -569,5 +572,125 @@ it('marks pull requests with new AI findings in the list and the sidebar until y
         ->navigate('/')
         ->assertSee('Add rate limiting')
         ->assertCount('[data-unseen-findings]', 0)
+        ->assertNoJavaScriptErrors();
+});
+
+it('says on the list, the repository and the pull request that Claude is reviewing, and counts open findings by severity', function () {
+    githubWithPullRequestsForOctocat();
+    syncFromGithub();
+    $review = ReviewRun::factory()->for(PullRequest::firstWhere('number', 101))->create();
+    ReviewFinding::factory()->for($review)->count(3)->sequence(
+        ['severity' => FindingSeverity::High],
+        ['severity' => FindingSeverity::Critical],
+        ['severity' => FindingSeverity::High],
+    )->create();
+    ReviewRun::factory()->running()->for(PullRequest::firstWhere('number', 102))->create();
+    ReviewRun::factory()->queued()->for(PullRequest::firstWhere('number', 202))->create();
+
+    $page = visit('/')->assertSee('Add rate limiting')
+        ->assertSeeIn('[data-ai-reviews-running]', 'AI review running · 1 queued')
+        ->assertSeeIn('[data-pull-request-row]:has-text("Fix login redirect")', 'AI reviewing…')
+        ->assertSeeIn('[data-pull-request-row]:has-text("New onboarding flow")', 'AI review queued')
+        ->assertScript(
+            '[...document.querySelectorAll("[data-finding-severities] > *")].map((badge) => badge.textContent.replace(/\\s+/g, " ").trim())',
+            ['1 Critical', '2 High'],
+        );
+
+    clickOnce($page, '#group-by-repository')
+        ->assertScript(
+            '[...document.querySelectorAll("[data-ai-reviews-running]")].map((badge) => badge.textContent.trim()).sort()',
+            ['AI review queued', 'AI review running'],
+        )
+        ->assertNoJavaScriptErrors();
+});
+
+it('lists the pull requests that were just added in the sidebar, and hides either list when you turn it off', function () {
+    (new FakeGithub)
+        ->withPullRequests('acme/api', [
+            FakeGithub::pullRequest(101, 'Add rate limiting', [
+                ...FakeGithub::requestedFrom('octocat'),
+                'reviewRequestedEvents' => ['nodes' => [[
+                    'createdAt' => now()->subHours(2)->toIso8601String(),
+                    'requestedReviewer' => ['__typename' => 'User', 'login' => 'octocat'],
+                ]]],
+            ]),
+            FakeGithub::pullRequest(102, 'Fix login redirect', FakeGithub::requestedFrom('octocat')),
+        ])
+        ->withPullRequests('acme/web', [
+            FakeGithub::pullRequest(201, 'Redesign settings', [
+                'author' => ['login' => 'octocat', 'avatarUrl' => null],
+                'createdAt' => now()->subDay()->toIso8601String(),
+            ]),
+        ])
+        ->fake();
+    syncFromGithub();
+    $settings = PullRequest::firstWhere('number', 201);
+
+    $page = visit('/')->assertSee('Fix login redirect')
+        ->assertSeeIn('[data-recently-added-pull-requests]', 'Recently added')
+        ->assertScript(
+            '[...document.querySelectorAll("[data-recently-added-pull-requests] a")].map((link) => link.title)',
+            ['Add rate limiting (acme/api#101)', 'Redesign settings (acme/web#201)'],
+        )
+        ->assertSeeIn('[data-recently-added-pull-requests] a[title^="Add rate limiting"]', '2h');
+
+    clickOnce($page, '[data-recently-added-pull-requests] a[title^="Redesign settings"]')
+        ->waitForText('Files changed')
+        ->assertPathIs("/pull-requests/{$settings->id}")
+        ->assertSeeIn('[data-recent-pull-requests]', 'Redesign settings')
+        ->navigate('/settings/appearance')
+        ->assertSee('Choose which lists of pull requests the sidebar shows.');
+    clickOnce($page, '#sidebar-recently-added')
+        ->assertMissing('[data-recently-added-pull-requests]')
+        ->assertVisible('[data-recent-pull-requests]');
+    clickOnce($page, '#sidebar-recently-viewed')
+        ->assertMissing('[data-recent-pull-requests]')
+        ->navigate('/')
+        ->assertSee('Fix login redirect')
+        ->assertMissing('[data-recently-added-pull-requests]')
+        ->assertMissing('[data-recent-pull-requests]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('says nothing was added when no pull request came to involve you in the last week', function () {
+    githubWithPullRequestsForOctocat();
+    syncFromGithub();
+
+    visit('/')->assertSee('Add rate limiting')
+        ->assertSeeIn('[data-recently-added-pull-requests]', 'Nothing new in the last week.')
+        ->assertCount('[data-recently-added-pull-requests] a', 0)
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows what Claude is working on and what waits for a runner, and opens the pull request it is for', function () {
+    githubWithPullRequestsForOctocat();
+    syncFromGithub();
+    $settings = PullRequest::firstWhere('number', 201);
+    ReviewRun::factory()->running()->for(PullRequest::firstWhere('number', 102))->create();
+    CodeQuestion::factory()->queued()->for($settings)->create();
+
+    $page = visit('/')->assertSee('Add rate limiting')
+        ->assertSeeIn('[data-claude-activity]', 'Claude: 1 running, 1 waiting');
+
+    clickOnce($page, '[data-claude-activity] button')
+        ->assertSeeIn('[role="menu"]', '1 of 2 runners busy')
+        ->assertSeeIn('[role="menu"]', 'Reviewing · acme/api#102')
+        ->assertSeeIn('[role="menu"]', 'Free runner')
+        ->assertSeeIn('[role="menu"]', 'Waiting for a runner')
+        ->assertSeeIn('[role="menu"]', 'Question · acme/web#201');
+    clickOnce($page, '[role="menu"] a[href*="tab=questions"]')
+        ->waitForText('Files changed')
+        ->assertPathIs("/pull-requests/{$settings->id}")
+        ->assertPresent('[role="tab"][data-state="active"]:has-text("Questions")')
+        ->assertNoJavaScriptErrors();
+});
+
+it('leaves Claude out of the sidebar while it has nothing to do', function () {
+    githubWithPullRequestsForOctocat();
+    syncFromGithub();
+
+    visit('/')->assertSee('Add rate limiting')
+        ->assertMissing('[data-claude-activity]')
+        ->assertMissing('[data-ai-reviews-running]')
         ->assertNoJavaScriptErrors();
 });

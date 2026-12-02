@@ -42,4 +42,13 @@ class CodeQuestionFactory extends Factory
             'answer' => null,
         ]);
     }
+
+    public function running(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => AiTaskStatus::Running,
+            'answer' => null,
+            'started_at' => now(),
+        ]);
+    }
 }

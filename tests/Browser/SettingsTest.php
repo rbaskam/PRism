@@ -1,9 +1,11 @@
 <?php
 
 use App\Enums\NotificationSound;
+use App\Models\CodeQuestion;
 use App\Models\GithubAccount;
 use App\Models\PullRequest;
 use App\Models\Repository;
+use App\Models\ReviewRun;
 use App\Services\AppLock;
 use App\Services\AppSettings;
 use Tests\Browser\Support\FakeGithub;
@@ -106,6 +108,20 @@ it('saves the review prompt and what Claude may do', function () {
         ->and($settings->keepsAnsweredTeamRequests())->toBeTrue();
 });
 
+it('chooses how many reviews run at once, two unless you change it', function () {
+    $page = visit('/settings/review')->assertValue('#review_runners', '2');
+    trackRequests($page);
+    $page->select('#review_runners', '3');
+    clickOnce($page, 'Save');
+    waitForRequests($page);
+
+    $page->navigate('/settings/review')
+        ->assertValue('#review_runners', '3')
+        ->assertNoJavaScriptErrors();
+
+    expect(app(AppSettings::class)->reviewRunners())->toBe(3);
+});
+
 it('saves which desktop alerts you get and their sound', function () {
     $page = visit('/settings/notifications');
     trackRequests($page);
@@ -199,10 +215,36 @@ it('shows the version and the changelog', function () {
         ->assertNoJavaScriptErrors();
 });
 
-it('marks Settings as the current page in the sidebar on every settings page', function () {
+it('marks Settings in the header and the section in the settings menu as the current page on every settings page', function () {
     visit('/settings/notifications')
-        ->assertScript('[...document.querySelectorAll(\'a[aria-current="page"]\')].map((link) => link.textContent.trim()).join()', 'Notifications')
-        ->assertScript('document.querySelector(\'[data-sidebar="menu-button"][data-active="true"]\')?.textContent.trim()', 'Settings')
+        ->assertScript('[...document.querySelectorAll(\'aside a[aria-current="page"]\')].map((link) => link.textContent.trim()).join()', 'Notifications')
+        ->assertAttribute('[data-header-link="settings"]', 'aria-current', 'page')
+        ->assertAttributeMissing('[data-header-link="inbox"]', 'aria-current')
+        ->assertMissing('[data-sidebar="menu-button"][data-active="true"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('opens Settings from the header', function () {
+    trackedRepository('acme/api');
+    (new FakeGithub)->fake();
+
+    $page = visit('/repositories')->assertAttributeMissing('[data-header-link="settings"]', 'aria-current');
+
+    clickOnce($page, '[data-header-link="settings"]')
+        ->waitForText('Connections, the AI review prompt and what the app may write to GitHub')
+        ->assertAttribute('[data-header-link="settings"]', 'aria-current', 'page')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows what the review runners are doing right now under the setting for how many there are', function () {
+    ReviewRun::factory()->running()->create();
+    CodeQuestion::factory()->queued()->create();
+
+    visit('/settings/review')
+        ->assertSeeIn('[data-runners-now]', '1 of 2 runners busy')
+        ->assertSeeIn('[data-runners-now]', '1 waiting')
+        ->assertCount('[data-runners-now] [data-busy="true"]', 1)
+        ->assertCount('[data-runners-now] [data-busy="false"]', 1)
         ->assertNoJavaScriptErrors();
 });
 

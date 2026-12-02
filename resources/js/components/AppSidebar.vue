@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import NavMain from '@/components/NavMain.vue';
+import NavRecentlyAddedPullRequests from '@/components/NavRecentlyAddedPullRequests.vue';
 import NavRecentPullRequests from '@/components/NavRecentPullRequests.vue';
 import NavUser from '@/components/NavUser.vue';
 import SyncButton from '@/components/SyncButton.vue';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { quickSwitcherShortcut, useQuickSwitcher } from '@/composables/useQuickSwitcher';
+import { useSidebarSections } from '@/composables/useSidebarSections';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/vue3';
-import { FolderGit2, Inbox, LayoutGrid, Search, Settings } from 'lucide-vue-next';
+import { ChartColumn, FolderGit2, LayoutGrid, Search } from 'lucide-vue-next';
 import { computed } from 'vue';
 import AppLogo from './AppLogo.vue';
 
 const page = usePage<SharedData>();
 const quickSwitcher = useQuickSwitcher();
+const { showRecentlyAdded, showRecentlyViewed } = useSidebarSections();
 
 const mainNavItems = computed<NavItem[]>(() => [
     {
@@ -23,8 +26,7 @@ const mainNavItems = computed<NavItem[]>(() => [
         badgeLabel: 'awaiting your review',
     },
     { title: 'Repositories', href: route('repositories.index'), icon: FolderGit2 },
-    { title: 'Inbox', href: route('inbox.index'), icon: Inbox, badge: page.props.counts.unread_inbox, badgeLabel: 'unread' },
-    { title: 'Settings', href: route('settings'), icon: Settings },
+    { title: 'Stats', href: route('stats.index'), icon: ChartColumn },
 ]);
 </script>
 
@@ -58,7 +60,8 @@ const mainNavItems = computed<NavItem[]>(() => [
 
         <SidebarContent>
             <NavMain :items="mainNavItems" />
-            <NavRecentPullRequests />
+            <NavRecentlyAddedPullRequests v-if="showRecentlyAdded" />
+            <NavRecentPullRequests v-if="showRecentlyViewed" />
         </SidebarContent>
 
         <SidebarFooter>

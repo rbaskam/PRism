@@ -508,3 +508,28 @@ it('does not report every existing pull request as new on a repository\'s first 
 
     expect($result['newly_opened'])->toBeEmpty();
 });
+
+it('records when the user or one of their teams was last asked to review, and keeps it once GitHub stops sending the request', function () {
+    $account = GithubAccount::factory()->inTeam('acme', 'reviewers')->create(['login' => 'octocat']);
+    $repository = Repository::factory()->create(['owner' => 'acme', 'name' => 'app']);
+    $team = ['__typename' => 'Team', 'slug' => 'reviewers', 'name' => 'Reviewers', 'organization' => ['login' => 'acme']];
+    Http::fakeSequence('api.github.com/graphql')
+        ->push(githubOpenPullRequestsResponse([
+            githubPullRequestNode(['number' => 1, 'reviewRequestedEvents' => ['nodes' => [
+                ['createdAt' => '2026-10-01T10:00:00Z', 'requestedReviewer' => ['__typename' => 'User', 'login' => 'octocat']],
+                ['createdAt' => '2026-10-03T08:30:00Z', 'requestedReviewer' => $team],
+                ['createdAt' => '2026-10-04T12:00:00Z', 'requestedReviewer' => ['__typename' => 'User', 'login' => 'hubot']],
+            ]]]),
+            githubPullRequestNode(['number' => 2, 'author' => ['login' => 'octocat', 'avatarUrl' => null], 'reviewRequestedEvents' => ['nodes' => [
+                ['createdAt' => '2026-10-03T08:30:00Z', 'requestedReviewer' => $team],
+            ]]]),
+        ]))
+        ->push(githubOpenPullRequestsResponse([githubPullRequestNode(['number' => 1]), githubPullRequestNode(['number' => 2, 'author' => ['login' => 'octocat', 'avatarUrl' => null]])]));
+
+    app(SyncRepositoryPullRequests::class)->handle($repository, $account);
+    app(SyncRepositoryPullRequests::class)->handle($repository, $account);
+
+    $pullRequests = $repository->pullRequests()->get()->keyBy('number');
+    expect($pullRequests[1]->review_requested_at?->toIso8601String())->toBe('2026-10-03T08:30:00+00:00')
+        ->and($pullRequests[2]->review_requested_at)->toBeNull();
+});

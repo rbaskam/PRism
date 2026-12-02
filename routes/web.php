@@ -37,6 +37,7 @@ use App\Http\Controllers\Settings\GithubSettingsController;
 use App\Http\Controllers\Settings\NotificationSettingsController;
 use App\Http\Controllers\Settings\ReviewSettingsController;
 use App\Http\Controllers\Settings\SecuritySettingsController;
+use App\Http\Controllers\StatsController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\SyncOnReturnController;
 use App\Http\Controllers\TrackedRepositoryController;
@@ -131,6 +132,8 @@ Route::middleware(EnsureAppIsUnlocked::class)->group(function () {
             Route::post('alerts/{alert}/read', [AlertController::class, 'markAsRead'])->name('alerts.read');
             Route::post('inbox/{notification}/read', [InboxController::class, 'markAsRead'])->name('inbox.read');
             Route::get('inbox/{notification}/open', [InboxController::class, 'open'])->name('inbox.open');
+
+            Route::get('stats', [StatsController::class, 'index'])->name('stats.index');
 
             Route::redirect('settings', 'settings/github')->name('settings');
             Route::get('settings/github', [GithubSettingsController::class, 'edit'])->name('settings.github');

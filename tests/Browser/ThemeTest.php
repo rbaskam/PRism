@@ -25,6 +25,7 @@ dataset('pages', [
     'a repository' => fn (): string => '/repositories/'.Repository::firstOrFail()->id,
     'a pull request' => fn (): string => '/pull-requests/'.PullRequest::firstOrFail()->id,
     'inbox' => fn (): string => '/inbox',
+    'stats' => fn (): string => '/stats',
     'GitHub settings' => fn (): string => '/settings/github',
     'Claude settings' => fn (): string => '/settings/claude',
     'PR review settings' => fn (): string => '/settings/review',

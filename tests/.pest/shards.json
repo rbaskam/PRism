@@ -1,17 +1,18 @@
 {
     "timings": {
-        "Tests\\Browser\\AlertsTest": 2.8659,
-        "Tests\\Browser\\ContentSecurityPolicyTest": 2.3943,
-        "Tests\\Browser\\DashboardTest": 7.7707,
-        "Tests\\Browser\\InboxTest": 1.3392,
-        "Tests\\Browser\\LockTest": 1.0434,
-        "Tests\\Browser\\OnboardingTest": 0.5461,
-        "Tests\\Browser\\PullRequestTest": 3.4652,
-        "Tests\\Browser\\RepositoriesTest": 0.856,
-        "Tests\\Browser\\ServerProblemTest": 0.8887,
-        "Tests\\Browser\\SettingsTest": 2.3676,
-        "Tests\\Browser\\ThemeTest": 6.5105
+        "Tests\\Browser\\AlertsTest": 3.3905,
+        "Tests\\Browser\\ContentSecurityPolicyTest": 1.6145,
+        "Tests\\Browser\\DashboardTest": 16.0589,
+        "Tests\\Browser\\InboxTest": 1.8386,
+        "Tests\\Browser\\LockTest": 2.0966,
+        "Tests\\Browser\\OnboardingTest": 0.5374,
+        "Tests\\Browser\\PullRequestTest": 16.2784,
+        "Tests\\Browser\\RepositoriesTest": 2.0043,
+        "Tests\\Browser\\ServerProblemTest": 0.9673,
+        "Tests\\Browser\\SettingsTest": 5.4341,
+        "Tests\\Browser\\StatsTest": 0.8651,
+        "Tests\\Browser\\ThemeTest": 8.456
     },
-    "checksum": "0135fc3ee0f0f84eb765a086e1eecbe6",
-    "updated_at": "2026-11-10T03:35:33+00:00"
+    "checksum": "f403e3491b54221d6a04fef09b2ec849",
+    "updated_at": "2026-12-02T14:51:42+00:00"
 }

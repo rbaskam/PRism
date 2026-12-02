@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import AlertsBell from '@/components/AlertsBell.vue';
+import HeaderIconLink from '@/components/HeaderIconLink.vue';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { SidebarTrigger } from '@/components/ui/sidebar';
-import type { BreadcrumbItemType } from '@/types';
+import type { BreadcrumbItemType, SharedData } from '@/types';
+import { usePage } from '@inertiajs/vue3';
+import { Inbox, Settings } from 'lucide-vue-next';
 
 withDefaults(
     defineProps<{
@@ -12,6 +15,8 @@ withDefaults(
         breadcrumbs: () => [],
     },
 );
+
+const page = usePage<SharedData>();
 </script>
 
 <template>
@@ -42,7 +47,19 @@ withDefaults(
         </div>
         <div class="ml-auto flex shrink-0 items-center gap-2">
             <slot name="actions" />
-            <AlertsBell />
+            <!-- The Inbox and Settings sit here as icons, which leaves the sidebar to the pull requests. -->
+            <nav class="flex items-center gap-0.5" aria-label="Inbox, notifications and settings">
+                <HeaderIconLink
+                    :href="route('inbox.index')"
+                    label="Inbox"
+                    :icon="Inbox"
+                    :count="page.props.counts.unread_inbox"
+                    count-label="unread"
+                    data-header-link="inbox"
+                />
+                <AlertsBell />
+                <HeaderIconLink :href="route('settings')" label="Settings" :icon="Settings" data-header-link="settings" />
+            </nav>
         </div>
     </header>
 </template>

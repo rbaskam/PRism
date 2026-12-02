@@ -229,6 +229,8 @@ it('shows the lock screen nothing about the account or its pull requests', funct
         ->missing('github')
         ->missing('counts')
         ->missing('recentPullRequests')
+        ->missing('recentlyAddedPullRequests')
+        ->missing('claudeActivity')
         ->missing('whatsNew'));
     expect($response->getContent())->not->toContain('Add rate limiting')
         ->not->toContain('The Octocat');

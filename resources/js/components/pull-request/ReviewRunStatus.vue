@@ -1,23 +1,32 @@
 <script setup lang="ts">
+import RunnerSlots from '@/components/RunnerSlots.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { formatDuration, timeAgo } from '@/lib/pull-requests';
-import type { PullRequest, ReviewRun } from '@/types';
+import { useClaudeActivity } from '@/composables/useClaudeActivity';
+import { formatDuration, formatLongDuration, ordinal, timeAgo } from '@/lib/pull-requests';
+import type { PullRequest, ReviewRun, TypicalReviewDuration } from '@/types';
+import { useNow } from '@vueuse/core';
 import { AlertTriangle, Ban, Bot, Clock, GitCommitHorizontal, Loader2, RotateCcw, X, XCircle } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import ElapsedTime from './ElapsedTime.vue';
+import FindingCounts from './FindingCounts.vue';
 import MarkdownText from './MarkdownText.vue';
 import { cancelReviewRun, formatCost, formatDateTime, runStartedAt, shortSha, startReviewRun, verdictStyles } from './utils';
 
 /**
- * Where the AI review stands: queued or running (with a live timer and a way to cancel it), failed, cancelled, or the
- * latest result.
+ * Where the AI review stands: queued (with its place in line) or running (with a live timer, how long reviews usually
+ * take, and a way to cancel it), failed, cancelled, or the latest result.
  */
-const props = defineProps<{
-    pullRequest: PullRequest;
-    reviewRuns: ReviewRun[];
-    canRunReview: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        pullRequest: PullRequest;
+        reviewRuns: ReviewRun[];
+        canRunReview: boolean;
+        /** How long reviews usually take; null until enough have finished to say. */
+        typicalReviewDuration?: TypicalReviewDuration | null;
+    }>(),
+    { typicalReviewDuration: null },
+);
 
 const latestRun = computed<ReviewRun | null>(() => props.reviewRuns[0] ?? null);
 const latestCompletedRun = computed<ReviewRun | null>(() => props.reviewRuns.find((run) => run.status === 'completed') ?? null);
@@ -28,6 +37,58 @@ const headMovedSinceReview = computed(
         props.pullRequest.head_sha != null &&
         latestCompletedRun.value.head_sha !== props.pullRequest.head_sha,
 );
+
+const { freeRunners, busyLabel, reviewQueuePosition } = useClaudeActivity();
+
+/**
+ * Reviews share the runners with questions, reply drafts and code changes, so the review's place in line counts those
+ * too. Work at the front of the line starts as soon as a runner picks it up.
+ */
+const queuedHeadline = computed(() => {
+    const position = reviewQueuePosition(props.pullRequest.id);
+
+    if (position === null) {
+        return 'Queued — waiting for a free review runner';
+    }
+
+    const afterFreeRunners = position - freeRunners.value;
+
+    if (afterFreeRunners <= 0) {
+        return 'Queued — starting any moment';
+    }
+
+    return afterFreeRunners === 1 ? 'Queued — next in line' : `Queued — ${ordinal(afterFreeRunners)} in line`;
+});
+
+/** "Reviews of this repository usually take about 3m." */
+const typicalDurationText = computed(() => {
+    const typical = props.typicalReviewDuration;
+
+    if (!typical) {
+        return null;
+    }
+
+    const subject = typical.scope === 'repository' ? 'Reviews of this repository' : 'Reviews';
+
+    return `${subject} usually take about ${formatLongDuration(typical.duration_ms)}.`;
+});
+
+const now = useNow({ interval: 1000 });
+
+/** How far the running review is through the time reviews usually take. It is a guide, not a promise. */
+const runningProgress = computed(() => {
+    const run = latestRun.value;
+    const typical = props.typicalReviewDuration?.duration_ms;
+    const startedAt = run?.status === 'running' ? runStartedAt(run) : null;
+
+    if (!typical || !startedAt) {
+        return null;
+    }
+
+    const elapsed = Math.max(0, now.value.getTime() - new Date(startedAt).getTime());
+
+    return { percentage: Math.min(100, Math.round((elapsed / typical) * 100)), isTakingLonger: elapsed > typical };
+});
 
 const retrying = ref(false);
 
@@ -57,8 +118,17 @@ function cancel(run: ReviewRun): void {
             aria-live="polite"
         >
             <Clock class="size-4 shrink-0 animate-pulse text-muted-foreground" />
-            <span class="min-w-0 font-medium">Queued — waiting for the review worker</span>
-            <span class="ml-auto text-xs text-muted-foreground"><ElapsedTime :since="runStartedAt(latestRun)" /></span>
+            <div class="min-w-0 flex-1 space-y-1">
+                <p class="font-medium" data-queue-position>{{ queuedHeadline }}</p>
+                <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    <span class="inline-flex items-center gap-1.5">
+                        <RunnerSlots />
+                        {{ busyLabel }}
+                    </span>
+                    <span v-if="typicalDurationText" data-typical-duration>{{ typicalDurationText }}</span>
+                </p>
+            </div>
+            <span class="shrink-0 text-xs text-muted-foreground"><ElapsedTime :since="runStartedAt(latestRun)" /></span>
             <Button size="sm" variant="outline" class="shrink-0" :disabled="cancelling" @click="cancel(latestRun)">
                 <Loader2 v-if="cancelling" class="animate-spin" />
                 <X v-else />
@@ -73,7 +143,21 @@ function cancel(run: ReviewRun): void {
             aria-live="polite"
         >
             <Loader2 class="size-4 shrink-0 animate-spin text-violet-500" />
-            <span class="min-w-0 font-medium">Claude is reviewing… (<ElapsedTime :since="runStartedAt(latestRun)" />)</span>
+            <div class="min-w-0 space-y-1">
+                <p class="font-medium">Claude is reviewing… (<ElapsedTime :since="runStartedAt(latestRun)" />)</p>
+                <template v-if="runningProgress && typicalDurationText">
+                    <p class="text-xs opacity-75" data-typical-duration>
+                        {{ runningProgress.isTakingLonger ? `This one is taking longer than usual. ${typicalDurationText}` : typicalDurationText }}
+                    </p>
+                    <div class="h-1 w-48 max-w-full overflow-hidden rounded-full bg-violet-200 dark:bg-violet-500/25" aria-hidden="true">
+                        <div
+                            class="h-full rounded-full bg-violet-500 transition-[width] duration-1000 ease-linear motion-reduce:transition-none"
+                            :class="{ 'animate-pulse': runningProgress.isTakingLonger }"
+                            :style="{ width: `${runningProgress.percentage}%` }"
+                        />
+                    </div>
+                </template>
+            </div>
             <span class="ml-auto hidden text-xs opacity-75 xl:inline">Findings appear here when it finishes. You can keep working.</span>
             <Button
                 size="sm"
@@ -154,15 +238,7 @@ function cancel(run: ReviewRun): void {
             <MarkdownText v-if="latestCompletedRun.summary" :text="latestCompletedRun.summary" class="px-4 py-3" />
 
             <div class="flex flex-wrap items-center gap-x-5 gap-y-1 border-t px-4 py-2 text-xs text-muted-foreground">
-                <span>
-                    <span class="font-semibold tabular-nums text-foreground">{{ latestCompletedRun.new_findings_count }}</span> new
-                </span>
-                <span>
-                    <span class="font-semibold tabular-nums text-foreground">{{ latestCompletedRun.repeated_findings_count }}</span> still present
-                </span>
-                <span>
-                    <span class="font-semibold tabular-nums text-foreground">{{ latestCompletedRun.resolved_findings_count }}</span> resolved
-                </span>
+                <FindingCounts :run="latestCompletedRun" />
                 <span v-if="latestCompletedRun.cost_usd != null" class="tabular-nums">{{ formatCost(latestCompletedRun.cost_usd) }}</span>
                 <span v-if="latestCompletedRun.duration_ms != null" class="tabular-nums">{{ formatDuration(latestCompletedRun.duration_ms) }}</span>
                 <span v-if="latestCompletedRun.model" class="font-mono">{{ latestCompletedRun.model }}</span>
