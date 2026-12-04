@@ -30,6 +30,17 @@ it('lets a page run only its own scripts and the inline ones it marks with the r
         ->each->toContain("nonce=\"{$nonce}\"");
 });
 
+it('loads styles and fonts only from the app itself', function () {
+    onboardedAccount();
+
+    $response = $this->get(route('dashboard'));
+
+    expect((string) $response->headers->get('Content-Security-Policy'))
+        ->toContain("style-src 'self' 'unsafe-inline';")
+        ->toContain("font-src 'self' data:;")
+        ->and((string) $response->getContent())->not->toContain('fonts.bunny.net');
+});
+
 it('uses a new nonce for every page', function () {
     onboardedAccount();
 

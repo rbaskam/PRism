@@ -5,7 +5,7 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 /** "any", "direct" (asked by name), "team" (via any team) or "team:org/slug" (via one team). */
 export type RequestedFilter = 'any' | 'direct' | 'team' | `team:${string}`;
 
-export type PullRequestSort = 'updated' | 'oldest' | 'created' | 'largest' | 'findings' | 'awaiting_first';
+export type PullRequestSort = 'updated' | 'oldest' | 'created' | 'largest' | 'findings' | 'awaiting_first' | 'waiting';
 
 export interface PullRequestFilterState {
     search: string;
@@ -40,6 +40,7 @@ export const sortOptions: { value: PullRequestSort; label: string }[] = [
     { value: 'largest', label: 'Largest change' },
     { value: 'findings', label: 'Most AI findings' },
     { value: 'awaiting_first', label: 'Awaiting review first' },
+    { value: 'waiting', label: 'Waiting longest' },
 ];
 
 export const attentionFilterOptions: { value: ReviewAttention; label: string }[] = [
@@ -156,6 +157,15 @@ function byRecentlyUpdated(a: PullRequest, b: PullRequest): number {
     return timestamp(b.updated_at) - timestamp(a.updated_at) || b.id - a.id;
 }
 
+/** For "Waiting longest": reviews whose wait is known come first, then the others awaiting the user, then the rest. */
+function waitingRank(pullRequest: PullRequest): number {
+    if (pullRequest.attention !== 'awaiting') {
+        return 2;
+    }
+
+    return pullRequest.awaiting_review_since ? 0 : 1;
+}
+
 const comparators: Record<PullRequestSort, (a: PullRequest, b: PullRequest) => number> = {
     updated: byRecentlyUpdated,
     oldest: (a, b) => timestamp(a.created_at) - timestamp(b.created_at) || a.id - b.id,
@@ -166,6 +176,10 @@ const comparators: Record<PullRequestSort, (a: PullRequest, b: PullRequest) => n
         (b.unread_findings_count ?? 0) - (a.unread_findings_count ?? 0) ||
         byRecentlyUpdated(a, b),
     awaiting_first: (a, b) => Number(b.attention === 'awaiting') - Number(a.attention === 'awaiting') || byRecentlyUpdated(a, b),
+    waiting: (a, b) =>
+        waitingRank(a) - waitingRank(b) ||
+        (waitingRank(a) === 0 ? timestamp(a.awaiting_review_since) - timestamp(b.awaiting_review_since) : 0) ||
+        byRecentlyUpdated(a, b),
 };
 
 export function sortPullRequests(pullRequests: PullRequest[], sort: PullRequestSort): PullRequest[] {

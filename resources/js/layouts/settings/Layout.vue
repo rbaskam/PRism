@@ -27,15 +27,16 @@ function isActive(item: NavItem): boolean {
     <div class="px-4 py-6">
         <Heading title="Settings" description="Connections, the AI review prompt and what the app may write to GitHub" />
 
-        <div class="flex flex-col lg:flex-row lg:space-x-12">
-            <aside class="w-full max-w-xl lg:w-48">
-                <nav class="flex flex-col space-x-0 space-y-1">
+        <div class="flex flex-col lg:flex-row lg:gap-12">
+            <aside class="w-full lg:w-48 lg:shrink-0">
+                <!-- A row that wraps while the window is narrow, so the page's own content starts near the top. -->
+                <nav aria-label="Settings" class="flex flex-row flex-wrap gap-1 lg:flex-col">
                     <Button
                         v-for="item in sidebarNavItems"
                         :key="item.href"
                         variant="ghost"
                         :class="[
-                            'w-full justify-start',
+                            'justify-start px-3 lg:w-full lg:px-4',
                             { 'bg-sidebar-accent font-medium text-sidebar-accent-foreground hover:bg-sidebar-accent': isActive(item) },
                         ]"
                         as-child
@@ -48,7 +49,7 @@ function isActive(item: NavItem): boolean {
                 </nav>
             </aside>
 
-            <Separator class="my-6 lg:hidden" />
+            <Separator class="my-4 lg:hidden" />
 
             <div class="min-w-0 flex-1 lg:max-w-3xl">
                 <section class="max-w-3xl space-y-12">

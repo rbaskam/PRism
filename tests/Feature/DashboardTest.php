@@ -2,12 +2,15 @@
 
 use App\Enums\FindingSeverity;
 use App\Enums\FindingStatus;
+use App\Enums\ReviewState;
 use App\Models\PendingReviewComment;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\ReviewFinding;
 use App\Models\ReviewRun;
 use App\Services\AppSettings;
+use Database\Factories\PullRequestFactory;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('lists open pull requests involving the user in tracked repositories, most recently updated first', function () {
@@ -28,6 +31,22 @@ it('lists open pull requests involving the user in tracked repositories, most re
         ->where('pullRequests.0.requested_via_teams', ['acme/reviewers'])
         ->where('pullRequests.1.id', $approved->id)
         ->where('pullRequests.1.attention', 'approved'));
+});
+
+it('lists pull requests, in the page and the sidebar, without reading the description, conversation and diff saved from GitHub', function () {
+    onboardedAccount();
+    PullRequest::factory()->awaitingMyReview()->create(['last_viewed_at' => now()]);
+    DB::enableQueryLog();
+
+    $response = $this->get(route('dashboard'));
+
+    $response->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->has('pullRequests', 1)
+        ->has('recentPullRequests', 1)
+        ->has('recentlyAddedPullRequests', 1));
+    expect(collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query): bool => str_contains($query, 'from "pull_requests"')))
+        ->not->toBeEmpty()
+        ->each->not->toMatch('/select \\* from "pull_requests"|"pull_requests"\\.\\*|"body_html"|"conversation"|"files_snapshot"/');
 });
 
 it('lists pull requests assigned to the user, mentioning them or that they commented on, without counting them as awaiting', function () {
@@ -152,3 +171,49 @@ it('sends the latest AI review of each pull request, so the list can show that C
         ->where('pullRequests.0.latest_review_run.is_active', true)
         ->where('pullRequests.1.latest_review_run', null));
 });
+
+it('says since when a pull request has waited for the user\'s review', function (PullRequestFactory $pullRequest) {
+    onboardedAccount();
+    $waiting = $pullRequest->create();
+
+    $response = $this->get(route('dashboard'));
+
+    $response->assertInertia(fn (Assert $page) => $page
+        ->where('pullRequests.0.attention', 'awaiting')
+        ->where('pullRequests.0.awaiting_review_since', $waiting->review_requested_at->toIso8601String()));
+})->with([
+    'asked and not answered' => fn () => PullRequest::factory()->awaitingMyReview()->state(['review_requested_at' => now()->subDays(3)]),
+    'asked through a team' => fn () => PullRequest::factory()->awaitingTeamReview()->state(['review_requested_at' => now()->subHours(5)]),
+    'only commented on since it was asked for' => fn () => PullRequest::factory()->awaitingMyReview()->state([
+        'review_requested_at' => now()->subDays(3),
+        'my_review_state' => ReviewState::Commented,
+        'my_review_submitted_at' => now()->subDay(),
+    ]),
+    'asked again after the user reviewed it' => fn () => PullRequest::factory()->awaitingMyReview()->approvedByMe()->state([
+        'review_requested_at' => now()->subMinutes(10),
+    ]),
+]);
+
+it('does not say how long a pull request has waited when that is not known, or it is not waiting', function (PullRequestFactory $pullRequest) {
+    onboardedAccount();
+    $pullRequest->create();
+
+    $response = $this->get(route('dashboard'));
+
+    $response->assertInertia(fn (Assert $page) => $page
+        ->has('pullRequests', 1)
+        ->where('pullRequests.0.awaiting_review_since', null));
+})->with([
+    'asked at a time PRism never saw' => fn () => PullRequest::factory()->awaitingMyReview(),
+    'reviewed since it was asked for, with that review dismissed' => fn () => PullRequest::factory()->awaitingMyReview()->state([
+        'review_requested_at' => now()->subDays(3),
+        'my_review_state' => ReviewState::Dismissed,
+        'my_review_submitted_at' => now()->subDay(),
+    ]),
+    'no longer asked, and waiting only on a review the user started' => fn () => PullRequest::factory()->state([
+        'is_review_requested_from_me' => true,
+        'has_my_pending_review' => true,
+        'review_requested_at' => now()->subDays(3),
+    ]),
+    'closed' => fn () => PullRequest::factory()->awaitingMyReview()->closed()->state(['review_requested_at' => now()->subDays(3)]),
+]);

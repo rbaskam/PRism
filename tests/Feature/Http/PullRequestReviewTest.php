@@ -43,6 +43,27 @@ it('keeps the pull request awaiting your review after a comment when you choose 
         ->is_review_requested_from_me->toBe($keepsAwaiting);
 })->with(['kept awaiting' => true, 'counted as a review' => false]);
 
+it('still says how long a review asked for again has waited after a comment that is kept awaiting', function () {
+    onboardedAccount();
+    app(AppSettings::class)->set(AppSettings::KEEP_AWAITING_AFTER_COMMENTS, true);
+    $pullRequest = PullRequest::factory()->awaitingMyReview()->create([
+        'my_review_state' => ReviewState::Approved,
+        'my_review_submitted_at' => now()->subDays(5),
+        'my_review_commit_sha' => 'approvedsha',
+        'review_requested_at' => now()->subDays(3),
+    ]);
+    Http::fake([
+        "api.github.com/repos/{$pullRequest->repository->full_name}/pulls/{$pullRequest->number}/reviews" => Http::response(['id' => 1, 'html_url' => 'https://github.com/r/1']),
+    ]);
+
+    $this->post(route('pull-requests.reviews.store', $pullRequest), ['event' => 'COMMENT', 'body' => 'Is the old endpoint still used?']);
+
+    expect($pullRequest->fresh())
+        ->my_review_state->toBe(ReviewState::Approved)
+        ->my_review_commit_sha->toBe('approvedsha')
+        ->awaitingReviewSince()->toEqual($pullRequest->review_requested_at);
+});
+
 it('requires a comment when requesting changes', function () {
     onboardedAccount();
     $pullRequest = PullRequest::factory()->create();

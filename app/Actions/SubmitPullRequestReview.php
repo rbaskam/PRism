@@ -75,14 +75,22 @@ class SubmitPullRequestReview
             'status' => $finding->status === FindingStatus::New ? FindingStatus::Read : $finding->status,
         ]));
 
+        // A comment that is kept awaiting isn't an answer, so an earlier approval, change request or dismissed review
+        // stands as it was: its time and commit aren't this comment's.
+        $leavesEarlierVerdictAsItWas = $event === SubmitReviewEvent::Comment
+            && $this->settings->keepsAwaitingAfterComments()
+            && ! in_array($pullRequest->my_review_state, [null, ReviewState::Commented], true);
+
         $pullRequest->update([
             'my_review_state' => match ($event) {
                 SubmitReviewEvent::Approve => ReviewState::Approved,
                 SubmitReviewEvent::RequestChanges => ReviewState::ChangesRequested,
                 SubmitReviewEvent::Comment => $pullRequest->my_review_state ?? ReviewState::Commented,
             },
-            'my_review_submitted_at' => now(),
-            'my_review_commit_sha' => $pullRequest->head_sha,
+            ...($leavesEarlierVerdictAsItWas ? [] : [
+                'my_review_submitted_at' => now(),
+                'my_review_commit_sha' => $pullRequest->head_sha,
+            ]),
             ...($event === SubmitReviewEvent::Comment && $this->settings->keepsAwaitingAfterComments() ? [] : [
                 'is_review_requested_from_me' => false,
                 'is_review_requested_directly' => false,

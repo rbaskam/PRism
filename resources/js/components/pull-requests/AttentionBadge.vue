@@ -15,5 +15,7 @@ const style = computed(() => attentionStyles[props.attention]);
     <Badge :variant="style.badge">
         <span class="size-1.5 shrink-0 rounded-full" :class="style.dot" aria-hidden="true" />
         {{ style.label }}
+        <!-- More about the status, in the same badge, e.g. how long a review has waited. -->
+        <slot />
     </Badge>
 </template>

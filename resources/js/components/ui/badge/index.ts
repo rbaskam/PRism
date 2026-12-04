@@ -18,6 +18,8 @@ export const badgeVariants = cva(
                 /** A merged pull request: purple, like on GitHub. */
                 merged: 'border-transparent bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300',
                 muted: 'border-transparent bg-muted text-muted-foreground',
+                /** A fact beside a status badge, as an icon and text with no box, so the status stays the loudest thing. */
+                plain: 'border-transparent px-0 font-normal text-muted-foreground',
             },
         },
         defaultVariants: {

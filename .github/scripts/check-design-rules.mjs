@@ -17,6 +17,8 @@
  *      buttons) work in both modes and don't need one.
  *   6. outline-none with no other focus style in the same class string, which hides keyboard focus. focus:outline-none
  *      on an element only focused from code (tabindex="-1") is fine.
+ *   7. Text on an accent fill dimmed with an opacity (text-primary-foreground/70). With the coloured accents only the
+ *      full colour keeps 4.5:1 against the fill, and the contrast check can't see an opacity.
  *
  * Vendored shadcn-vue components (components/ui) and the accent swatches are exempt, as are the class strings listed
  * in ALLOWED, each with the reason it is fine.
@@ -82,6 +84,10 @@ const rules = [
         test: (classes) =>
             /(?:^|\s)(?:focus-visible:)?outline-none(?=\s|$)/.test(classes) && !/(?:^|\s)(?:[a-z-]+:)*(?:focus-visible|focus-within|group-focus-visible):/.test(classes),
     },
+    {
+        message: 'Dimmed text on an accent fill: use text-primary-foreground at full strength, which is all that stays readable with every accent',
+        test: (classes) => matches(classes, new RegExp(String.raw`(?:^|\s)${VARIANTS}text-(?:sidebar-)?primary-foreground\/\d+(?=\s|$)`)),
+    },
 ];
 
 function matches(classes, pattern) {
@@ -101,17 +107,18 @@ function* files(directory) {
 }
 
 /**
- * Every single-line quoted string in the file that looks like a list of utility classes, with its line number.
+ * Every single-line quoted string in the file that looks like a list of utility classes, with its line number. The
+ * strings quoted inside one are read too, so the classes in :class="isActive ? 'a b' : 'c'" are each checked.
  */
 function* classStrings(source) {
     const lines = source.split('\n');
+    const quoted = /(["'`])((?:(?!\1).)*)\1/g;
+    const looksLikeClasses = (value) => /(?:^|\s)[a-z-]+(?::[a-z-]+)*-[a-z0-9/[\]]/.test(value);
 
     for (const [index, line] of lines.entries()) {
-        for (const match of line.matchAll(/(["'`])((?:(?!\1).)*)\1/g)) {
-            const value = match[2];
-
-            if (/(?:^|\s)[a-z-]+(?::[a-z-]+)*-[a-z0-9/[\]]/.test(value)) {
-                yield { line: index + 1, classes: value };
+        for (const [, , value] of line.matchAll(quoted)) {
+            for (const classes of [value, ...[...value.matchAll(quoted)].map(([, , inner]) => inner)].filter(looksLikeClasses)) {
+                yield { line: index + 1, classes };
             }
         }
     }

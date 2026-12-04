@@ -140,6 +140,36 @@ export function timeAgo(iso: string | null | undefined): string {
     return 'just now';
 }
 
+const waitingUnits: [string, number][] = [
+    ['month', 60 * 24 * 30],
+    ['week', 60 * 24 * 7],
+    ['day', 60 * 24],
+    ['hour', 60],
+    ['minute', 1],
+];
+
+/**
+ * "3 days", "5 hours", "20 minutes": how long something has waited since then, in whole units. Weeks and months are
+ * only used from two of them, so 10 days isn't shortened to "1 week". Empty for under a minute, or with no time.
+ */
+export function waitingTime(iso: string | null | undefined): string {
+    if (!iso) {
+        return '';
+    }
+
+    const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+
+    for (const [unit, size] of waitingUnits) {
+        const count = Math.floor(minutes / size);
+
+        if (count >= (unit === 'month' || unit === 'week' ? 2 : 1)) {
+            return `${count} ${unit}${count === 1 ? '' : 's'}`;
+        }
+    }
+
+    return '';
+}
+
 /** "Mon 20 Oct, 14:05", for when a snooze ends. */
 export function formatSnoozedUntil(iso: string): string {
     return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

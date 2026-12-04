@@ -12,6 +12,7 @@
   <a href="https://github.com/rbaskam/PRism/actions/workflows/ci.yml"><img src="https://github.com/rbaskam/PRism/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/rbaskam/PRism/actions/workflows/release.yml"><img src="https://github.com/rbaskam/PRism/actions/workflows/release.yml/badge.svg" alt="Release"></a>
   <a href="https://github.com/rbaskam/PRism/releases/latest"><img src="https://img.shields.io/github/v/release/rbaskam/PRism?label=latest" alt="Latest release"></a>
+  <a href="https://github.com/rbaskam/PRism/tree/download-stats"><img src="https://img.shields.io/github/downloads/rbaskam/PRism/total?label=downloads" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey" alt="macOS and Windows">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT%20%2B%20Commons%20Clause-blue" alt="Licence: MIT with the Commons Clause"></a>
 </p>
@@ -378,6 +379,7 @@ AI coding agents get the same rules from [AGENTS.md](AGENTS.md) and the skills i
   2. Moves those entries into a new version section, commits `chore(release): vX.Y.Z` and tags `vX.Y.Z`.
   3. Runs `php artisan native:build` on GitHub's macOS and Windows machines. This is the same command as building locally, so the installers are identical.
   4. Publishes the GitHub release with the installers attached.
+- **Once a day** the [Download stats](.github/workflows/download-stats.yml) workflow records how many times each file of each release has been downloaded, on the [`download-stats`](https://github.com/rbaskam/PRism/tree/download-stats) branch. GitHub only reports a running total, so this is what shows how downloads change over time.
 
 To rebuild the installers for an existing version, run the **Release** workflow manually (Actions → Release → Run workflow) and enter the version, for example `0.2.0`.
 

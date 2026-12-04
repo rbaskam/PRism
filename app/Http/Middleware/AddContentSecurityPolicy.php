@@ -50,9 +50,9 @@ class AddContentSecurityPolicy
             'default-src' => ["'self'"],
             'script-src' => ["'self'", "'nonce-{$nonce}'", ...$devServer],
             // Vue and the components it uses set inline styles, and syntax highlighting colours code with them.
-            'style-src' => ["'self'", "'unsafe-inline'", 'https://fonts.bunny.net', ...$devServer],
-            // The font stylesheet from fonts.bunny.net loads its font files from other hosts. Fonts can't run code.
-            'font-src' => ["'self'", 'data:', 'https:', ...$devServer],
+            'style-src' => ["'self'", "'unsafe-inline'", ...$devServer],
+            // The app's font ships with it (resources/fonts), so no page loads a font or a stylesheet from elsewhere.
+            'font-src' => ["'self'", 'data:', ...$devServer],
             // Avatars, and images and videos in pull request descriptions and comments, come from GitHub's hosts.
             'img-src' => ["'self'", 'data:', 'https:', ...$devServer],
             'media-src' => ["'self'", 'https:'],

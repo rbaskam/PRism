@@ -10,6 +10,34 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Added
+
+- Pull requests awaiting your review say for how long, e.g. **Awaiting your review for 3 days**, counted from when your review was last asked for. Hover it for the date. A pull request's own page says it beside the requested reviewers. It's left out when the pull request is back with you for another reason (GitHub dismissed your review, or you started one and haven't submitted it), since nothing says when that wait began.
+- **Sort: Waiting longest** lists the reviews that have waited longest first.
+
+### Changed
+
+- The rows in the pull request lists are calmer and quicker to scan. One coloured badge says where a pull request stands, and the reasons follow as plain text: requested from you, via a team, your review was dismissed, new commits since your review, snoozed. The AI findings and their severities stay together when the line wraps. Passing and running checks are plain text too, so **Checks failing** and **Conflicts** are the badges that stand out. The time, the size of the change and the checks each line up with the line beside them.
+- On a narrow window, Settings lists its sections in a row at the top instead of a tall column, so each page's own settings start near the top.
+- **My pull requests** and a repository's page fit the search box and both filters on one row at the smallest window size.
+- The **Questions** tab shows each thread's lines and more of the question, instead of repeating the file's path that is already above it.
+- Dates in tooltips and under the review history chart show the time to the minute, e.g. "2 Dec 2026, 14:03".
+
+### Fixed
+
+- Syncing a repository no longer stops with an internal error when GitHub answers a request with nothing in it, as it can while it is limiting how many requests you make. PRism now reports what GitHub said instead.
+- **My pull requests**, a repository's page and the sidebar no longer read every pull request's saved diff, conversation and description just to list it, so they stay quick when you follow many pull requests or large ones.
+- Background jobs that failed, such as a sync that ran while you were offline, are now cleared after a week. They used to pile up in PRism's database for good.
+- Alerts older than 30 days are now cleared as intended. The clean-up ran once a day at midnight UTC, and only if PRism was open at that moment, so for most people it never ran. It now runs every hour.
+- Text and controls that were too faint to read comfortably. In light mode the grey secondary text is a little darker, a switch that is off is now clearly visible in both modes, red buttons and badges have readable text, the sidebar's section labels are darker, and the count on a selected filter is no longer dimmed. The app's standard text colours now meet the WCAG AA contrast level in light and dark mode with every accent.
+- `->` in pull request titles and in Claude's answers is shown as typed. The font used to join it into an arrow, which misquoted code.
+
+### Security
+
+- PRism's local server no longer has a route to the folder where it keeps its own private files. Nothing used it, and it needed a signature only PRism could make, but there is no reason for it to exist.
+- PRism no longer fetches its font from a font host every time it opens. The font now ships with the app, so it looks the same offline, and the app's pages can no longer load styles or fonts from anywhere but the app itself.
+
+
 ## [0.26.0] - 2026-12-02
 
 ### Added

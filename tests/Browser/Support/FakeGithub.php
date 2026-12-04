@@ -102,18 +102,29 @@ final class FakeGithub
     }
 
     /**
-     * Node fields for a review requested from a user, made on 1 October.
+     * Node fields for a review requested from a user, made on 1 October unless another time is given.
      *
      * @return array<string, mixed>
      */
-    public static function requestedFrom(string $login): array
+    public static function requestedFrom(string $login, string $at = '2026-10-01T10:00:00Z'): array
     {
         $reviewer = ['__typename' => 'User', 'login' => $login];
 
         return [
             'reviewRequests' => ['nodes' => [['requestedReviewer' => $reviewer]]],
-            'reviewRequestedEvents' => ['nodes' => [['createdAt' => '2026-10-01T10:00:00Z', 'requestedReviewer' => $reviewer]]],
+            'reviewRequestedEvents' => ['nodes' => [['createdAt' => $at, 'requestedReviewer' => $reviewer]]],
         ];
+    }
+
+    /**
+     * Node fields for a review that was requested from a user on 1 October and no longer is, because they answered it
+     * or the author took it back: GitHub keeps the event and drops the request.
+     *
+     * @return array<string, mixed>
+     */
+    public static function onceRequestedFrom(string $login): array
+    {
+        return ['reviewRequestedEvents' => self::requestedFrom($login)['reviewRequestedEvents']];
     }
 
     /**
