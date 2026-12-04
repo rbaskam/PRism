@@ -17,6 +17,8 @@ it('lets a page run only its own scripts and the inline ones it marks with the r
     $policy = (string) $response->headers->get('Content-Security-Policy');
     $nonce = Str::betweenFirst($policy, "'nonce-", "'");
     preg_match_all('/<script\b[^>]*>/', (string) $response->getContent(), $scripts);
+    // Inertia hands the page its data in a JSON script element, which the browser reads and never runs.
+    $scriptsThatRun = array_values(array_filter($scripts[0], fn (string $tag): bool => ! str_contains($tag, 'type="application/json"')));
     expect($policy)
         ->toContain("script-src 'self' 'nonce-{$nonce}';")
         ->toContain("object-src 'none'")
@@ -26,7 +28,7 @@ it('lets a page run only its own scripts and the inline ones it marks with the r
         ->toContain("img-src 'self' data: https:;")
         ->toContain("connect-src 'self';")
         ->and(strlen($nonce))->toBeGreaterThanOrEqual(32)
-        ->and($scripts[0])->not->toBeEmpty()
+        ->and($scriptsThatRun)->not->toBeEmpty()
         ->each->toContain("nonce=\"{$nonce}\"");
 });
 
