@@ -559,7 +559,14 @@ class GithubClient
             throw new GithubException($errors->pluck('message')->implode(' '));
         }
 
-        return $response->json('data');
+        $data = $response->json('data');
+
+        if (! is_array($data)) {
+            // GitHub can answer 200 with neither data nor errors, e.g. only a message that it is limiting requests.
+            throw new GithubException((string) ($response->json('message') ?? 'GitHub answered without any data.'));
+        }
+
+        return $data;
     }
 
     /**

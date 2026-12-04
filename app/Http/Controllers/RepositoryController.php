@@ -31,6 +31,7 @@ class RepositoryController extends Controller
     public function show(Repository $repository, AppSettings $settings): Response
     {
         $pullRequests = $repository->pullRequests()
+            ->withoutCachedContent()
             ->openOrRecentlyClosed()
             ->with(['repository', 'latestReviewRun'])
             ->withFindingCounts()

@@ -19,6 +19,17 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 - The rows in the pull request lists are calmer and quicker to scan. One coloured badge says where a pull request stands, and the reasons follow as plain text: requested from you, via a team, your review was dismissed, new commits since your review, snoozed. The AI findings and their severities stay together when the line wraps. Passing and running checks are plain text too, so **Checks failing** and **Conflicts** are the badges that stand out. The time, the size of the change and the checks each line up with the line beside them.
 
+### Fixed
+
+- Syncing a repository no longer stops with an internal error when GitHub answers a request with nothing in it, as it can while it is limiting how many requests you make. PRism now reports what GitHub said instead.
+- **My pull requests**, a repository's page and the sidebar no longer read every pull request's saved diff, conversation and description just to list it, so they stay quick when you follow many pull requests or large ones.
+- Background jobs that failed, such as a sync that ran while you were offline, are now cleared after a week. They used to pile up in PRism's database for good.
+- Alerts older than 30 days are now cleared as intended. The clean-up ran once a day at midnight UTC, and only if PRism was open at that moment, so for most people it never ran. It now runs every hour.
+
+### Security
+
+- PRism's local server no longer has a route to the folder where it keeps its own private files. Nothing used it, and it needed a signature only PRism could make, but there is no reason for it to exist.
+
 ## [0.26.0] - 2026-12-02
 
 ### Added

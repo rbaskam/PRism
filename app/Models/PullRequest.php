@@ -101,6 +101,12 @@ class PullRequest extends Model
     public const RECENTLY_ADDED_DAYS = 7;
 
     /**
+     * The columns holding a pull request's description, conversation and diff as last fetched from GitHub. One pull
+     * request's can run to megabytes, so lists leave them out (see scopeWithoutCachedContent).
+     */
+    public const CACHED_CONTENT = ['body_html', 'conversation', 'files_snapshot'];
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var list<string>
@@ -291,6 +297,20 @@ class PullRequest extends Model
     public function scopeOpen(Builder $query): void
     {
         $query->where('state', self::STATE_OPEN);
+    }
+
+    /**
+     * Scope the query to leave out the description, conversation and diff saved from GitHub, which only a pull
+     * request's own page shows. Use it for lists, before adding counts to the query: it replaces the selected columns.
+     *
+     * @param  Builder<PullRequest>  $query
+     */
+    public function scopeWithoutCachedContent(Builder $query): void
+    {
+        $query->select($this->qualifyColumns(array_values(array_diff(
+            [$this->getKeyName(), ...$this->getFillable(), $this->getCreatedAtColumn(), $this->getUpdatedAtColumn()],
+            self::CACHED_CONTENT,
+        ))));
     }
 
     /**

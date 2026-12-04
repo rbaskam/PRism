@@ -33,7 +33,8 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Nothing in the app links to these files, and the folder holds the installation's key, so no route serves it.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],
