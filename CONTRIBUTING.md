@@ -60,7 +60,7 @@ PRism has light, dark and system modes and six accent colours, and every screen 
 - Every interactive element shows keyboard focus in the accent colour. Icon-only buttons have an `aria-label`.
 - Reuse the shared components (`Badge`, `SeverityBadge`, `EmptyState`, `MarkdownText`, `filterChipClass()`) before writing new markup.
 
-`npm run lint:design` checks the colour and focus rules automatically, and CI runs it. Check everything else by eye in light mode, dark mode and with an accent colour before you open the pull request.
+`npm run lint:design` checks the colour, contrast and focus rules automatically, and CI runs it. Check everything else by eye in light mode, dark mode and with an accent colour before you open the pull request.
 
 ## Checks
 

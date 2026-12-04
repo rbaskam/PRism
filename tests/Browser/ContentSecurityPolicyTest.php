@@ -46,6 +46,21 @@ beforeEach(function () {
     syncFromGithub();
 });
 
+it('draws text in the font that ships with the app', function () {
+    $page = visit('/')->waitForText('My pull requests')->assertNoJavaScriptErrors();
+
+    $loadedFonts = $page->script(<<<'JS'
+        async function () {
+            await document.fonts.ready;
+
+            return [...document.fonts].filter((font) => font.status === 'loaded').map((font) => font.family.replaceAll('"', ''));
+        }
+        JS);
+
+    expect($loadedFonts)->toContain('Instrument Sans')
+        ->and(contentSecurityPolicyViolations($page))->toBe([]);
+});
+
 it('runs the lock screen within the policy', function () {
     app(AppLock::class)->setPin('2468');
     app(AppSettings::class)->set(AppSettings::APP_LOCK_ENABLED, true);

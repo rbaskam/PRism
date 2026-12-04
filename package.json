@@ -8,7 +8,7 @@
         "format": "prettier --write resources/",
         "format:check": "prettier --check resources/",
         "lint": "eslint . --fix",
-        "lint:design": "node .github/scripts/check-design-rules.mjs"
+        "lint:design": "node .github/scripts/check-design-rules.mjs && node .github/scripts/check-contrast.mjs"
     },
     "devDependencies": {
         "@eslint/js": "^9.19.0",
