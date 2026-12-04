@@ -117,6 +117,17 @@ final class FakeGithub
     }
 
     /**
+     * Node fields for a review that was requested from a user on 1 October and no longer is, because they answered it
+     * or the author took it back: GitHub keeps the event and drops the request.
+     *
+     * @return array<string, mixed>
+     */
+    public static function onceRequestedFrom(string $login): array
+    {
+        return ['reviewRequestedEvents' => self::requestedFrom($login)['reviewRequestedEvents']];
+    }
+
+    /**
      * Node fields for a review requested from a team, made on 1 October.
      *
      * @return array<string, mixed>

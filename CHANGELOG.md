@@ -12,7 +12,7 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ### Added
 
-- Pull requests awaiting your review say for how long, e.g. **Awaiting your review for 3 days**, counted from when your review was last asked for. Hover it for the date. A pull request's own page says it beside the requested reviewers. It's left out when GitHub dismissed your review or you started another one, since nothing says when the wait began again.
+- Pull requests awaiting your review say for how long, e.g. **Awaiting your review for 3 days**, counted from when your review was last asked for. Hover it for the date. A pull request's own page says it beside the requested reviewers. It's left out when the pull request is back with you for another reason (GitHub dismissed your review, or you started one and haven't submitted it), since nothing says when that wait began.
 - **Sort: Waiting longest** lists the reviews that have waited longest first.
 
 ### Changed

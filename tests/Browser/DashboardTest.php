@@ -281,8 +281,20 @@ it('says how long each review has waited for you, and lists the longest waits fi
         ->withPullRequests('acme/api', [
             FakeGithub::pullRequest(101, 'Add rate limiting', [...FakeGithub::requestedFrom('octocat', now()->subDays(3)->toIso8601ZuluString()), ...$updated(40)]),
             FakeGithub::pullRequest(102, 'Fix login redirect', [...FakeGithub::requestedFrom('octocat', now()->subHours(5)->toIso8601ZuluString()), ...$updated(30)]),
-            // GitHub dismissed this approval after the request, so when it began to wait again isn't known.
-            FakeGithub::pullRequest(106, 'Paginate the audit log', [...FakeGithub::reviewedBy('octocat', 'DISMISSED', 'oldsha'), ...$updated(20)]),
+            // Asked on 1 October and approved the day after. GitHub has dismissed that approval since, so the pull
+            // request waits again from a time nothing records.
+            FakeGithub::pullRequest(106, 'Paginate the audit log', [
+                ...FakeGithub::onceRequestedFrom('octocat'),
+                ...FakeGithub::reviewedBy('octocat', 'DISMISSED', 'oldsha'),
+                ...$updated(20),
+            ]),
+            // Asked on 1 October and answered with a comment the day after. It waits only on a review started since.
+            FakeGithub::pullRequest(107, 'Cache the feed', [
+                ...FakeGithub::onceRequestedFrom('octocat'),
+                ...FakeGithub::reviewedBy('octocat', 'COMMENTED'),
+                ...FakeGithub::pendingReviewBy('octocat'),
+                ...$updated(15),
+            ]),
             FakeGithub::pullRequest(103, 'Upgrade Laravel', [...FakeGithub::reviewedBy('octocat', 'APPROVED'), ...$updated(10)]),
         ])
         ->fake();
@@ -294,11 +306,12 @@ it('says how long each review has waited for you, and lists the longest waits fi
     $page->assertSeeIn('[data-pull-request-row]:has-text("Add rate limiting")', 'Awaiting your review for 3 days')
         ->assertSeeIn('[data-pull-request-row]:has-text("Fix login redirect")', 'Awaiting your review for 5 hours')
         ->assertSeeIn('[data-pull-request-row]:has-text("Paginate the audit log")', 'Awaiting your review')
+        ->assertSeeIn('[data-pull-request-row]:has-text("Cache the feed")', 'Awaiting your review')
         ->assertCount('[data-review-waiting]', 2)
-        ->assertScript($titles, ['Upgrade Laravel', 'Paginate the audit log', 'Fix login redirect', 'Add rate limiting']);
+        ->assertScript($titles, ['Upgrade Laravel', 'Cache the feed', 'Paginate the audit log', 'Fix login redirect', 'Add rate limiting']);
 
     $page->select('select[aria-label="Sort pull requests"]', 'waiting')
-        ->assertScript($titles, ['Add rate limiting', 'Fix login redirect', 'Paginate the audit log', 'Upgrade Laravel'])
+        ->assertScript($titles, ['Add rate limiting', 'Fix login redirect', 'Cache the feed', 'Paginate the audit log', 'Upgrade Laravel'])
         ->assertNoJavaScriptErrors();
 });
 

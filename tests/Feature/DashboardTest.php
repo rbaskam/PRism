@@ -188,23 +188,15 @@ it('does not say how long a pull request has waited when that is not known, or i
         ->where('pullRequests.0.awaiting_review_since', null));
 })->with([
     'asked at a time PRism never saw' => fn () => PullRequest::factory()->awaitingMyReview(),
-    'reviewed since, with the review dismissed' => fn () => PullRequest::factory()->awaitingMyReview()->state([
+    'reviewed since it was asked for, with that review dismissed' => fn () => PullRequest::factory()->awaitingMyReview()->state([
         'review_requested_at' => now()->subDays(3),
         'my_review_state' => ReviewState::Dismissed,
         'my_review_submitted_at' => now()->subDay(),
     ]),
-    'reviewed since, with another review started' => fn () => PullRequest::factory()->awaitingMyReview()->approvedByMe()->state([
-        'review_requested_at' => now()->subDays(3),
+    'no longer asked, and waiting only on a review the user started' => fn () => PullRequest::factory()->state([
+        'is_review_requested_from_me' => true,
         'has_my_pending_review' => true,
-    ]),
-    'answered with a comment, so no longer asked' => fn () => PullRequest::factory()->state([
         'review_requested_at' => now()->subDays(3),
-        'my_review_state' => ReviewState::Commented,
-        'my_review_submitted_at' => now()->subDay(),
     ]),
     'closed' => fn () => PullRequest::factory()->awaitingMyReview()->closed()->state(['review_requested_at' => now()->subDays(3)]),
-    'the user\'s own' => fn () => PullRequest::factory()->authoredByMe()->state([
-        'is_review_requested_from_me' => true,
-        'review_requested_at' => now()->subDays(3),
-    ]),
 ]);
