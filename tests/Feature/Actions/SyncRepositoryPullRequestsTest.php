@@ -7,6 +7,7 @@ use App\Models\GithubAccount;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Services\AppSettings;
+use App\Services\Github\GithubException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -451,6 +452,20 @@ it('still closes pull requests when GitHub cannot say whether they were merged',
         ->closed_at->not->toBeNull()
         ->merged_at->toBeNull();
 });
+
+it('fails with what GitHub said when it answers without any data', function (array $body, string $message) {
+    $account = GithubAccount::factory()->create();
+    $repository = Repository::factory()->create();
+    Http::fake(['api.github.com/graphql' => Http::response($body)]);
+
+    expect(fn () => app(SyncRepositoryPullRequests::class)->handle($repository, $account))
+        ->toThrow(GithubException::class, $message);
+
+    expect($repository->fresh()->synced_at)->toBeNull();
+})->with([
+    'only a message that it is limiting requests' => [['message' => 'You have exceeded a secondary rate limit.'], 'You have exceeded a secondary rate limit.'],
+    'nothing at all' => [[], 'GitHub answered without any data.'],
+]);
 
 it('returns only pull requests whose review was newly requested from the user', function () {
     $account = GithubAccount::factory()->create(['login' => 'octocat']);
