@@ -3,7 +3,7 @@
 
 # PRism project rules
 
-PRism is an open-source desktop app (NativePHP Desktop on macOS and Windows) for reviewing GitHub pull requests across many repositories with Claude Code. It's a Laravel 12 + Inertia v2 + Vue 3 app. Use the `nativephp-desktop` skill for anything touching the desktop runtime, and the `shipping-changes` skill when finishing a change.
+PRism is an open-source desktop app (NativePHP Desktop on macOS and Windows) for reviewing GitHub pull requests across many repositories with Claude Code. It's a Laravel 13 + Inertia v2 + Vue 3 app. Use the `nativephp-desktop` skill for anything touching the desktop runtime, and the `shipping-changes` skill when finishing a change.
 
 ## Never add secrets, tokens or personal data
 
@@ -255,23 +255,6 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - When creating models for tests, use the factories for the models. Check if the factory has custom states that can be used before manually setting up the model.
 - Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
 - When creating tests, make use of `php artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
-
-=== laravel/v12 rules ===
-
-# Laravel 12
-
-- CRITICAL: ALWAYS use `search-docs` tool for version-specific Laravel documentation and updated code examples.
-- This project uses the streamlined Laravel 11+ structure: register middleware, exceptions, and routing in `bootstrap/app.php` and service providers in `bootstrap/providers.php`. There is no `app/Http/Kernel.php` or `app/Console/Kernel.php`, and commands in `app/Console/Commands/` auto-register.
-
-## Database
-
-- When modifying a column, the migration must include all of the attributes that were previously defined on the column. Otherwise, they will be dropped and lost.
-
-- Laravel 12 allows limiting eagerly loaded records natively, without external packages: `$query->latest()->limit(10);`.
-
-### Models
-
-- Casts can and likely should be set in a `casts()` method on a model rather than the `$casts` property. Follow existing conventions from other models.
 
 === pint/core rules ===
 
