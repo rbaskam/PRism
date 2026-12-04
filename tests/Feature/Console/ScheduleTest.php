@@ -3,11 +3,15 @@
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 
-it('clears failed background jobs older than a week, once a day', function () {
+it('clears old alerts and week-old failed jobs during the day, since PRism is rarely open at midnight', function (string $command) {
+    $this->travelTo('2026-11-18 14:00:00');
+
     $event = collect(app(Schedule::class)->events())
-        ->first(fn (Event $event): bool => str_contains((string) $event->command, 'queue:prune-failed'));
+        ->first(fn (Event $event): bool => str_contains((string) $event->command, $command));
 
     expect($event)->not->toBeNull()
-        ->and($event->command)->toContain('--hours=168')
-        ->and($event->expression)->toBe('0 0 * * *');
-});
+        ->and($event->isDue(app()))->toBeTrue();
+})->with([
+    'old alerts' => 'model:prune',
+    'failed jobs older than a week' => 'queue:prune-failed --hours=168',
+]);

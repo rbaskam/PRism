@@ -436,13 +436,13 @@ it('closes a pull request GitHub can no longer find', function () {
         ->merged_at->toBeNull();
 });
 
-it('still closes pull requests when GitHub cannot say whether they were merged', function () {
+it('still closes pull requests when GitHub cannot say whether they were merged', function (array $answer) {
     $account = GithubAccount::factory()->create();
     $repository = Repository::factory()->create();
     $pullRequest = PullRequest::factory()->for($repository)->awaitingMyReview()->create();
     Http::fake(['api.github.com/graphql' => Http::sequence()
         ->push(githubOpenPullRequestsResponse([]))
-        ->push(['errors' => [['type' => 'RATE_LIMITED', 'message' => 'API rate limit exceeded.']]])]);
+        ->push($answer)]);
 
     app(SyncRepositoryPullRequests::class)->handle($repository, $account);
 
@@ -451,7 +451,10 @@ it('still closes pull requests when GitHub cannot say whether they were merged',
         ->is_review_requested_from_me->toBeFalse()
         ->closed_at->not->toBeNull()
         ->merged_at->toBeNull();
-});
+})->with([
+    'a rate limit error' => [['errors' => [['type' => 'RATE_LIMITED', 'message' => 'API rate limit exceeded.']]]],
+    'an answer without any data' => [['message' => 'You have exceeded a secondary rate limit.']],
+]);
 
 it('fails with what GitHub said when it answers without any data', function (array $body, string $message) {
     $account = GithubAccount::factory()->create();
