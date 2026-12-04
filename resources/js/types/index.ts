@@ -229,6 +229,8 @@ export interface PullRequest {
     attention: ReviewAttention;
     my_review_state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED' | null;
     my_review_submitted_at: string | null;
+    /** Since when it has waited for the user's review (when it was last asked for); null when that isn't known. */
+    awaiting_review_since: string | null;
     has_commits_since_my_review: boolean;
     /** The user started a review they haven't submitted: comments drafted in PRism, or a pending review on GitHub. */
     has_unsubmitted_review: boolean;

@@ -86,6 +86,9 @@ const requestedReviewers = computed<ReviewerChip[]>(() => {
         return { key: `team:${handle}`, label: isMe ? `you via @${handle}` : `@${handle}`, title: reviewer.name, isMe };
     });
 });
+
+/** One of the open requests is for the user, by name or through a team. */
+const isAwaitingMe = computed(() => requestedReviewers.value.some((reviewer) => reviewer.isMe));
 </script>
 
 <template>
@@ -190,6 +193,14 @@ const requestedReviewers = computed<ReviewerChip[]>(() => {
                     >
                         {{ reviewer.label }}
                     </Badge>
+                    <span
+                        v-if="isAwaitingMe && pullRequest.awaiting_review_since"
+                        class="before:mx-1.5 before:content-['·']"
+                        :title="formatDateTime(pullRequest.awaiting_review_since)"
+                        data-review-waiting
+                    >
+                        you were asked {{ timeAgo(pullRequest.awaiting_review_since) }}
+                    </span>
                 </template>
                 <span v-else>No pending review requests</span>
                 <span v-if="pullRequest.my_review_state" class="before:mx-1.5 before:content-['·']">

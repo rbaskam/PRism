@@ -102,17 +102,17 @@ final class FakeGithub
     }
 
     /**
-     * Node fields for a review requested from a user, made on 1 October.
+     * Node fields for a review requested from a user, made on 1 October unless another time is given.
      *
      * @return array<string, mixed>
      */
-    public static function requestedFrom(string $login): array
+    public static function requestedFrom(string $login, string $at = '2026-10-01T10:00:00Z'): array
     {
         $reviewer = ['__typename' => 'User', 'login' => $login];
 
         return [
             'reviewRequests' => ['nodes' => [['requestedReviewer' => $reviewer]]],
-            'reviewRequestedEvents' => ['nodes' => [['createdAt' => '2026-10-01T10:00:00Z', 'requestedReviewer' => $reviewer]]],
+            'reviewRequestedEvents' => ['nodes' => [['createdAt' => $at, 'requestedReviewer' => $reviewer]]],
         ];
     }
 

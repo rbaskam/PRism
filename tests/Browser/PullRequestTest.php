@@ -164,6 +164,18 @@ it('shows on your own pull request whether reviewers approved it', function () {
         ->assertNoJavaScriptErrors();
 });
 
+it('says how long ago your review was asked for', function () {
+    $this->github->withPullRequests('acme/api', [
+        FakeGithub::pullRequest(103, 'Fix login redirect', FakeGithub::requestedFrom('octocat', now()->subDays(3)->toIso8601ZuluString())),
+    ]);
+    syncFromGithub();
+    $pullRequest = PullRequest::firstWhere('number', 103);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertSeeIn('header [data-review-waiting]', 'you were asked 3 days ago')
+        ->assertNoJavaScriptErrors();
+});
+
 it('loads the changed files from GitHub when you open the tab', function () {
     $pullRequest = PullRequest::firstWhere('number', 101);
 

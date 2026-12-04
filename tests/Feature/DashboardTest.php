@@ -2,12 +2,14 @@
 
 use App\Enums\FindingSeverity;
 use App\Enums\FindingStatus;
+use App\Enums\ReviewState;
 use App\Models\PendingReviewComment;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\ReviewFinding;
 use App\Models\ReviewRun;
 use App\Services\AppSettings;
+use Database\Factories\PullRequestFactory;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('lists open pull requests involving the user in tracked repositories, most recently updated first', function () {
@@ -152,3 +154,57 @@ it('sends the latest AI review of each pull request, so the list can show that C
         ->where('pullRequests.0.latest_review_run.is_active', true)
         ->where('pullRequests.1.latest_review_run', null));
 });
+
+it('says since when a pull request has waited for the user\'s review', function (PullRequestFactory $pullRequest) {
+    onboardedAccount();
+    $waiting = $pullRequest->create();
+
+    $response = $this->get(route('dashboard'));
+
+    $response->assertInertia(fn (Assert $page) => $page
+        ->where('pullRequests.0.attention', 'awaiting')
+        ->where('pullRequests.0.awaiting_review_since', $waiting->review_requested_at->toIso8601String()));
+})->with([
+    'asked and not answered' => fn () => PullRequest::factory()->awaitingMyReview()->state(['review_requested_at' => now()->subDays(3)]),
+    'asked through a team' => fn () => PullRequest::factory()->awaitingTeamReview()->state(['review_requested_at' => now()->subHours(5)]),
+    'only commented on since it was asked for' => fn () => PullRequest::factory()->awaitingMyReview()->state([
+        'review_requested_at' => now()->subDays(3),
+        'my_review_state' => ReviewState::Commented,
+        'my_review_submitted_at' => now()->subDay(),
+    ]),
+    'asked again after the user reviewed it' => fn () => PullRequest::factory()->awaitingMyReview()->approvedByMe()->state([
+        'review_requested_at' => now()->subMinutes(10),
+    ]),
+]);
+
+it('does not say how long a pull request has waited when that is not known, or it is not waiting', function (PullRequestFactory $pullRequest) {
+    onboardedAccount();
+    $pullRequest->create();
+
+    $response = $this->get(route('dashboard'));
+
+    $response->assertInertia(fn (Assert $page) => $page
+        ->has('pullRequests', 1)
+        ->where('pullRequests.0.awaiting_review_since', null));
+})->with([
+    'asked at a time PRism never saw' => fn () => PullRequest::factory()->awaitingMyReview(),
+    'reviewed since, with the review dismissed' => fn () => PullRequest::factory()->awaitingMyReview()->state([
+        'review_requested_at' => now()->subDays(3),
+        'my_review_state' => ReviewState::Dismissed,
+        'my_review_submitted_at' => now()->subDay(),
+    ]),
+    'reviewed since, with another review started' => fn () => PullRequest::factory()->awaitingMyReview()->approvedByMe()->state([
+        'review_requested_at' => now()->subDays(3),
+        'has_my_pending_review' => true,
+    ]),
+    'answered with a comment, so no longer asked' => fn () => PullRequest::factory()->state([
+        'review_requested_at' => now()->subDays(3),
+        'my_review_state' => ReviewState::Commented,
+        'my_review_submitted_at' => now()->subDay(),
+    ]),
+    'closed' => fn () => PullRequest::factory()->awaitingMyReview()->closed()->state(['review_requested_at' => now()->subDays(3)]),
+    'the user\'s own' => fn () => PullRequest::factory()->authoredByMe()->state([
+        'is_review_requested_from_me' => true,
+        'review_requested_at' => now()->subDays(3),
+    ]),
+]);

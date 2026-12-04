@@ -10,6 +10,15 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Added
+
+- Pull requests awaiting your review say for how long, e.g. **Awaiting your review for 3 days**, counted from when your review was last asked for. Hover it for the date. A pull request's own page says it beside the requested reviewers. It's left out when GitHub dismissed your review or you started another one, since nothing says when the wait began again.
+- **Sort: Waiting longest** lists the reviews that have waited longest first.
+
+### Changed
+
+- The rows in the pull request lists are calmer and quicker to scan. One coloured badge says where a pull request stands, and the reasons follow as plain text: requested from you, via a team, your review was dismissed, new commits since your review, snoozed. The AI findings and their severities stay together when the line wraps. Passing and running checks are plain text too, so **Checks failing** and **Conflicts** are the badges that stand out. The time, the size of the change and the checks each line up with the line beside them.
+
 ## [0.26.0] - 2026-12-02
 
 ### Added

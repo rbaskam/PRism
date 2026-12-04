@@ -56,6 +56,8 @@ class PullRequestResource extends JsonResource
             'attention' => $this->attention()->value,
             'my_review_state' => $this->my_review_state?->value,
             'my_review_submitted_at' => $this->my_review_submitted_at?->toIso8601String(),
+            // Since when it has waited for the user's review, where that is known.
+            'awaiting_review_since' => $this->awaitingReviewSince()?->toIso8601String(),
             'has_commits_since_my_review' => $this->hasCommitsSinceMyReview(),
             'has_unsubmitted_review' => $this->hasUnsubmittedReview(),
             'snoozed_until' => $this->isSnoozed() ? $this->snoozed_until?->toIso8601String() : null,

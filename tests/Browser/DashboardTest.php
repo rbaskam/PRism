@@ -275,6 +275,33 @@ it('filters by status and hides drafts or shows only failing checks', function (
         ->assertNoJavaScriptErrors();
 });
 
+it('says how long each review has waited for you, and lists the longest waits first when you sort by them', function () {
+    $updated = fn (int $minutesAgo): array => ['updatedAt' => now()->subMinutes($minutesAgo)->toIso8601ZuluString()];
+    (new FakeGithub)
+        ->withPullRequests('acme/api', [
+            FakeGithub::pullRequest(101, 'Add rate limiting', [...FakeGithub::requestedFrom('octocat', now()->subDays(3)->toIso8601ZuluString()), ...$updated(40)]),
+            FakeGithub::pullRequest(102, 'Fix login redirect', [...FakeGithub::requestedFrom('octocat', now()->subHours(5)->toIso8601ZuluString()), ...$updated(30)]),
+            // GitHub dismissed this approval after the request, so when it began to wait again isn't known.
+            FakeGithub::pullRequest(106, 'Paginate the audit log', [...FakeGithub::reviewedBy('octocat', 'DISMISSED', 'oldsha'), ...$updated(20)]),
+            FakeGithub::pullRequest(103, 'Upgrade Laravel', [...FakeGithub::reviewedBy('octocat', 'APPROVED'), ...$updated(10)]),
+        ])
+        ->fake();
+    syncFromGithub();
+    $titles = '[...document.querySelectorAll("[data-pull-request-link]")].map((link) => link.textContent.trim())';
+
+    $page = visit('/');
+
+    $page->assertSeeIn('[data-pull-request-row]:has-text("Add rate limiting")', 'Awaiting your review for 3 days')
+        ->assertSeeIn('[data-pull-request-row]:has-text("Fix login redirect")', 'Awaiting your review for 5 hours')
+        ->assertSeeIn('[data-pull-request-row]:has-text("Paginate the audit log")', 'Awaiting your review')
+        ->assertCount('[data-review-waiting]', 2)
+        ->assertScript($titles, ['Upgrade Laravel', 'Paginate the audit log', 'Fix login redirect', 'Add rate limiting']);
+
+    $page->select('select[aria-label="Sort pull requests"]', 'waiting')
+        ->assertScript($titles, ['Add rate limiting', 'Fix login redirect', 'Paginate the audit log', 'Upgrade Laravel'])
+        ->assertNoJavaScriptErrors();
+});
+
 it('remembers your filters when you come back', function () {
     githubWithPullRequestsForOctocat();
     syncFromGithub();

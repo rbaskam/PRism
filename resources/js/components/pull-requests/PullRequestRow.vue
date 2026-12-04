@@ -1,11 +1,21 @@
 <script setup lang="ts">
 import ExternalLink from '@/components/ExternalLink.vue';
+import { formatDateTime } from '@/components/pull-request/utils';
 import AttentionBadge from '@/components/pull-requests/AttentionBadge.vue';
 import SnoozeMenu from '@/components/pull-requests/SnoozeMenu.vue';
 import UnseenFindingsDot from '@/components/pull-requests/UnseenFindingsDot.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { attentionStyles, checksLabel, closedStateLabel, formatSnoozedUntil, ownReviewDecision, severityStyles, timeAgo } from '@/lib/pull-requests';
+import {
+    attentionStyles,
+    checksLabel,
+    closedStateLabel,
+    formatSnoozedUntil,
+    ownReviewDecision,
+    severityStyles,
+    timeAgo,
+    waitingTime,
+} from '@/lib/pull-requests';
 import { cn } from '@/lib/utils';
 import type { FindingSeverity, PullRequest } from '@/types';
 import { Link, router } from '@inertiajs/vue3';
@@ -63,7 +73,23 @@ const checksIcon = computed(() => {
             return CircleDashed;
     }
 });
+/** Passing and running checks are an icon and plain text, so that failing ones are the only ones in a filled badge. */
+const checksIconClass = computed(() => {
+    switch (checks.value?.badge) {
+        case 'success':
+            return 'text-emerald-600 dark:text-emerald-400';
+        case 'warning':
+            return 'text-amber-600 dark:text-amber-400';
+        default:
+            return undefined;
+    }
+});
 const reviewDecision = computed(() => ownReviewDecision(props.pullRequest));
+/** How long the pull request has waited for the user's review, e.g. "3 days"; empty when that isn't known. */
+const waited = computed(() => (props.pullRequest.attention === 'awaiting' ? waitingTime(props.pullRequest.awaiting_review_since) : ''));
+const waitingTitle = computed(() =>
+    waited.value ? `Your review was asked for on ${formatDateTime(props.pullRequest.awaiting_review_since)}` : undefined,
+);
 const isConflicting = computed(() => props.pullRequest.mergeable === 'CONFLICTING');
 const reviewRun = computed(() => props.pullRequest.latest_review_run ?? null);
 const openFindings = computed(() => props.pullRequest.open_findings_count ?? 0);
@@ -202,23 +228,29 @@ const hasStatusBadges = computed(
                     </span>
                 </div>
 
-                <div v-if="hasStatusBadges" class="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <AttentionBadge v-if="pullRequest.attention !== 'none'" :attention="pullRequest.attention" />
+                <!--
+                    One filled badge says where the pull request stands, the facts behind it follow as icons and plain
+                    text, and what Claude found comes last as a group of its own.
+                -->
+                <div v-if="hasStatusBadges" class="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5">
+                    <AttentionBadge v-if="pullRequest.attention !== 'none'" :attention="pullRequest.attention" :title="waitingTitle">
+                        <span v-if="waited" class="font-normal" data-review-waiting>for {{ waited }}</span>
+                    </AttentionBadge>
                     <Badge v-if="reviewDecision" :variant="reviewDecision.badge" :title="reviewDecision.title">
                         <component :is="reviewDecision.icon" />
                         {{ reviewDecision.label }}
                     </Badge>
-                    <Badge v-if="pullRequest.snoozed_until" variant="muted" :title="`Snoozed until ${formatSnoozedUntil(pullRequest.snoozed_until)}`">
+                    <Badge v-if="pullRequest.snoozed_until" variant="plain" :title="`Snoozed until ${formatSnoozedUntil(pullRequest.snoozed_until)}`">
                         <AlarmClock />
                         Snoozed until {{ formatSnoozedUntil(pullRequest.snoozed_until) }}
                     </Badge>
-                    <Badge v-if="pullRequest.is_review_requested_directly" variant="outline" title="Your review was requested by name">
+                    <Badge v-if="pullRequest.is_review_requested_directly" variant="plain" title="Your review was requested by name">
                         <UserRound />
                         Requested from you
                     </Badge>
                     <Badge
                         v-if="pullRequest.attention === 'awaiting' && pullRequest.my_review_state === 'DISMISSED'"
-                        variant="outline"
+                        variant="plain"
                         title="GitHub dismissed your review, usually because new commits were pushed, so it needs your review again"
                     >
                         <RotateCcw />
@@ -226,7 +258,7 @@ const hasStatusBadges = computed(
                     </Badge>
                     <Badge
                         v-if="pullRequest.attention === 'awaiting' && pullRequest.has_unsubmitted_review"
-                        variant="outline"
+                        variant="plain"
                         title="You started a review but haven't submitted it yet"
                     >
                         <FilePen />
@@ -235,7 +267,7 @@ const hasStatusBadges = computed(
                     <Badge
                         v-for="team in pullRequest.requested_via_teams"
                         :key="team"
-                        variant="outline"
+                        variant="plain"
                         :title="`Review requested from the @${team} team, which you are a member of`"
                     >
                         <Users />
@@ -246,57 +278,63 @@ const hasStatusBadges = computed(
                         <Badge
                             v-for="team in pullRequest.answered_team_requests"
                             :key="`answered:${team}`"
-                            variant="muted"
+                            variant="plain"
                             :title="`Review was requested from the @${team} team, which you are a member of, and a teammate has reviewed it`"
                         >
                             <Users />
                             via @{{ team }} · reviewed by a teammate
                         </Badge>
                     </template>
-                    <Badge v-if="pullRequest.is_assigned_to_me && pullRequest.attention !== 'assigned'" variant="outline">
+                    <Badge v-if="pullRequest.is_assigned_to_me && pullRequest.attention !== 'assigned'" variant="plain">
                         <UserCheck />
                         Assigned to you
                     </Badge>
-                    <Badge v-if="pullRequest.has_commits_since_my_review" variant="warning">
+                    <Badge
+                        v-if="pullRequest.has_commits_since_my_review"
+                        variant="plain"
+                        class="font-medium text-amber-700 dark:text-amber-300"
+                        title="Commits were pushed after your review"
+                    >
                         <GitCommitHorizontal />
                         New commits since your review
                     </Badge>
-                    <Badge
-                        v-if="openFindings > 0"
-                        variant="muted"
-                        class="bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300"
-                        :title="`${openFindings} open AI finding${openFindings === 1 ? '' : 's'}${unreadFindings > 0 ? `, ${unreadFindings} unread` : ''}`"
-                    >
-                        <Sparkles />
-                        {{ openFindings }} AI finding{{ openFindings === 1 ? '' : 's' }}
-                        <span v-if="unreadFindings > 0" class="ml-0.5 rounded-sm bg-violet-600 px-1 text-[10px] font-semibold leading-4 text-white">
-                            {{ unreadFindings }} new
-                        </span>
-                    </Badge>
-                    <span v-if="findingSeverities.length > 0" class="inline-flex items-center gap-1" data-finding-severities>
+                    <!-- What Claude found stays together when the line wraps: the total, then how many of each severity. -->
+                    <span v-if="openFindings > 0" class="inline-flex flex-wrap items-center gap-1">
                         <Badge
-                            v-for="entry in findingSeverities"
-                            :key="entry.severity"
-                            :variant="entry.style.badge"
-                            class="px-1.5 text-[10px] uppercase tracking-wide"
-                            :title="`${entry.count} open ${entry.style.label.toLowerCase()} finding${entry.count === 1 ? '' : 's'}`"
+                            variant="muted"
+                            class="bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300"
+                            :title="`${openFindings} open AI finding${openFindings === 1 ? '' : 's'}${unreadFindings > 0 ? `, ${unreadFindings} unread` : ''}`"
                         >
-                            <span class="tabular-nums">{{ entry.count }}</span>
-                            {{ entry.style.label }}
+                            <Sparkles />
+                            {{ openFindings }} AI finding{{ openFindings === 1 ? '' : 's' }}
+                            <span
+                                v-if="unreadFindings > 0"
+                                class="ml-0.5 rounded-sm bg-violet-600 px-1 text-[10px] font-semibold leading-4 text-white"
+                            >
+                                {{ unreadFindings }} new
+                            </span>
                         </Badge>
+                        <span v-if="findingSeverities.length > 0" class="inline-flex items-center gap-1" data-finding-severities>
+                            <Badge
+                                v-for="entry in findingSeverities"
+                                :key="entry.severity"
+                                :variant="entry.style.badge"
+                                class="px-1.5 text-[10px] uppercase tracking-wide"
+                                :title="`${entry.count} open ${entry.style.label.toLowerCase()} finding${entry.count === 1 ? '' : 's'}`"
+                            >
+                                <span class="tabular-nums">{{ entry.count }}</span>
+                                {{ entry.style.label }}
+                            </Badge>
+                        </span>
                     </span>
-                    <Badge
-                        v-if="reviewRun?.is_active"
-                        variant="outline"
-                        class="border-violet-300 text-violet-700 dark:border-violet-500/40 dark:text-violet-300"
-                    >
+                    <Badge v-if="reviewRun?.is_active" variant="plain" class="font-medium text-violet-700 dark:text-violet-300">
                         <LoaderCircle class="animate-spin" />
                         <span class="animate-pulse">{{ reviewRun.status === 'queued' ? 'AI review queued' : 'AI reviewing…' }}</span>
                     </Badge>
                     <Badge
                         v-else-if="reviewRun?.status === 'failed'"
-                        variant="outline"
-                        class="text-red-700 dark:text-red-400"
+                        variant="plain"
+                        class="font-medium text-red-700 dark:text-red-400"
                         :title="reviewRun.error ?? undefined"
                     >
                         <TriangleAlert />
@@ -306,8 +344,9 @@ const hasStatusBadges = computed(
             </div>
         </div>
 
-        <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 pl-11 text-xs text-muted-foreground sm:flex-col sm:items-end sm:pl-0">
-            <div class="flex items-center gap-2">
+        <!-- Each line sits level with the one beside it: the time with the author, the size with the title, the checks with the status. -->
+        <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 pl-11 text-xs text-muted-foreground sm:flex-col sm:items-end sm:pl-0">
+            <div class="flex h-4 items-center gap-2">
                 <SnoozeMenu :pull-request="pullRequest" compact />
                 <ExternalLink
                     :href="pullRequest.html_url"
@@ -320,7 +359,7 @@ const hasStatusBadges = computed(
                 <time :datetime="pullRequest.updated_at ?? undefined" :title="updatedAtTitle">{{ timeAgo(pullRequest.updated_at) }}</time>
             </div>
 
-            <div class="flex items-center gap-2.5 tabular-nums">
+            <div class="flex h-5 items-center gap-2.5 tabular-nums">
                 <span :title="`${numberFormat.format(pullRequest.additions)} additions, ${numberFormat.format(pullRequest.deletions)} deletions`">
                     <span class="text-emerald-600 dark:text-emerald-400">+{{ numberFormat.format(pullRequest.additions) }}</span>
                     <span class="ml-1 text-red-600 dark:text-red-400">−{{ numberFormat.format(pullRequest.deletions) }}</span>
@@ -338,9 +377,9 @@ const hasStatusBadges = computed(
                 </span>
             </div>
 
-            <div v-if="checks || isConflicting" class="flex items-center gap-1.5">
-                <Badge v-if="checks" :variant="checks.badge">
-                    <component :is="checksIcon" />
+            <div v-if="checks || isConflicting" class="flex min-h-[22px] items-center gap-1.5 sm:pt-0.5">
+                <Badge v-if="checks" :variant="checks.badge === 'danger' ? 'danger' : 'plain'">
+                    <component :is="checksIcon" :class="checksIconClass" />
                     {{ checks.label }}
                 </Badge>
                 <Badge v-if="isConflicting" variant="danger" title="This branch has merge conflicts">

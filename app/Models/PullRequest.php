@@ -457,6 +457,24 @@ class PullRequest extends Model
     }
 
     /**
+     * Since when the open pull request has waited for the user's review: when it was last asked for. Null when it
+     * isn't waiting on a request, and when the user has given a verdict since (GitHub dismissed it, or they started
+     * another review), which leaves no known time it began to wait again. A comment doesn't answer a request.
+     */
+    public function awaitingReviewSince(): ?Carbon
+    {
+        if ($this->state !== self::STATE_OPEN || $this->is_authored_by_me || ! $this->is_review_requested_from_me || $this->review_requested_at === null) {
+            return null;
+        }
+
+        $hasGivenVerdictSince = $this->my_review_state !== null
+            && $this->my_review_state !== ReviewState::Commented
+            && $this->my_review_submitted_at?->gte($this->review_requested_at) === true;
+
+        return $hasGivenVerdictSince ? null : $this->review_requested_at;
+    }
+
+    /**
      * Whether the user started a review they haven't submitted yet: comments drafted in PRism, or a pending review
      * on GitHub.
      */
