@@ -130,7 +130,7 @@ it('counts opening a page as activity', function () {
     $this->get(route('dashboard'))->assertOk();
 });
 
-it('still locks while a page left open keeps refreshing itself in the background', function () {
+it('does not count a request that reloads part of a page as activity', function () {
     onboardedAccount();
     enableAppLock('2468', autoLockMinutes: 5);
     $this->post(route('lock.pin'), ['pin' => '2468']);

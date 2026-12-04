@@ -16,9 +16,16 @@ export default defineConfigWithVueTs(
             'no-restricted-syntax': [
                 'error',
                 {
-                    selector: "CallExpression[callee.name='usePoll']:not(:has(Property[key.name='only']))",
+                    // The second argument must be written out, with a list of at least one prop under `only`.
+                    selector:
+                        "CallExpression[callee.name='usePoll']:not(:has(> ObjectExpression.arguments:nth-child(2):has(> Property[key.name='only']:has(> ArrayExpression.value[elements.length>0]))))",
                     message:
                         'Name the props a poll reloads with `only`. A poll that reloads the whole page counts as the user being active, so the app would never lock itself while that page is open.',
+                },
+                {
+                    selector: "CallExpression[callee.object.name='router'][callee.property.name='poll']",
+                    message:
+                        'Use usePoll() with `only`, which this rule can check: a poll that reloads the whole page keeps the app from locking itself.',
                 },
             ],
         },

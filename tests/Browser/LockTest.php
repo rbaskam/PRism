@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\GithubAccount;
+use App\Models\Repository;
 use App\Services\AppLock;
 use App\Services\AppSettings;
 use Tests\Browser\Support\FakeGithub;
@@ -60,6 +61,49 @@ it('still locks once you stop using the app', function () {
         ->assertPathIs('/lock')
         ->assertNoJavaScriptErrors();
 });
+
+it('still locks while a page that refreshes itself is left open', function (Closure $pageLeftOpen) {
+    app(AppSettings::class)->set(AppSettings::APP_LOCK_AUTO_LOCK_MINUTES, 5);
+    trackedRepository('acme/api');
+    [$link, $path] = $pageLeftOpen();
+    $page = visit('/')
+        ->fill('#pin', '2468');
+    clickOnce($page, 'internal:role=button[name="Unlock"s]')
+        ->waitForText('My pull requests');
+    // These pages refresh themselves every minute. Make that four times a second, and count the answers they get.
+    $page->script(<<<'JS'
+        function () {
+            const setRealInterval = window.setInterval;
+            window.setInterval = (callback, delay, ...rest) => setRealInterval(callback, delay === 60000 ? 250 : delay, ...rest);
+            window.__answers = 0;
+            const realFetch = window.fetch;
+            window.fetch = (...args) => realFetch(...args).finally(() => window.__answers++);
+            const realSend = XMLHttpRequest.prototype.send;
+            XMLHttpRequest.prototype.send = function (...args) {
+                this.addEventListener('loadend', () => window.__answers++, { once: true });
+                return realSend.apply(this, args);
+            };
+        }
+        JS);
+    // Open the page from inside the app, so it starts refreshing with the faster timer.
+    clickOnce($page, '[data-sidebar="menu-button"][href$="/repositories"]')
+        ->waitForText('Manage repositories');
+    clickOnce($page, $link)
+        ->assertPathIs($path);
+
+    // Four minutes on, the page has refreshed itself: wait for two answers, so one was asked for after the clock moved.
+    $this->travel(4)->minutes();
+    $page->script('function () { const seen = window.__answers; return new Promise((resolve) => { const check = () => (window.__answers >= seen + 2 ? resolve(true) : setTimeout(check, 25)); check(); }); }');
+    // Those refreshes aren't the user, so two minutes later the app has been idle for six, and the next one locks it.
+    $this->travel(2)->minutes();
+
+    $page->waitForText('Enter your PIN to continue.')
+        ->assertPathIs('/lock')
+        ->assertNoJavaScriptErrors();
+})->with([
+    'My pull requests' => [fn (): array => ['internal:role=link[name="My pull requests"i]', '/']],
+    'a repository\'s page' => [fn (): array => ['api', '/repositories/'.Repository::firstWhere('name', 'api')->id]],
+]);
 
 it('does not show earlier pages when going back after locking', function () {
     $page = visit('/')
