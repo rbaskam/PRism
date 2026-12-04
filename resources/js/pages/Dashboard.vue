@@ -23,8 +23,9 @@ const props = defineProps<{
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'My pull requests', href: route('dashboard') }];
 
-// Pick up new review requests without a manual refresh.
-usePoll(60000);
+// Pick up new review requests without a manual refresh. Naming the props keeps this a background request: one that
+// reloads the whole page counts as the user being active, so the app would never lock itself with this page open.
+usePoll(60000, { only: ['pullRequests', 'repositories', 'teams', 'untrackedReviewRequests', 'lastSyncedAt'] });
 
 /*
  * While Claude is reviewing one of these pull requests, check back often, so its findings and the "AI review running"

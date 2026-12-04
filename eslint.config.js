@@ -13,6 +13,14 @@ export default defineConfigWithVueTs(
         rules: {
             'vue/multi-word-component-names': 'off',
             '@typescript-eslint/no-explicit-any': 'off',
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector: "CallExpression[callee.name='usePoll']:not(:has(Property[key.name='only']))",
+                    message:
+                        'Name the props a poll reloads with `only`. A poll that reloads the whole page counts as the user being active, so the app would never lock itself while that page is open.',
+                },
+            ],
         },
     },
     prettier,

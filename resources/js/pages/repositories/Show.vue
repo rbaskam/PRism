@@ -32,8 +32,10 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: props.repository.full_name, href: route('repositories.show', { repository: props.repository.id }) },
 ]);
 
-// Pick up new pull requests, review requests and AI review progress without a manual refresh.
-usePoll(60000);
+// Pick up new pull requests, review requests and AI review progress without a manual refresh. Naming the props keeps
+// this a background request: one that reloads the whole page counts as the user being active, so the app would never
+// lock itself with this page open.
+usePoll(60000, { only: ['repository', 'pullRequests', 'teams'] });
 
 /** Re-renders the "synced" label as time passes. */
 const now = useNow({ interval: 30000 });

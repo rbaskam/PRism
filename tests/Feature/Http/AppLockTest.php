@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\AiTaskStatus;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\PullRequest;
 use App\Models\ReviewRun;
 use App\Services\AppLock;
@@ -115,6 +116,35 @@ it('counts clicks and typing in the app as activity, so it stays unlocked while 
     $this->travel(4)->minutes();
 
     $this->get(route('dashboard'))->assertOk();
+});
+
+it('counts opening a page as activity', function () {
+    onboardedAccount();
+    enableAppLock('2468', autoLockMinutes: 5);
+    $this->post(route('lock.pin'), ['pin' => '2468']);
+    $this->travel(4)->minutes();
+
+    $this->get(route('dashboard'))->assertOk();
+    $this->travel(4)->minutes();
+
+    $this->get(route('dashboard'))->assertOk();
+});
+
+it('still locks while a page left open keeps refreshing itself in the background', function () {
+    onboardedAccount();
+    enableAppLock('2468', autoLockMinutes: 5);
+    $this->post(route('lock.pin'), ['pin' => '2468']);
+    $this->travel(4)->minutes();
+
+    $this->get(route('dashboard'), [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+        'X-Inertia-Partial-Component' => 'Dashboard',
+        'X-Inertia-Partial-Data' => 'pullRequests,repositories,teams,untrackedReviewRequests,lastSyncedAt',
+    ])->assertOk();
+    $this->travel(2)->minutes();
+
+    $this->get(route('dashboard'))->assertRedirect(route('lock.show'));
 });
 
 it('does not unlock the app when it hears about activity while locked', function () {
