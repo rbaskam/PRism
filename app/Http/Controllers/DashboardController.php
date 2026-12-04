@@ -20,6 +20,7 @@ class DashboardController extends Controller
         $account = GithubAccount::current();
 
         $pullRequests = PullRequest::query()
+            ->withoutCachedContent()
             ->openOrRecentlyClosed()
             ->involvingMe(withAnsweredTeamRequests: $settings->keepsAnsweredTeamRequests())
             ->whereRelation('repository', 'is_tracked', true)

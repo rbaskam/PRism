@@ -106,6 +106,7 @@ class HandleInertiaRequests extends Middleware
     private function recentPullRequests(): array
     {
         return PullRequest::query()
+            ->withoutCachedContent()
             ->recentlyViewed()
             ->with('repository')
             ->limit(PullRequest::RECENTLY_VIEWED_LIMIT)
@@ -123,6 +124,7 @@ class HandleInertiaRequests extends Middleware
     private function recentlyAddedPullRequests(): array
     {
         return PullRequest::query()
+            ->withoutCachedContent()
             ->recentlyAdded(withAnsweredTeamRequests: app(AppSettings::class)->keepsAnsweredTeamRequests())
             ->with('repository')
             ->limit(PullRequest::RECENTLY_ADDED_LIMIT)

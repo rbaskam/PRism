@@ -4,6 +4,7 @@ use App\Models\GithubAccount;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Services\AppSettings;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -69,6 +70,20 @@ it('shows a repository with its open and recently closed pull requests, most rec
         ->where('pullRequests.0.id', $newest->id)
         ->where('pullRequests.1.id', $recentlyClosed->id)
         ->where('pullRequests.2.id', $older->id));
+});
+
+it('lists a repository\'s pull requests without reading the description, conversation and diff saved from GitHub', function () {
+    onboardedAccount();
+    $repository = trackedRepository('acme/api');
+    PullRequest::factory()->for($repository)->create();
+    DB::enableQueryLog();
+
+    $response = $this->get(route('repositories.show', $repository));
+
+    $response->assertOk()->assertInertia(fn (Assert $page) => $page->has('pullRequests', 1));
+    expect(collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query): bool => str_contains($query, 'from "pull_requests"')))
+        ->not->toBeEmpty()
+        ->each->not->toMatch('/select \\* from "pull_requests"|"pull_requests"\\.\\*|"body_html"|"conversation"|"files_snapshot"/');
 });
 
 it('shows a repository with no pull requests', function () {

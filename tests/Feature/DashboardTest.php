@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\ReviewFinding;
 use App\Models\ReviewRun;
 use App\Services\AppSettings;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('lists open pull requests involving the user in tracked repositories, most recently updated first', function () {
@@ -28,6 +29,22 @@ it('lists open pull requests involving the user in tracked repositories, most re
         ->where('pullRequests.0.requested_via_teams', ['acme/reviewers'])
         ->where('pullRequests.1.id', $approved->id)
         ->where('pullRequests.1.attention', 'approved'));
+});
+
+it('lists pull requests, in the page and the sidebar, without reading the description, conversation and diff saved from GitHub', function () {
+    onboardedAccount();
+    PullRequest::factory()->awaitingMyReview()->create(['last_viewed_at' => now()]);
+    DB::enableQueryLog();
+
+    $response = $this->get(route('dashboard'));
+
+    $response->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->has('pullRequests', 1)
+        ->has('recentPullRequests', 1)
+        ->has('recentlyAddedPullRequests', 1));
+    expect(collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query): bool => str_contains($query, 'from "pull_requests"')))
+        ->not->toBeEmpty()
+        ->each->not->toMatch('/select \\* from "pull_requests"|"pull_requests"\\.\\*|"body_html"|"conversation"|"files_snapshot"/');
 });
 
 it('lists pull requests assigned to the user, mentioning them or that they commented on, without counting them as awaiting', function () {
