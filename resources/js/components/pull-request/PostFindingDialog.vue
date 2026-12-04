@@ -85,8 +85,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     </span>
                     <span v-else-if="location">
                         Added as a pull request comment that mentions
-                        <code class="rounded bg-background px-1 py-0.5 font-mono text-foreground">{{ location }}</code
-                        >.
+                        <code class="rounded bg-background px-1 py-0.5 font-mono text-foreground">{{ location }}</code>.
                     </span>
                     <span v-else>Added as a pull request comment, since this finding isn't tied to a line.</span>
                 </p>

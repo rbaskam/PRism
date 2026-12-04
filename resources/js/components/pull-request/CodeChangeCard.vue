@@ -132,8 +132,7 @@ function discard(): void {
             >
                 <Loader2 class="size-4 shrink-0 animate-spin text-sky-500" />
                 <span class="font-medium">
-                    Pushing to <code class="font-mono">{{ destination }}</code
-                    >{{ isNewPullRequest ? ' and opening a pull request' : '' }}…
+                    Pushing to <code class="font-mono">{{ destination }}</code>{{ isNewPullRequest ? ' and opening a pull request' : '' }}…
                 </span>
             </div>
 
