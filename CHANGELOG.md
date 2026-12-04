@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-04
+
 ### Added
 
 - Pull requests awaiting your review say for how long, e.g. **Awaiting your review for 3 days**, counted from when your review was last asked for. Hover it for the date. A pull request's own page says it beside the requested reviewers. It's left out when the pull request is back with you for another reason (GitHub dismissed your review, or you started one and haven't submitted it), since nothing says when that wait began.
