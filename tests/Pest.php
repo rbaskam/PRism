@@ -155,8 +155,10 @@ function trackedRepository(string $fullName, array $attributes = []): Repository
 }
 
 /**
- * Count the page's fetch and XHR requests that haven't been answered yet, for waitForRequests(). Call it once the
- * page has loaded and before the action that sends the requests.
+ * Count what the page has asked the server for and not yet had answered, for waitForRequests(): its fetch and XHR
+ * requests, and the visits Inertia has started. A visit counts from the moment it starts, because its request can
+ * leave a moment later (the HTTP client reads the XSRF cookie first), which is after the click that caused it has
+ * returned. Call it once the page has loaded and before the action that sends the requests.
  */
 function trackRequests(PendingAwaitablePage|AwaitableWebpage $page): void
 {
@@ -174,6 +176,8 @@ function trackRequests(PendingAwaitablePage|AwaitableWebpage $page): void
                 this.addEventListener('loadend', () => window.__pendingRequests--, { once: true });
                 return originalSend.apply(this, args);
             };
+            document.addEventListener('inertia:start', () => window.__pendingRequests++);
+            document.addEventListener('inertia:finish', () => window.__pendingRequests--);
         }
         JS);
 }
