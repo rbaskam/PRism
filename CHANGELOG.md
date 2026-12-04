@@ -19,7 +19,7 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ### Fixed
 
-- Text and controls that were too faint to read comfortably. In light mode the grey secondary text is a little darker, a switch that is off is now clearly visible in both modes, red buttons and badges have readable text, and the sidebar's section labels are darker. Every text colour now meets the WCAG AA contrast level in light and dark mode with every accent.
+- Text and controls that were too faint to read comfortably. In light mode the grey secondary text is a little darker, a switch that is off is now clearly visible in both modes, red buttons and badges have readable text, the sidebar's section labels are darker, and the count on a selected filter is no longer dimmed. The app's standard text colours now meet the WCAG AA contrast level in light and dark mode with every accent.
 - `->` in pull request titles and in Claude's answers is shown as typed. The font used to join it into an arrow, which misquoted code.
 
 ### Security
