@@ -10,6 +10,22 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Changed
+
+- On a narrow window, Settings lists its sections in a row at the top instead of a tall column, so each page's own settings start near the top.
+- **My pull requests** and a repository's page fit the search box and both filters on one row at the smallest window size.
+- The **Questions** tab shows each thread's lines and more of the question, instead of repeating the file's path that is already above it.
+- Dates in tooltips and under the review history chart show the time to the minute, e.g. "2 Dec 2026, 14:03".
+
+### Fixed
+
+- Text and controls that were too faint to read comfortably. In light mode the grey secondary text is a little darker, a switch that is off is now clearly visible in both modes, red buttons and badges have readable text, and the sidebar's section labels are darker. Every text colour now meets the WCAG AA contrast level in light and dark mode with every accent.
+- `->` in pull request titles and in Claude's answers is shown as typed. The font used to join it into an arrow, which misquoted code.
+
+### Security
+
+- PRism no longer fetches its font from a font host every time it opens. The font now ships with the app, so it looks the same offline, and the app's pages can no longer load styles or fonts from anywhere but the app itself.
+
 ## [0.26.0] - 2026-12-02
 
 ### Added

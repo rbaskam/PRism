@@ -98,6 +98,7 @@ function onSearchEscape(event: KeyboardEvent): void {
 
 <template>
     <div class="flex flex-col gap-3">
+        <!-- At the 960px minimum window the search box and both selects share one row. -->
         <div class="flex flex-wrap items-center gap-2">
             <div class="relative min-w-[14rem] flex-1">
                 <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -133,7 +134,7 @@ function onSearchEscape(event: KeyboardEvent): void {
             <NativeSelect
                 v-if="repositories"
                 :model-value="filters.repository"
-                :class="cn('w-full sm:w-56', filters.repository !== '' && activeSelectClass)"
+                :class="cn('w-full sm:w-48 xl:w-56', filters.repository !== '' && activeSelectClass)"
                 aria-label="Filter by repository"
                 @update:model-value="(value) => update('repository', String(value ?? ''))"
             >
@@ -143,7 +144,7 @@ function onSearchEscape(event: KeyboardEvent): void {
 
             <NativeSelect
                 :model-value="filters.requested"
-                :class="cn('w-full sm:w-56', filters.requested !== 'any' && activeSelectClass)"
+                :class="cn('w-full sm:w-48 xl:w-56', filters.requested !== 'any' && activeSelectClass)"
                 aria-label="Filter by how your review was requested"
                 @update:model-value="(value) => update('requested', String(value ?? 'any') as RequestedFilter)"
             >
