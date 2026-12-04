@@ -1,0 +1,61 @@
+name: Download stats
+
+# GitHub only reports a running total of downloads for each file attached to a release, with no history. Once a day
+# this records the totals on the download-stats branch, which is what makes a trend to follow:
+# https://github.com/rbaskam/PRism/tree/download-stats
+# The recording itself is .github/scripts/record-downloads.mjs.
+on:
+  schedule:
+    # Late in the day (UTC), so a day's row holds nearly all of that day's downloads, and off the hour, when
+    # scheduled runs start closer to their time.
+    - cron: '30 22 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: download-stats
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  record:
+    name: Record download counts
+    # A fork has no reason to keep these numbers.
+    if: github.repository == 'rbaskam/PRism'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The branch holds only the recorded numbers, and shares no history with main. The first run starts it.
+      - name: Check out the download-stats branch
+        run: |
+          if git ls-remote --exit-code --heads origin download-stats >/dev/null; then
+            git fetch --depth=1 origin download-stats:download-stats
+            git worktree add stats download-stats
+          else
+            git worktree add --orphan -b download-stats stats
+          fi
+
+      - name: Record today's counts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/record-downloads.mjs stats
+
+      # Never forced: if the branch moved on in the meantime the push fails, and tomorrow's run records the day.
+      - name: Commit them
+        working-directory: stats
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing has changed since the last run."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(stats): record downloads for $(date -u +%F)"
+          git push origin download-stats
