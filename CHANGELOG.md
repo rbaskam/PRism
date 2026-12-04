@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-04
+
 ### Security
 
 - The app lock now locks after the time you chose when **My pull requests** or a repository's page is left open. Those two pages refreshed themselves in a way that counted as you using the app, so it stayed unlocked for as long as one of them was showing.
