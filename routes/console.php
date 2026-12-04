@@ -37,3 +37,5 @@ Schedule::call(function (): void {
 // Worktrees, branches and refs left behind when PRism quit while Claude was working. Runs git, so it's a queued job.
 Schedule::job(new CleanUpWorktrees)->hourly();
 Schedule::command('model:prune', ['--model' => [Alert::class]])->daily();
+// A sync that fails, e.g. while offline, is kept as a failed job to help with a bug report. Nothing ever retries them.
+Schedule::command('queue:prune-failed', ['--hours' => 24 * 7])->daily();
