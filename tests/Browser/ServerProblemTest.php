@@ -43,3 +43,26 @@ it('says the app will restart by itself when the server cannot take the restart 
         ->waitForText('will restart by itself within a minute')
         ->assertNoJavaScriptErrors();
 });
+
+it('explains that the server stopped when it gives no answer at all', function () {
+    $page = visit('/');
+    // Stand in for a server that is gone: the sync request fails before any answer arrives.
+    $page->script(<<<'JS'
+        function () {
+            const open = XMLHttpRequest.prototype.open;
+            const send = XMLHttpRequest.prototype.send;
+            XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+                this.failsToConnect = String(url).endsWith('/sync');
+
+                return open.call(this, method, url, ...rest);
+            };
+            XMLHttpRequest.prototype.send = function (...args) {
+                return this.failsToConnect ? this.dispatchEvent(new ProgressEvent('error')) : send.apply(this, args);
+            };
+        }
+        JS);
+
+    clickOnce($page, 'Sync with GitHub')
+        ->waitForText('PRism stopped responding')
+        ->assertNoJavaScriptErrors();
+});

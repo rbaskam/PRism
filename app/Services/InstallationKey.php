@@ -8,10 +8,11 @@ use RuntimeException;
 /**
  * The encryption key for this installation of the desktop app.
  *
- * Release builds ship an APP_KEY in their .env, but it changes with every build, so data encrypted
- * by one version (the GitHub token, Claude credentials) could not be read after updating. Instead,
- * each installation creates its own key on first launch and keeps it in the app's user data folder,
- * which survives updates.
+ * A key shipped in the build's .env would change with every build, so data encrypted by one version
+ * (the GitHub token, Claude credentials) could not be read after updating, and everyone who downloads
+ * a release would share it. Instead, each installation creates its own key on first launch and keeps
+ * it in the app's user data folder, which survives updates. Release builds ship no APP_KEY at all
+ * (see `cleanup_env_keys` in config/nativephp.php).
  */
 class InstallationKey
 {

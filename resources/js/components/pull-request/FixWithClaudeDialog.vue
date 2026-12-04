@@ -322,8 +322,7 @@ function handleKeydown(event: KeyboardEvent): void {
                                 >.
                             </span>
                             <span v-else :id="`fix-target-${target}-description`" class="text-xs text-muted-foreground">
-                                Into <code class="rounded bg-muted px-1 font-mono">{{ pullRequest.head_ref }}</code
-                                >, so the author can review it.
+                                Into <code class="rounded bg-muted px-1 font-mono">{{ pullRequest.head_ref }}</code>, so the author can review it.
                             </span>
                         </button>
                     </div>

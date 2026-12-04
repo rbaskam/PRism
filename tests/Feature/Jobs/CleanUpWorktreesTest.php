@@ -36,17 +36,20 @@ function worktreeDirectory(string $name, bool $old = true): string
 /**
  * The git commands run with an argument, as strings.
  *
+ * It asks whether any process matches and says no to each, because that is the one question Laravel has to put to
+ * every process that ran: assertRan() stops at the first match.
+ *
  * @return list<string>
  */
 function gitCommandsWith(string $argument): array
 {
     $commands = [];
-    Process::assertRan(function (PendingProcess $process) use ($argument, &$commands): bool {
+    Process::assertNotRan(function (PendingProcess $process) use ($argument, &$commands): bool {
         if (in_array($argument, $process->command, true)) {
             $commands[] = implode(' ', array_slice($process->command, 1));
         }
 
-        return true;
+        return false;
     });
 
     return $commands;

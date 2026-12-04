@@ -234,7 +234,7 @@ it('tells the window to forget the pages it showed before the app locked', funct
     expect($page['clearHistory'])->toBeTrue()
         ->and($page['encryptHistory'])->toBeTrue()
         // Only once: going back reloads the lock screen, which then has to replace the page it was reloaded for.
-        ->and($pageAgain['clearHistory'])->toBeFalse();
+        ->and($pageAgain['clearHistory'] ?? false)->toBeFalse();
 })->with([
     'locking now' => [fn ($test) => $test->post(route('lock.store'))->assertRedirect(route('lock.show'))],
     'auto-locking' => [function ($test) {

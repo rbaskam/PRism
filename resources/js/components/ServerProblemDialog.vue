@@ -34,7 +34,7 @@ function takeOver(event: Event): boolean {
 const stopListening: (() => void)[] = [];
 
 onMounted(() => {
-    stopListening.push(router.on('invalid', takeOver), router.on('exception', takeOver));
+    stopListening.push(router.on('httpException', takeOver), router.on('networkError', takeOver));
 });
 
 onUnmounted(() => stopListening.forEach((stop) => stop()));

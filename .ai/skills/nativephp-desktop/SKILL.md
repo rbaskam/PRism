@@ -3,11 +3,13 @@ name: nativephp-desktop
 description: "Use when working with NativePHP Desktop v2 (nativephp/desktop, namespace Native\\Desktop) in this app: NativeAppServiceProvider, Window, Notification, Shell, MenuBar, Dock, Settings, queue_workers and the scheduler inside the Electron runtime, running external CLIs (claude, gh) from queued jobs, PATH/env/database/storage differences between `php artisan serve` and the desktop app, native:run / native:migrate / native:build, and testing native calls with fakes or Http::fake()."
 ---
 
-# NativePHP Desktop v2 (nativephp/desktop 2.3.1)
+# NativePHP Desktop v2 (nativephp/desktop 2.5.0)
 
 Verified against `vendor/nativephp/desktop`. The namespace is `Native\Desktop\…`; the v1 `Native\Laravel\…` classes no longer exist. Facades live in `Native\Desktop\Facades\*`.
 
-**How it works:** Electron starts an Express API, then runs `php -S 127.0.0.1:{8100-9000}` with a bundled static PHP (`vendor/nativephp/php-bin`, same major.minor as your CLI PHP). Then it POSTs `/_native/api/booted`, which calls `App\Providers\NativeAppServiceProvider::boot()`. Each facade call (`Window`, `Notification`, …) is an HTTP request through `Native\Desktop\Client\Client`, which uses Laravel `Http` with base URL `config('nativephp-internal.api_url')`. Electron sends events back as POST `/_native/api/events`, and `DispatchEventFromAppController` dispatches them as `new $event(...$payload)` (named args).
+**How it works:** Electron starts an Express API, then runs `php -S 127.0.0.1:{8100-9000}` with a static PHP of the same major.minor as your CLI PHP. NativePHP downloads it from `bin.nativephp.com` the first time the app is run or built, checks its sha256 and keeps it in `nativephp/binaries` (gitignored). Then it POSTs `/_native/api/booted`, which calls `App\Providers\NativeAppServiceProvider::boot()`. Each facade call (`Window`, `Notification`, …) is an HTTP request through `Native\Desktop\Client\Client`, which uses Laravel `Http` with base URL `config('nativephp-internal.api_url')`. Electron sends events back as POST `/_native/api/events`, and `DispatchEventFromAppController` dispatches them as `new $event(...$payload)` (named args). It only builds classes that implement `Native\Desktop\Events\Contracts\DispatchableFromNative`, as every NativePHP event does, and answers 403 for anything else.
+
+**Signed events:** when Electron finds an `APP_KEY` in the app's `.env`, it signs every event with it and sets `NATIVEPHP_EVENTS_SIGNED=1`, and PHP then refuses events whose signature doesn't match the key the app encrypts with (`Native\Desktop\Support\NativeEventSignature`). That holds under `native:run`. An installed copy of PRism encrypts with its own installation key instead of the build's key, so the two could never match: `cleanup_env_keys` in `config/nativephp.php` removes `APP_KEY` from the built app, the shell then doesn't sign, and events are accepted on the shared secret as before. Never ship an `APP_KEY` in the build, or every event (a click on a desktop notification, for one) is refused, and only in the installed app.
 
 ## 1. Dev, runtime detection, database
 
@@ -68,7 +70,7 @@ Notification::new()                       // fresh instance (see Gotchas: the fa
 - `NotificationActionClicked(string $reference, int $index, string $event)`
 - `NotificationReply(string $reference, string $reply, string $event)`
 - `NotificationClosed(string $reference, string $event)`
-- `->event(MyEvent::class)` replaces `NotificationClicked` with your class, built with named args `reference:` and `event:`.
+- `->event(MyEvent::class)` replaces `NotificationClicked` with your class, built with named args `reference:` and `event:`. The class must implement `DispatchableFromNative`, or the click is refused.
 
 ```php
 // app/Listeners/OpenReviewFromNotification.php (event discovery). Keep it SYNC: it runs inside the
@@ -145,7 +147,7 @@ MenuBar::create()                         // PendingCreateMenuBar; calling again
 - **Command:** `queue:listen` when `app()->isLocal()` (dev), else `queue:work`, with `--name={key} --queue=… --memory --timeout --sleep --quiet`. There is no `--connection`, so it uses the forced `database` connection on sqlite `nativephp`. There is no `--tries`, so tries is 1.
 - **Timeout:**
   - Dev: the `queue:listen` Symfony Process timeout applies per job.
-  - **Production: not enforced.** The bundled PHP has no `pcntl` (`php-bin/php-extensions.txt`), so `queue:work` never arms SIGALRM. A job's `$timeout` is ignored too.
+  - **Production: not enforced.** The bundled PHP has no `pcntl` (check with `php -m` on the binary in `nativephp/binaries`), so `queue:work` never arms SIGALRM. A job's `$timeout` is ignored too.
   - Enforce limits with `Process::timeout(1800)`, which works without pcntl.
 - **`retry_after`:** `config/queue.php` → `connections.database.retry_after` (`DB_QUEUE_RETRY_AFTER`, default 90). Keep it above your longest job (e.g. 1900), or run only one worker per long queue.
 - **Quitting the app** tree-kills the workers and their children. The in-flight job stays reserved. On next launch it is re-reserved with attempts=2 > tries=1 and marked failed. Give such jobs a `failed()` handler or `$tries = 2`.
@@ -189,12 +191,13 @@ php artisan native:build mac arm64      # or: mac x64 | mac all | win x64 ; --pu
 ```
 
 - **Output:** `nativephp/electron/dist/`.
+- **PHP binaries:** the build downloads the PHP for each target (`nativephp/binaries/{branch}/{os}/{arch}/php-{minor}.zip`), so it needs network access and the version is no longer pinned in `composer.lock`. Set `NATIVEPHP_BIN_SOURCE=local` and `composer require nativephp/php-bin` to take it from Composer instead.
 - **Set in `.env`:**
   - `NATIVEPHP_APP_ID` (the default `com.nativephp.app` must change).
   - `NATIVEPHP_APP_VERSION` (drives migrations).
   - `APP_NAME` (product name and userData dir).
   - Optional: `NATIVEPHP_APP_AUTHOR`, `NATIVEPHP_DEEPLINK_SCHEME`, `NATIVEPHP_UPDATER_ENABLED` (default true; the provider defaults to `spaces`).
-- **`.env` in the build:** it is copied into the build, then every key matching `cleanup_env_keys` (Str::is patterns) is removed. That includes `GITHUB_*`, `AWS_*`, `AZURE_*`, `DO_SPACES_*`, `*_SECRET`, `BIFROST_*` and `NATIVEPHP_APPLE_*`, plus all comments.
+- **`.env` in the build:** it is copied into the build, then every key matching `cleanup_env_keys` (Str::is patterns) is removed. That includes `APP_KEY` (see "Signed events" above), `GITHUB_*`, `AWS_*`, `AZURE_*`, `DO_SPACES_*`, `*_SECRET`, `BIFROST_*` and `NATIVEPHP_APPLE_*`, plus all comments.
 - **Forced log settings in builds:** `LOG_STACK=daily`, `LOG_DAILY_DAYS=3`, `LOG_LEVEL=warning`, so `Log::info` is dropped.
 - **Hooks:** add `'npm run build'` to `nativephp.prebuild` (runs in base_path, 300s timeout) so `public/build` exists. Use `postbuild` for cleanup.
 - **Signing:** `NATIVEPHP_APPLE_ID`, `NATIVEPHP_APPLE_ID_PASS`, `NATIVEPHP_APPLE_TEAM_ID` (notarization). Azure Trusted Signing env vars for Windows.
