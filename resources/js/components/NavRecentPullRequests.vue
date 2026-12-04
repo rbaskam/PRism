@@ -48,7 +48,7 @@ async function clear(): Promise<void> {
                 :disabled="clearing"
                 aria-label="Clear recently viewed pull requests"
                 title="Clear recently viewed"
-                class="text-sidebar-foreground/70 disabled:opacity-50"
+                class="text-sidebar-foreground/80 disabled:opacity-50"
                 @click="clear"
             >
                 <X />

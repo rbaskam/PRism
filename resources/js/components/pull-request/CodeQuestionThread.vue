@@ -159,7 +159,10 @@ function destroy(): void {
             <button type="button" class="flex min-w-0 grow basis-48 items-center gap-2 text-left" :aria-expanded="open" @click="open = !open">
                 <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-90': open }" />
                 <Sparkles class="size-3.5 shrink-0 text-violet-500" />
-                <span v-if="showLocation" class="min-w-0 truncate font-mono text-xs" :title="root.location">{{ root.location }}</span>
+                <!-- The Questions tab lists threads under their file, so here the lines are enough and the question gets the room. -->
+                <span v-if="showLocation" class="inline-block shrink-0 text-xs font-medium first-letter:uppercase" :title="root.location">
+                    {{ formatLineRange(root.start_line, root.end_line) }}{{ root.side === 'LEFT' ? ' (removed)' : '' }}
+                </span>
                 <span v-else class="shrink-0 text-xs font-medium">
                     Claude on {{ formatLineRange(root.start_line, root.end_line) }}{{ root.side === 'LEFT' ? ' (removed)' : '' }}
                 </span>

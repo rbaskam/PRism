@@ -109,9 +109,9 @@ export function shortSha(sha: string | null | undefined): string {
     return sha ? sha.slice(0, 7) : '';
 }
 
-/** Full local date and time, for title tooltips next to relative times. */
+/** Local date and time to the minute, e.g. "2 Dec 2026, 14:03", for title tooltips next to relative times. */
 export function formatDateTime(iso: string | null | undefined): string {
-    return iso ? new Date(iso).toLocaleString() : '';
+    return iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 }
 
 /** When a run started waiting or working, for the live elapsed timer. */
