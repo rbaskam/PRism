@@ -162,10 +162,10 @@ const hasStatusBadges = computed(
         data-pull-request-row
         :class="
             cn(
-                'group flex cursor-pointer flex-col gap-x-4 gap-y-2 border-l-[3px] py-3 pl-3 pr-4 transition-colors focus-within:bg-accent/50 hover:bg-accent/50 sm:flex-row sm:pl-4',
+                'group flex cursor-pointer flex-col gap-x-4 gap-y-2 border-l-[3px] py-3 pr-4 pl-3 transition-colors focus-within:bg-accent/50 hover:bg-accent/50 sm:flex-row sm:pl-4',
                 keyboardFocusClass,
                 style.border,
-                pullRequest.attention === 'awaiting' && !pullRequest.snoozed_until && 'bg-red-500/[0.03] dark:bg-red-500/[0.06]',
+                pullRequest.attention === 'awaiting' && !pullRequest.snoozed_until && 'bg-red-500/3 dark:bg-red-500/6',
             )
         "
         @click="visitPullRequest"
@@ -176,7 +176,7 @@ const hasStatusBadges = computed(
                 <AvatarFallback>{{ authorInitials }}</AvatarFallback>
             </Avatar>
 
-            <div class="min-w-0 flex-1 space-y-1">
+            <div class="space-y-1 min-w-0 flex-1">
                 <div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                     <span v-if="showRepository && pullRequest.repository" class="truncate">{{ pullRequest.repository.full_name }}</span>
                     <span class="shrink-0 tabular-nums">#{{ pullRequest.number }}</span>
@@ -200,7 +200,7 @@ const hasStatusBadges = computed(
                     <Link
                         data-pull-request-link
                         :href="route('pull-requests.show', { pullRequest: pullRequest.id })"
-                        class="max-w-full truncate rounded-sm text-sm font-medium text-foreground outline-none hover:underline focus-visible:underline"
+                        class="max-w-full truncate rounded-sm text-sm font-medium text-foreground outline-hidden hover:underline focus-visible:underline"
                         :title="pullRequest.title"
                     >
                         {{ pullRequest.title }}
@@ -309,7 +309,7 @@ const hasStatusBadges = computed(
                             {{ openFindings }} AI finding{{ openFindings === 1 ? '' : 's' }}
                             <span
                                 v-if="unreadFindings > 0"
-                                class="ml-0.5 rounded-sm bg-violet-600 px-1 text-[10px] font-semibold leading-4 text-white"
+                                class="ml-0.5 rounded-sm bg-violet-600 px-1 text-[10px] leading-4 font-semibold text-white"
                             >
                                 {{ unreadFindings }} new
                             </span>
@@ -319,7 +319,7 @@ const hasStatusBadges = computed(
                                 v-for="entry in findingSeverities"
                                 :key="entry.severity"
                                 :variant="entry.style.badge"
-                                class="px-1.5 text-[10px] uppercase tracking-wide"
+                                class="px-1.5 text-[10px] tracking-wide uppercase"
                                 :title="`${entry.count} open ${entry.style.label.toLowerCase()} finding${entry.count === 1 ? '' : 's'}`"
                             >
                                 <span class="tabular-nums">{{ entry.count }}</span>
@@ -350,7 +350,7 @@ const hasStatusBadges = computed(
                 <SnoozeMenu :pull-request="pullRequest" compact />
                 <ExternalLink
                     :href="pullRequest.html_url"
-                    class="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
+                    class="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                     title="Open on GitHub"
                 >
                     <ExternalLinkIcon class="size-3.5" />

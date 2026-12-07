@@ -268,7 +268,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
                 Go to a page, repository or pull request. Type to filter, use the up and down arrow keys to choose, and press Enter to open it.
             </DialogDescription>
 
-            <div class="flex items-center gap-2 border-b pl-4 pr-12">
+            <div class="flex items-center gap-2 border-b pr-12 pl-4">
                 <Search class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <input
                     v-model="query"
@@ -282,7 +282,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
                     autocomplete="off"
                     spellcheck="false"
                     placeholder="Go to a page, repository or pull request…"
-                    class="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                    class="h-12 min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
                     @keydown="onKeydown"
                 />
             </div>
@@ -305,7 +305,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
                         <div
                             :id="`quick-switcher-group-${group.key}`"
                             role="presentation"
-                            class="px-2 pb-1 pt-1.5 text-xs font-medium text-muted-foreground"
+                            class="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground"
                         >
                             {{ group.label }}
                         </div>
@@ -317,8 +317,8 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
                             :aria-selected="index === activeIndex"
                             :class="
                                 cn(
-                                    'flex cursor-pointer select-none items-center gap-3 rounded-md px-2 py-2 text-sm text-foreground',
-                                    index === activeIndex && 'bg-primary/10 ring-1 ring-inset ring-primary/40',
+                                    'flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-sm text-foreground select-none',
+                                    index === activeIndex && 'bg-primary/10 ring-1 ring-primary/40 ring-inset',
                                 )
                             "
                             @mousemove="activeIndex = index"
@@ -333,7 +333,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
                             <template v-else-if="item.kind === 'repository'">
                                 <FolderGit2 class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                 <span class="min-w-0 flex-1 truncate">{{ item.repository.full_name }}</span>
-                                <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{{ item.repository.counts.open }} open</span>
+                                <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{{ item.repository.counts.open }} open</span>
                                 <Badge v-if="item.repository.counts.awaiting > 0" variant="danger" class="shrink-0">
                                     <span class="size-1.5 rounded-full" :class="attentionStyles.awaiting.dot" aria-hidden="true" />
                                     {{ item.repository.counts.awaiting }} awaiting
@@ -375,7 +375,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
                     <p class="text-xs font-medium text-muted-foreground">Loading repositories and pull requests…</p>
                     <div v-for="row in 3" :key="row" class="flex items-center gap-3">
                         <Skeleton class="size-4 rounded-full" />
-                        <div class="flex-1 space-y-1.5">
+                        <div class="space-y-1.5 flex-1">
                             <Skeleton class="h-3 w-2/3" />
                             <Skeleton class="h-3 w-1/3" />
                         </div>

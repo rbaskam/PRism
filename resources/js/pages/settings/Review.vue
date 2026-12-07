@@ -233,7 +233,7 @@ function save(): void {
                             class="min-h-56 resize-y font-mono text-[13px] leading-relaxed md:text-[13px]"
                         />
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-xs tabular-nums text-muted-foreground">
+                            <span class="text-xs text-muted-foreground tabular-nums">
                                 {{ form.prompt.length.toLocaleString() }} / {{ MAX_PROMPT_LENGTH.toLocaleString() }} characters
                             </span>
                             <Button type="button" variant="ghost" size="sm" :disabled="isDefaultPrompt" @click="resetPrompt">
@@ -271,7 +271,7 @@ function save(): void {
                         <Info class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                         <div class="space-y-2">
                             <p class="font-medium">{{ $page.props.name }} adds these rules to every review automatically</p>
-                            <ul class="list-disc space-y-1 pl-4 text-muted-foreground">
+                            <ul class="space-y-1 list-disc pl-4 text-muted-foreground">
                                 <li>
                                     During reviews Claude is read-only: it can read code and fetch the PR, but can't edit files or write to GitHub.
                                 </li>
@@ -319,7 +319,7 @@ function save(): void {
 
                     <div class="rounded-lg border">
                         <div class="flex flex-wrap items-start justify-between gap-4 p-4 sm:flex-nowrap">
-                            <div class="min-w-0 space-y-1">
+                            <div class="space-y-1 min-w-0">
                                 <Label for="review_runners">Reviews at once</Label>
                                 <p class="text-sm text-muted-foreground">
                                     Questions, reply drafts and Fix with Claude share these runners. Each one is a Claude Code session of its own, so

@@ -107,7 +107,7 @@ function checkForUpdates(): void {
             <div class="space-y-6">
                 <div class="flex items-center gap-4">
                     <AppLogoIcon class="size-16 shrink-0" />
-                    <div class="min-w-0 space-y-1">
+                    <div class="space-y-1 min-w-0">
                         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                             <h3 class="text-2xl font-semibold tracking-tight">{{ page.props.name }}</h3>
                             <span class="font-mono text-sm text-muted-foreground">Version {{ currentVersion }}</span>
@@ -137,7 +137,7 @@ function checkForUpdates(): void {
                 >
                     <div class="flex items-start gap-3">
                         <ArrowUpCircle class="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                        <div class="min-w-0 flex-1 space-y-0.5">
+                        <div class="space-y-0.5 min-w-0 flex-1">
                             <p class="font-medium">Version {{ latestRelease.version }} is available</p>
                             <p class="text-sm text-muted-foreground">
                                 <template v-if="latestRelease.name && latestRelease.name.replace(/^v/, '') !== latestRelease.version">

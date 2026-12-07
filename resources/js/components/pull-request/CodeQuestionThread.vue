@@ -154,7 +154,7 @@ function destroy(): void {
 </script>
 
 <template>
-    <div class="overflow-hidden rounded-lg border bg-card text-card-foreground shadow-sm">
+    <div class="overflow-hidden rounded-lg border bg-card text-card-foreground shadow-xs">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2" :class="{ 'border-b': open }">
             <button type="button" class="flex min-w-0 grow basis-48 items-center gap-2 text-left" :aria-expanded="open" @click="open = !open">
                 <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-90': open }" />
@@ -215,10 +215,10 @@ function destroy(): void {
             </div>
             <div v-for="question in thread.entries" :key="question.id" class="space-y-2.5 px-4 py-3">
                 <div class="flex flex-wrap items-start gap-x-2 gap-y-1">
-                    <span class="mt-0.5 rounded bg-muted px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+                    <span class="mt-0.5 rounded bg-muted px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase"
                         >You</span
                     >
-                    <p class="min-w-0 flex-1 whitespace-pre-wrap text-sm font-medium">{{ question.prompt }}</p>
+                    <p class="min-w-0 flex-1 text-sm font-medium whitespace-pre-wrap">{{ question.prompt }}</p>
                     <Badge v-if="isOnEarlierCommit(question)" variant="warning" class="px-1.5 text-[10px]" title="The code may have changed since">
                         <GitCommitHorizontal />
                         asked on an earlier commit
@@ -249,7 +249,7 @@ function destroy(): void {
                     <AlertTriangle class="mt-0.5 size-4 shrink-0" />
                     <div class="min-w-0 flex-1">
                         <p class="font-medium">Claude couldn't answer this.</p>
-                        <p v-if="question.error" class="mt-0.5 whitespace-pre-wrap break-words font-mono text-xs">{{ question.error }}</p>
+                        <p v-if="question.error" class="mt-0.5 font-mono text-xs wrap-break-word whitespace-pre-wrap">{{ question.error }}</p>
                     </div>
                     <Button
                         v-if="canAsk"

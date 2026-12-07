@@ -101,7 +101,7 @@ function discard(): void {
 
         <div class="space-y-4 px-4 py-3">
             <div v-if="change.instructions || change.finding_ids.length" class="space-y-1 text-sm">
-                <p v-if="change.instructions" class="whitespace-pre-wrap border-l-2 pl-3 text-muted-foreground">{{ change.instructions }}</p>
+                <p v-if="change.instructions" class="border-l-2 pl-3 whitespace-pre-wrap text-muted-foreground">{{ change.instructions }}</p>
                 <p v-if="change.finding_ids.length" class="text-xs text-muted-foreground">
                     Fixing {{ change.finding_ids.length }} AI finding{{ change.finding_ids.length === 1 ? '' : 's' }}
                 </p>
@@ -132,8 +132,7 @@ function discard(): void {
             >
                 <Loader2 class="size-4 shrink-0 animate-spin text-sky-500" />
                 <span class="font-medium">
-                    Pushing to <code class="font-mono">{{ destination }}</code
-                    >{{ isNewPullRequest ? ' and opening a pull request' : '' }}…
+                    Pushing to <code class="font-mono">{{ destination }}</code>{{ isNewPullRequest ? ' and opening a pull request' : '' }}…
                 </span>
             </div>
 
@@ -164,9 +163,9 @@ function discard(): void {
                 role="alert"
             >
                 <XCircle class="mt-0.5 size-4 shrink-0" />
-                <div class="min-w-0 flex-1 space-y-1">
+                <div class="space-y-1 min-w-0 flex-1">
                     <p class="font-medium">Claude couldn't make the changes</p>
-                    <p v-if="change.error" class="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{{ change.error }}</p>
+                    <p v-if="change.error" class="max-h-40 overflow-auto font-mono text-xs wrap-break-word whitespace-pre-wrap">{{ change.error }}</p>
                 </div>
             </div>
 
@@ -181,7 +180,7 @@ function discard(): void {
                 role="alert"
             >
                 <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-                <p class="min-w-0 flex-1 break-words">{{ change.error }}</p>
+                <p class="min-w-0 flex-1 wrap-break-word">{{ change.error }}</p>
             </div>
 
             <div
@@ -190,9 +189,9 @@ function discard(): void {
                 role="alert"
             >
                 <XCircle class="mt-0.5 size-4 shrink-0" />
-                <div class="min-w-0 flex-1 space-y-1">
+                <div class="space-y-1 min-w-0 flex-1">
                     <p class="font-medium">The last push didn't go through. The changes are still here, so you can push again.</p>
-                    <p class="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{{ change.error }}</p>
+                    <p class="max-h-40 overflow-auto font-mono text-xs wrap-break-word whitespace-pre-wrap">{{ change.error }}</p>
                 </div>
             </div>
 
@@ -202,14 +201,14 @@ function discard(): void {
                 v-if="change.commits.length && (change.status === 'ready' || change.status === 'pushed' || change.status === 'pushing')"
                 class="space-y-1"
             >
-                <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                     {{ change.commits.length }} commit{{ change.commits.length === 1 ? '' : 's' }}
                 </p>
                 <ul class="divide-y rounded-md border text-sm">
                     <li v-for="commit in change.commits" :key="commit.sha" class="flex items-start gap-2 px-3 py-1.5">
                         <GitCommitHorizontal class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                         <code class="mt-px shrink-0 font-mono text-xs text-muted-foreground">{{ shortSha(commit.sha) }}</code>
-                        <span class="min-w-0 break-words">{{ commit.message }}</span>
+                        <span class="min-w-0 wrap-break-word">{{ commit.message }}</span>
                     </li>
                 </ul>
             </div>

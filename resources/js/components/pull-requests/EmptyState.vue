@@ -16,7 +16,7 @@ const props = defineProps<{
         <div class="flex size-11 items-center justify-center rounded-full bg-muted">
             <component :is="icon" class="size-5 text-muted-foreground" />
         </div>
-        <div class="max-w-md space-y-1">
+        <div class="space-y-1 max-w-md">
             <h3 class="text-sm font-semibold">{{ title }}</h3>
             <p v-if="description" class="text-sm text-muted-foreground">{{ description }}</p>
             <slot name="description" />

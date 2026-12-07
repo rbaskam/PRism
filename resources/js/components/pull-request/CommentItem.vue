@@ -15,7 +15,7 @@ defineProps<{
 <template>
     <article class="flex gap-3">
         <GithubAvatar :login="comment.author_login" :url="comment.author_avatar_url" class="mt-0.5" />
-        <div class="min-w-0 flex-1 space-y-1">
+        <div class="space-y-1 min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                 <span class="font-semibold text-foreground">{{ comment.author_login }}</span>
                 <slot name="badge" />
@@ -30,7 +30,7 @@ defineProps<{
                 <span v-else class="text-muted-foreground" :title="formatDateTime(comment.created_at)">{{ timeAgo(comment.created_at) }}</span>
             </div>
             <GithubMarkdown v-if="comment.body_html" :html="comment.body_html" />
-            <p v-else-if="comment.body" class="whitespace-pre-wrap text-sm">{{ comment.body }}</p>
+            <p v-else-if="comment.body" class="text-sm whitespace-pre-wrap">{{ comment.body }}</p>
         </div>
     </article>
 </template>

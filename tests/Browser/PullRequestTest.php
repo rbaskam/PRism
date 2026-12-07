@@ -232,6 +232,35 @@ it('approves the pull request on GitHub and takes it out of your queue', functio
         ->assertNoJavaScriptErrors();
 });
 
+it('opens a dialog in the middle of the window, rising a little as it appears', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+
+    $page = visit("/pull-requests/{$pullRequest->id}");
+    clickOnce($page, 'internal:role=button[name="Approve"s]')
+        ->assertSee('Submit your review')
+        ->assertScript(<<<'JS'
+            function () {
+                const dialog = document.querySelector('[role="dialog"]');
+
+                // Play the opening animation again and stop it on its first frame.
+                dialog.style.animationName = 'none';
+                dialog.getBoundingClientRect();
+                dialog.style.animationName = '';
+                const opening = dialog.getAnimations().find((animation) => animation.animationName === 'enter');
+                opening.pause();
+                opening.currentTime = 0;
+
+                const box = dialog.getBoundingClientRect();
+                const right = (box.left + box.width / 2 - window.innerWidth / 2) / window.innerWidth;
+                const down = (box.top + box.height / 2 - window.innerHeight / 2) / window.innerHeight;
+                opening.finish();
+
+                return Math.abs(right) < 0.01 && down > 0 && down < 0.05 ? 'starts just below the middle' : `starts ${right} right, ${down} down`;
+            }
+            JS, 'starts just below the middle')
+        ->assertNoJavaScriptErrors();
+});
+
 it('reacts with a meme when you approve with meme reactions on', function () {
     $pullRequest = PullRequest::firstWhere('number', 101);
 
@@ -375,6 +404,52 @@ it('shows AI findings under the lines they are about and triages them there', fu
 
     $page->assertNoJavaScriptErrors();
     expect($finding->fresh()->status)->toBe(FindingStatus::Read);
+});
+
+/*
+ * Guards trackRequests() and waitForRequests() in tests/Pest.php. This page loads its files, conversation and details
+ * with requests of its own, and one of them can end after a test has begun counting.
+ */
+it('waits for the request a click sends when one the page made earlier ends after the count began', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $finding = ReviewFinding::factory()->create([
+        'review_run_id' => ReviewRun::factory()->create(['pull_request_id' => $pullRequest->id])->id,
+        'path' => 'app/Http/Middleware/RateLimit.php',
+        'line' => 2,
+    ]);
+
+    $page = visit("/pull-requests/{$pullRequest->id}")
+        ->click('internal:role=tab[name="Files changed"i]')
+        ->waitForText('// limit requests');
+
+    trackRequests($page);
+    // What Inertia announces when a visit ends, here for one that began before the count did.
+    $page->script('function () { document.dispatchEvent(new CustomEvent("inertia:finish", { detail: { visit: {} } })); }');
+    clickOnce($page, "[data-finding-id=\"{$finding->id}\"] button[aria-label=\"Mark read\"]");
+    waitForRequests($page);
+
+    $page->assertNoJavaScriptErrors();
+    expect($finding->fresh()->status)->toBe(FindingStatus::Read);
+});
+
+it('keeps a small badge the height of the line of small text it sits in', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewFinding::factory()->create([
+        'review_run_id' => ReviewRun::factory()->create(['pull_request_id' => $pullRequest->id])->id,
+        'title' => 'Limit is applied before authentication',
+    ]);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertSee('Limit is applied before authentication')
+        ->assertScript(<<<'JS'
+            function () {
+                const badge = [...document.querySelectorAll('[data-finding-row] span')].find((span) => span.textContent.trim() === 'New');
+
+                // A 16px line and a 1px border above and below, whatever the badge's own font size.
+                return Math.round(badge.getBoundingClientRect().height * 100) / 100;
+            }
+            JS, 18)
+        ->assertNoJavaScriptErrors();
 });
 
 it('cancels an AI review that is still running', function () {

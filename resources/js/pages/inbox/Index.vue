@@ -224,19 +224,19 @@ function markAllAsRead(): void {
                             cn(
                                 'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors',
                                 readFilter === option.value
-                                    ? 'bg-background text-foreground shadow-sm'
+                                    ? 'bg-background text-foreground shadow-xs'
                                     : 'text-muted-foreground hover:text-foreground',
                             )
                         "
                         @click="readFilter = option.value"
                     >
                         {{ option.label }}
-                        <span class="text-xs tabular-nums text-muted-foreground">{{ option.count }}</span>
+                        <span class="text-xs text-muted-foreground tabular-nums">{{ option.count }}</span>
                     </button>
                 </div>
 
                 <div class="relative flex-1 sm:max-w-sm">
-                    <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         v-model="search"
                         type="search"
@@ -306,13 +306,13 @@ function markAllAsRead(): void {
                     :class="
                         cn(
                             'group flex items-center gap-1 pr-2 transition-colors hover:bg-muted/50',
-                            isUnread(notification) && 'bg-sky-50/40 dark:bg-sky-500/[0.04]',
+                            isUnread(notification) && 'bg-sky-50/40 dark:bg-sky-500/4',
                         )
                     "
                 >
                     <button
                         type="button"
-                        class="flex min-w-0 flex-1 items-start gap-3 py-3 pl-3 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        class="flex min-w-0 flex-1 items-start gap-3 py-3 pr-2 pl-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-inset"
                         @click="open(notification)"
                     >
                         <span :class="cn('mt-1.5 size-2 shrink-0 rounded-full', isUnread(notification) ? 'bg-primary' : 'bg-transparent')">
@@ -323,7 +323,7 @@ function markAllAsRead(): void {
                             :class="cn('mt-0.5 size-4 shrink-0', isUnread(notification) ? 'text-foreground' : 'text-muted-foreground')"
                             :aria-label="subjectLabels[notification.subject_type] ?? notification.subject_type"
                         />
-                        <div class="min-w-0 flex-1 space-y-1">
+                        <div class="space-y-1 min-w-0 flex-1">
                             <p :class="cn('truncate text-sm', isUnread(notification) ? 'font-semibold' : 'text-muted-foreground')">
                                 {{ notification.subject_title }}
                             </p>
@@ -344,7 +344,7 @@ function markAllAsRead(): void {
                         </time>
                     </button>
 
-                    <div class="flex shrink-0 items-center gap-0.5 sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover:opacity-100">
+                    <div class="flex shrink-0 items-center gap-0.5 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
                         <Button
                             v-if="isUnread(notification)"
                             variant="ghost"

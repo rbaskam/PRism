@@ -10,6 +10,11 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Changed
+
+- PRism now runs on newer versions of everything it is built on, with their security and bug fixes: PHP 8.5, Laravel 13, Inertia 3 and Electron 45, built with Vite 8 and Tailwind CSS 4. It looks and works as it did.
+- Two small things look different. Letter pairs such as "fi" are no longer joined into one shape in buttons, tabs and text fields, and "->" stays two characters there, as in the rest of the app. A checkbox you reach with the keyboard shows one focus ring instead of two.
+
 ## [0.27.1] - 2026-12-04
 
 ### Security

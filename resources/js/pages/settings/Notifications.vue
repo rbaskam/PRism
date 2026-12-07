@@ -184,7 +184,7 @@ function sendTest(): void {
                     </div>
 
                     <template v-for="group in groups" :key="group.title">
-                        <p class="bg-muted/40 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        <p class="bg-muted/40 px-4 py-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                             {{ group.title }}
                         </p>
                         <div

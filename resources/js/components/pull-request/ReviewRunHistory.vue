@@ -54,7 +54,7 @@ defineProps<{
 
                 <p
                     v-if="run.error"
-                    class="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md border border-red-200 bg-red-50 px-3 py-2 font-mono text-xs text-red-900 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200"
+                    class="max-h-40 overflow-auto rounded-md border border-red-200 bg-red-50 px-3 py-2 font-mono text-xs wrap-break-word whitespace-pre-wrap text-red-900 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200"
                 >
                     {{ run.error }}
                 </p>
@@ -66,7 +66,7 @@ defineProps<{
                     </CollapsibleTrigger>
                     <CollapsibleContent>
                         <pre
-                            class="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed"
+                            class="mt-2 max-h-80 overflow-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap"
                             >{{ run.prompt }}</pre>
                     </CollapsibleContent>
                 </Collapsible>

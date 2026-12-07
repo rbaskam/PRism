@@ -119,9 +119,9 @@ const mostExpensive = computed(() => Math.max(0, ...props.claude.repositories.ma
     <AppLayout :breadcrumbs="breadcrumbs">
         <Head title="Stats" />
 
-        <div class="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col gap-8 p-4 lg:p-6">
+        <div class="mx-auto flex w-full max-w-(--breakpoint-2xl) flex-1 flex-col gap-8 p-4 lg:p-6">
             <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-                <div class="min-w-0 grow basis-96 space-y-1">
+                <div class="space-y-1 min-w-0 grow basis-96">
                     <h1 class="text-xl font-semibold tracking-tight">Stats</h1>
                     <p class="text-sm text-muted-foreground">Your reviewing and what Claude did for you over the last {{ days }} days.</p>
                 </div>
@@ -303,8 +303,8 @@ const mostExpensive = computed(() => Math.max(0, ...props.claude.repositories.ma
 
                     <div v-if="claude.repositories.length > 0" class="space-y-2 pt-2">
                         <h3 class="text-sm font-medium">By repository</h3>
-                        <div class="overflow-x-auto rounded-lg border bg-card text-card-foreground shadow-sm">
-                            <table class="w-full min-w-[36rem] table-fixed text-sm" data-stats-repositories>
+                        <div class="overflow-x-auto rounded-lg border bg-card text-card-foreground shadow-xs">
+                            <table class="w-full min-w-xl table-fixed text-sm" data-stats-repositories>
                                 <thead class="bg-muted/40 text-xs text-muted-foreground">
                                     <tr>
                                         <th scope="col" class="px-4 py-2 text-left font-medium">Repository</th>
@@ -321,7 +321,7 @@ const mostExpensive = computed(() => Math.max(0, ...props.claude.repositories.ma
                                             <span class="flex min-w-0 items-center gap-2">
                                                 <Link
                                                     :href="route('repositories.show', { repository: repository.id })"
-                                                    class="truncate rounded-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                    class="truncate rounded-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                                                     :title="repository.full_name"
                                                 >
                                                     {{ repository.full_name }}

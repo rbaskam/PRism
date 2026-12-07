@@ -52,7 +52,7 @@ function lineClass(line: string): string {
         </button>
         <div class="overflow-x-auto">
             <div class="inline-block min-w-full py-1 font-mono text-xs leading-5">
-                <div v-for="(line, index) in shownLines" :key="index" :class="['whitespace-pre px-3', lineClass(line)]">{{ line || ' ' }}</div>
+                <div v-for="(line, index) in shownLines" :key="index" :class="['px-3 whitespace-pre', lineClass(line)]">{{ line || ' ' }}</div>
             </div>
         </div>
     </div>

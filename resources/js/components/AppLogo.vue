@@ -15,6 +15,6 @@ const page = usePage<SharedData>();
 <template>
     <AppLogoIcon class="size-8 shrink-0" />
     <div class="ml-1 grid flex-1 text-left text-sm">
-        <span class="mb-0.5 truncate font-semibold leading-none">{{ page.props.name }}</span>
+        <span class="mb-0.5 truncate leading-none font-semibold">{{ page.props.name }}</span>
     </div>
 </template>

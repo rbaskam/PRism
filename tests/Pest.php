@@ -155,8 +155,14 @@ function trackedRepository(string $fullName, array $attributes = []): Repository
 }
 
 /**
- * Count the page's fetch and XHR requests that haven't been answered yet, for waitForRequests(). Call it once the
- * page has loaded and before the action that sends the requests.
+ * Count what the page has asked the server for and not yet had answered, for waitForRequests(): its fetch and XHR
+ * requests, and the visits Inertia has started. A visit counts from the moment it starts, because its request can
+ * leave a moment later (the HTTP client reads the XSRF cookie first), which is after the click that caused it has
+ * returned. Call it once the page has loaded and before the action that sends the requests.
+ *
+ * Only what starts after this call is counted. A visit already under way, e.g. the page still loading its own data,
+ * is left out when it finishes. Counting its end without its start would take the count below zero for good, and
+ * waitForRequests() would then wait until a later request happened to bring it back.
  */
 function trackRequests(PendingAwaitablePage|AwaitableWebpage $page): void
 {
@@ -174,6 +180,16 @@ function trackRequests(PendingAwaitablePage|AwaitableWebpage $page): void
                 this.addEventListener('loadend', () => window.__pendingRequests--, { once: true });
                 return originalSend.apply(this, args);
             };
+            const visits = new WeakSet();
+            document.addEventListener('inertia:start', (event) => {
+                visits.add(event.detail.visit);
+                window.__pendingRequests++;
+            });
+            document.addEventListener('inertia:finish', (event) => {
+                if (visits.delete(event.detail.visit)) {
+                    window.__pendingRequests--;
+                }
+            });
         }
         JS);
 }
@@ -182,10 +198,30 @@ function trackRequests(PendingAwaitablePage|AwaitableWebpage $page): void
  * Wait until every request counted by trackRequests() has been answered, e.g. after clicking a button that saves
  * something and before navigating away or checking the database. Navigating straight away can cancel a request
  * the browser hasn't sent yet.
+ *
+ * It gives up after ten seconds, the limit the other browser assertions have, so a count that never returns to zero
+ * fails the test and says so instead of holding it up.
  */
 function waitForRequests(PendingAwaitablePage|AwaitableWebpage $page): void
 {
-    $page->script('function () { return new Promise((resolve) => { const check = () => (window.__pendingRequests === 0 ? resolve(true) : setTimeout(check, 25)); check(); }); }');
+    $page->script(<<<'JS'
+        function () {
+            return new Promise((resolve, reject) => {
+                const started = performance.now();
+                const check = () => {
+                    if (window.__pendingRequests === 0) {
+                        resolve(true);
+                    } else if (performance.now() - started > 10000) {
+                        reject(new Error(`waitForRequests() gave up after 10 seconds: the count of unanswered requests is ${window.__pendingRequests}, not 0.`));
+                    } else {
+                        setTimeout(check, 25);
+                    }
+                };
+
+                check();
+            });
+        }
+        JS);
 }
 
 /**

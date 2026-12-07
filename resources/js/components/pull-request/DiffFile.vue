@@ -317,7 +317,7 @@ function toggleViewed(value: boolean): void {
         class="scroll-mt-[calc(var(--files-toolbar-height,0px)+0.5rem)] overflow-clip rounded-lg border bg-card text-card-foreground"
     >
         <header
-            class="sticky top-[var(--files-toolbar-height,0px)] z-10 flex items-center gap-2 bg-card/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-card/80"
+            class="sticky top-(--files-toolbar-height,0px) z-10 flex items-center gap-2 bg-card/95 px-3 py-2 backdrop-blur-sm supports-backdrop-filter:bg-card/80"
             :class="expanded ? 'border-b' : ''"
         >
             <button
@@ -394,7 +394,7 @@ function toggleViewed(value: boolean): void {
                     <span class="sr-only">Open on GitHub</span>
                 </ExternalLink>
                 <label
-                    class="flex cursor-pointer select-none items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors"
+                    class="flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors select-none"
                     :class="
                         viewed
                             ? 'border-emerald-500/40 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300'
@@ -496,7 +496,7 @@ function toggleViewed(value: boolean): void {
                                     @submitted="emit('comment-added')"
                                 />
                             </div>
-                            <div v-else class="flex flex-wrap items-center gap-2 py-1.5 pl-[7.25rem] pr-3">
+                            <div v-else class="flex flex-wrap items-center gap-2 py-1.5 pr-3 pl-29">
                                 <Button
                                     variant="outline"
                                     size="sm"

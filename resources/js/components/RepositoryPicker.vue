@@ -262,7 +262,7 @@ export const MAX_TRACKED_REPOSITORIES = 500;
             class="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
         >
             <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-            <div class="flex-1 space-y-1.5">
+            <div class="space-y-1.5 flex-1">
                 <p>{{ warning.message }}</p>
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium">
                     <ExternalLink v-if="warning.url" :href="warning.url" class="underline underline-offset-2">Fix this on GitHub</ExternalLink>
@@ -275,7 +275,7 @@ export const MAX_TRACKED_REPOSITORIES = 500;
         </div>
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div class="relative flex-1">
-                <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                     v-model="search"
                     type="search"
@@ -354,7 +354,7 @@ export const MAX_TRACKED_REPOSITORIES = 500;
             <div v-if="loading" class="divide-y">
                 <div v-for="index in 7" :key="index" class="flex items-center gap-3 px-3 py-3">
                     <Skeleton class="size-5 rounded-sm" />
-                    <div class="flex-1 space-y-1.5">
+                    <div class="space-y-1.5 flex-1">
                         <Skeleton class="h-3.5 w-2/5" />
                         <Skeleton class="h-3 w-3/5" />
                     </div>
@@ -380,8 +380,8 @@ export const MAX_TRACKED_REPOSITORIES = 500;
                     class="relative flex cursor-pointer items-center gap-3 border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"
                 >
                     <Checkbox :checked="filteredSelectionState" :disabled="filteredRepositories.length === 0" @update:checked="toggleFiltered">
-                        <Minus v-if="filteredSelectionState === 'indeterminate'" class="size-3.5 stroke-[3]" />
-                        <Check v-else class="size-3.5 stroke-[3]" />
+                        <Minus v-if="filteredSelectionState === 'indeterminate'" class="size-3.5 stroke-3" />
+                        <Check v-else class="size-3.5 stroke-3" />
                     </Checkbox>
                     <span v-if="hasActiveFilters">Select all {{ filteredRepositories.length }} matching</span>
                     <span v-else>Select all {{ filteredRepositories.length }}</span>
@@ -395,7 +395,7 @@ export const MAX_TRACKED_REPOSITORIES = 500;
                     </button>
                 </label>
 
-                <div :class="cn('relative max-h-[26rem] overflow-y-auto overscroll-contain', props.listClass)" @scroll.passive="onListScroll">
+                <div :class="cn('relative max-h-104 overflow-y-auto overscroll-contain', props.listClass)" @scroll.passive="onListScroll">
                     <div v-if="filteredRepositories.length === 0" class="flex flex-col items-center gap-2 px-6 py-10 text-center">
                         <p class="text-sm text-muted-foreground">No repositories match your filters.</p>
                         <Button type="button" variant="ghost" size="sm" @click="clearFilters">Clear filters</Button>
@@ -407,7 +407,7 @@ export const MAX_TRACKED_REPOSITORIES = 500;
                                 :class="
                                     cn(
                                         'relative flex cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors hover:bg-muted/50',
-                                        selectedIds.has(repository.github_id) && 'bg-primary/[0.04]',
+                                        selectedIds.has(repository.github_id) && 'bg-primary/4',
                                     )
                                 "
                             >

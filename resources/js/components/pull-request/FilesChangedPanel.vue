@@ -432,7 +432,7 @@ watch(
             <AlertTriangle class="mt-0.5 size-4 shrink-0" />
             <div class="min-w-0 flex-1">
                 <p class="font-medium">Couldn't load the changed files from GitHub</p>
-                <p class="mt-0.5 break-words text-xs opacity-90">{{ files.error }}</p>
+                <p class="mt-0.5 text-xs wrap-break-word opacity-90">{{ files.error }}</p>
             </div>
             <Button
                 variant="outline"
@@ -452,7 +452,7 @@ watch(
                 ref="toolbar"
                 role="toolbar"
                 aria-label="Changed files"
-                class="sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-card px-3 py-2 shadow-sm"
+                class="sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-card px-3 py-2 shadow-xs"
             >
                 <div class="flex items-center gap-2">
                     <span v-if="viewedCount === allFiles.length" class="flex items-center gap-1 text-xs font-medium">
@@ -480,7 +480,7 @@ watch(
 
                 <div class="ml-auto flex flex-wrap items-center gap-2">
                     <div class="relative">
-                        <Search class="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <Search class="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             :model-value="filter"
                             placeholder="Filter files…"
@@ -489,7 +489,7 @@ watch(
                             @update:model-value="filter = String($event)"
                         />
                     </div>
-                    <label class="flex cursor-pointer select-none items-center gap-1.5 text-xs">
+                    <label class="flex cursor-pointer items-center gap-1.5 text-xs select-none">
                         <Switch :checked="hideViewed" @update:checked="hideViewed = $event" />
                         Hide viewed
                     </label>
@@ -501,7 +501,7 @@ watch(
                             ] as const"
                             :key="option.value"
                             type="button"
-                            class="inline-flex size-7 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5"
+                            class="inline-flex size-7 items-center justify-center rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden [&_svg]:size-3.5"
                             :class="
                                 layout === option.value
                                     ? 'bg-primary text-primary-foreground'

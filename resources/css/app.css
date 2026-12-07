@@ -1,6 +1,117 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Only the app's own templates are read for class names, as the Tailwind 3 config listed them. */
+@import 'tailwindcss' source(none);
+@import './palette.css';
+
+@plugin 'tailwindcss-animate';
+
+@source '../views';
+@source '../js';
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+/* Dark mode is the "dark" class on <html>, set by useAppearance.ts. */
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * The names Tailwind's utilities use (bg-background, text-primary, rounded-lg, ...) for the tokens below. They are
+ * "inline" so each utility reads the token where it is used. The tokens stay plain "hue saturation% lightness%"
+ * values: component styles write hsl(var(--token) / opacity) with them, and check-contrast.mjs reads them.
+ */
+@theme inline {
+    --font-sans:
+        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+
+    --radius-lg: var(--radius);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-sm: calc(var(--radius) - 4px);
+
+    /*
+     * Tailwind 3's line heights, which are lengths. Tailwind 4 writes them as a ratio of the font size, so an element
+     * with its own font size (a text-[10px] badge in a text-xs row) would inherit a shorter line and shrink.
+     */
+    --text-xs--line-height: 1rem;
+    --text-sm--line-height: 1.25rem;
+    --text-base--line-height: 1.5rem;
+    --text-lg--line-height: 1.75rem;
+    --text-xl--line-height: 1.75rem;
+    --text-2xl--line-height: 2rem;
+    --text-3xl--line-height: 2.25rem;
+    --text-4xl--line-height: 2.5rem;
+
+    --color-background: hsl(var(--background));
+    --color-foreground: hsl(var(--foreground));
+
+    --color-card: hsl(var(--card));
+    --color-card-foreground: hsl(var(--card-foreground));
+
+    --color-popover: hsl(var(--popover));
+    --color-popover-foreground: hsl(var(--popover-foreground));
+
+    --color-primary: hsl(var(--primary));
+    --color-primary-foreground: hsl(var(--primary-foreground));
+
+    --color-secondary: hsl(var(--secondary));
+    --color-secondary-foreground: hsl(var(--secondary-foreground));
+
+    --color-muted: hsl(var(--muted));
+    --color-muted-foreground: hsl(var(--muted-foreground));
+
+    --color-accent: hsl(var(--accent));
+    --color-accent-foreground: hsl(var(--accent-foreground));
+
+    --color-destructive: hsl(var(--destructive));
+    --color-destructive-foreground: hsl(var(--destructive-foreground));
+
+    --color-border: hsl(var(--border));
+    --color-input: hsl(var(--input));
+    --color-ring: hsl(var(--ring));
+
+    --color-chart-1: hsl(var(--chart-1));
+    --color-chart-2: hsl(var(--chart-2));
+    --color-chart-3: hsl(var(--chart-3));
+    --color-chart-4: hsl(var(--chart-4));
+    --color-chart-5: hsl(var(--chart-5));
+
+    --color-sidebar: hsl(var(--sidebar-background));
+    --color-sidebar-foreground: hsl(var(--sidebar-foreground));
+    --color-sidebar-primary: hsl(var(--sidebar-primary));
+    --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
+    --color-sidebar-accent: hsl(var(--sidebar-accent));
+    --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
+    --color-sidebar-border: hsl(var(--sidebar-border));
+    --color-sidebar-ring: hsl(var(--sidebar-ring));
+}
+
+/*
+ * Tailwind 3's spacing between siblings, for the two utilities the app uses. Tailwind 4 moved the gap of space-y-*
+ * and the line of divide-y from the top of every child but the first to the bottom of every child but the last. That
+ * loses the gap under an inline child such as a label, adds one under the element before a hidden last child such as
+ * an empty error message, and lets a child's own margin replace the gap. The templates were written for the old
+ * behaviour, so each utility here switches off Tailwind 4's rule for its class, which has no specificity, and adds
+ * Tailwind 3's. To drop them, move the templates to flex or grid with gap-* first.
+ */
+@utility space-y-* {
+    html :where(& > :not(:last-child)) {
+        margin-block: 0;
+    }
+
+    & > :not([hidden]) ~ :not([hidden]) {
+        margin-top: calc(var(--spacing) * --value(number));
+        margin-top: --value([length]);
+        margin-bottom: 0;
+    }
+}
+
+@utility divide-y {
+    html :where(& > :not(:last-child)) {
+        border-block-width: 0;
+    }
+
+    & > :not([hidden]) ~ :not([hidden]) {
+        border-top-width: 1px;
+        border-bottom-width: 0;
+    }
+}
 
 /*
  * Instrument Sans ships with the app (resources/fonts, under the SIL Open Font License), so opening PRism fetches
@@ -70,12 +181,6 @@
     unicode-range:
         U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
         U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-
-body,
-html {
-    --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
 @layer base {
@@ -268,8 +373,28 @@ html {
 }
 
 @layer base {
-    * {
-        @apply border-border;
+    /*
+     * Tailwind 4 draws a border in the text colour unless it is given one. PRism's borders default to the border token.
+     * The outline has the focus colour before it is shown: Tailwind 4's transition-colors also animates the outline
+     * colour, so a focus ring would otherwise start in the text colour and fade to the accent.
+     */
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: hsl(var(--border));
+        outline-color: hsl(var(--ring));
+    }
+
+    /* Tailwind 4 leaves buttons with the arrow cursor. PRism keeps the hand over them, as Tailwind 3 did. */
+    button,
+    [role='button'] {
+        cursor: pointer;
+    }
+
+    :disabled {
+        cursor: default;
     }
 
     /* Keyboard focus takes the accent colour. Components with their own focus-visible ring override this. */

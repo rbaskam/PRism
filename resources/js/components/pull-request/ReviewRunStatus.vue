@@ -118,7 +118,7 @@ function cancel(run: ReviewRun): void {
             aria-live="polite"
         >
             <Clock class="size-4 shrink-0 animate-pulse text-muted-foreground" />
-            <div class="min-w-0 flex-1 space-y-1">
+            <div class="space-y-1 min-w-0 flex-1">
                 <p class="font-medium" data-queue-position>{{ queuedHeadline }}</p>
                 <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span class="inline-flex items-center gap-1.5">
@@ -143,7 +143,7 @@ function cancel(run: ReviewRun): void {
             aria-live="polite"
         >
             <Loader2 class="size-4 shrink-0 animate-spin text-violet-500" />
-            <div class="min-w-0 space-y-1">
+            <div class="space-y-1 min-w-0">
                 <p class="font-medium">Claude is reviewing… (<ElapsedTime :since="runStartedAt(latestRun)" />)</p>
                 <template v-if="runningProgress && typicalDurationText">
                     <p class="text-xs opacity-75" data-typical-duration>
@@ -162,7 +162,7 @@ function cancel(run: ReviewRun): void {
             <Button
                 size="sm"
                 variant="outline"
-                class="ml-auto shrink-0 border-violet-300 bg-transparent hover:bg-violet-100 dark:border-violet-500/40 dark:hover:bg-violet-500/20 xl:ml-0"
+                class="ml-auto shrink-0 border-violet-300 bg-transparent hover:bg-violet-100 xl:ml-0 dark:border-violet-500/40 dark:hover:bg-violet-500/20"
                 :disabled="cancelling"
                 @click="cancel(latestRun)"
             >
@@ -178,14 +178,16 @@ function cancel(run: ReviewRun): void {
             role="alert"
         >
             <XCircle class="mt-0.5 size-4 shrink-0" />
-            <div class="min-w-0 flex-1 space-y-1">
+            <div class="space-y-1 min-w-0 flex-1">
                 <p class="font-medium">
                     The AI review failed
                     <span class="font-normal opacity-75" :title="formatDateTime(latestRun.finished_at ?? latestRun.created_at)">
                         {{ timeAgo(latestRun.finished_at ?? latestRun.created_at) }}
                     </span>
                 </p>
-                <p v-if="latestRun.error" class="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{{ latestRun.error }}</p>
+                <p v-if="latestRun.error" class="max-h-40 overflow-auto font-mono text-xs wrap-break-word whitespace-pre-wrap">
+                    {{ latestRun.error }}
+                </p>
             </div>
             <Button
                 v-if="canRunReview"

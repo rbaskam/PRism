@@ -3,7 +3,7 @@
 
 # PRism project rules
 
-PRism is an open-source desktop app (NativePHP Desktop on macOS and Windows) for reviewing GitHub pull requests across many repositories with Claude Code. It's a Laravel 12 + Inertia v2 + Vue 3 app. Use the `nativephp-desktop` skill for anything touching the desktop runtime, and the `shipping-changes` skill when finishing a change.
+PRism is an open-source desktop app (NativePHP Desktop on macOS and Windows) for reviewing GitHub pull requests across many repositories with Claude Code. It's a Laravel 13 + Inertia v3 + Vue 3 app. Use the `nativephp-desktop` skill for anything touching the desktop runtime, and the `shipping-changes` skill when finishing a change.
 
 ## Never add secrets, tokens or personal data
 
@@ -88,13 +88,20 @@ This applies to every file, test, fixture and doc, every commit message, pull re
 - The colour tokens live in `resources/css/app.css`: `:root` for light, `.dark` for dark, then a `[data-accent='…']` and `.dark[data-accent='…']` pair per accent that overrides `--primary`, `--primary-foreground`, `--ring` and the sidebar's primary, accent and ring tokens.
 - Build app chrome and interactive elements from the semantic Tailwind colours (`bg-background`, `text-foreground`, `bg-muted`, `text-muted-foreground`, `border-border`, `bg-primary`, `text-primary-foreground`, `ring-ring`, `bg-sidebar-accent`, …) so they follow the mode and the accent. Never hard-code `black`, `white`, `gray-*`, `neutral-*`, `zinc-*` or a brand colour on buttons, links, switches, selected items or focus states, or the accent stops applying to them.
 - Use fixed colours only where the colour carries meaning that must not change with the accent: status and severity, CI results, diff lines, GitHub label colours. Give each one a `dark:` variant in the existing style, e.g. `border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200`. Prefer the `Badge` variants (`success`, `danger`, `warning`, `info`, `muted`) and the shared styles in `resources/js/lib/pull-requests.ts` and `resources/js/components/pull-request/utils.ts` over new combinations.
-- A new colour token goes in both `:root` and `.dark`, and in every `[data-accent]` block if it should follow the accent. A new accent needs the `Accent` type in `useAppearance.ts`, a swatch in `resources/js/components/AccentPicker.vue`, and both its light and dark blocks in `app.css`.
+- A new colour token goes in both `:root` and `.dark`, and in every `[data-accent]` block if it should follow the accent. It also gets a `--color-…` line in the `@theme` block at the top of `app.css`, which is what gives it Tailwind utilities (`bg-…`, `text-…`, `border-…`). A new accent needs the `Accent` type in `useAppearance.ts`, a swatch in `resources/js/components/AccentPicker.vue`, and both its light and dark blocks in `app.css`.
 - Before finishing a UI change, check it in light mode, in dark mode and with at least one accent other than Neutral. Text must stay readable, nothing may disappear into its background, and focus rings, primary buttons, switches and selected items must take the accent colour. Say in the pull request if you couldn't check it visually.
 - An accent's `--primary` keeps at least 4.5:1 contrast with its `--primary-foreground` (button text) and 3:1 with the page background (focus rings, switches), in both modes. Every other token that carries text keeps 4.5:1 with what it sits on. `npm run lint:design` checks this for each mode and accent (`.github/scripts/check-contrast.mjs`); a new token that carries text gets a line there. It only sees whole tokens, so never dim text on an accent fill with an opacity (`text-primary-foreground/70`): only the full colour keeps 4.5:1 with every accent. Dark-mode accents use a lighter `--primary` with dark text, like Blue and Green.
 
 ## Design conventions: keep the app consistent
 
-- `npm run lint:design` (`.github/scripts/check-design-rules.mjs`, run in CI) checks the colour and focus rules below and in "Themes": no neutral palette, black or white on app chrome, `text-white` only on a meaningful fill, no `bg-foreground`/`text-background` selected states, `dark:` variants for pale tints and dark text, and no `outline-none` without another focus style. A deliberate exception goes in its `ALLOWED` list with the reason.
+- `npm run lint:design` (`.github/scripts/check-design-rules.mjs`, run in CI) checks the colour and focus rules below and in "Themes": no neutral palette, black or white on app chrome, `text-white` only on a meaningful fill, no `bg-foreground`/`text-background` selected states, `dark:` variants for pale tints and dark text, and no `outline-hidden` or `outline-none` without another focus style. A deliberate exception goes in its `ALLOWED` list with the reason.
+- Tailwind 4 is set up in `resources/css/app.css`; there is no `tailwind.config.js`. The app was drawn with Tailwind 3, so `app.css` sets a few Tailwind 4 defaults back, each with a comment saying why:
+  - The fixed colours (`red-500`, `amber-50`, …) are Tailwind 3's palette, in `resources/css/palette.css`.
+  - `space-y-*` and `divide-y` put the gap or the line above every child after the first.
+  - The line height of `text-xs` to `text-4xl` is a length, so a child with its own font size keeps it.
+  - Borders take the border token, buttons show the hand cursor, and the focus outline has the accent colour before it appears.
+
+  Don't remove one of these without comparing every page in light and dark mode. In new markup, prefer `flex` or `grid` with `gap-*` to `space-y-*`.
 - Every page must work at the desktop window's minimum width of 960px, which leaves about 700px beside the sidebar:
   - Flex children that hold text get `min-w-0`.
   - A title beside an action group gets a real basis (`grow basis-96`), so the actions wrap below it instead of squeezing it.
@@ -127,7 +134,7 @@ Before relying on a package's API, confirm its installed version:
 
 ## Skills Activation
 
-This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain—don't wait until you're stuck.
+This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain — don't wait until you're stuck.
 
 ## Conventions
 
@@ -224,11 +231,19 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - ALWAYS use `search-docs` tool for version-specific Inertia documentation and updated code examples.
 - IMPORTANT: Activate `inertia-vue-development` when working with Inertia Vue client-side patterns.
 
-# Inertia v2
+# Inertia v3
 
-- Use all Inertia features from v1 and v2. Check the documentation before making changes to ensure the correct approach.
-- New features: deferred props, infinite scroll, merging props, polling, prefetching, once props, flash data.
+- Use all Inertia features from v1, v2, and v3. Check the documentation before making changes to ensure the correct approach.
+- New v3 features: standalone HTTP requests (`useHttp` hook), optimistic updates with automatic rollback, layout props (`useLayoutProps` hook), instant visits, simplified SSR via `@inertiajs/vite` plugin, custom exception handling for error pages.
+- Carried over from v2: deferred props, infinite scroll, merging props, polling, prefetching, once props, flash data.
 - When using deferred props, add an empty state with a pulsing or animated skeleton.
+- Axios has been removed. Use the built-in XHR client with interceptors, or install Axios separately if needed.
+- `Inertia::lazy()` / `LazyProp` has been removed. Use `Inertia::optional()` instead.
+- Prop types (`Inertia::optional()`, `Inertia::defer()`, `Inertia::merge()`) work inside nested arrays with dot-notation paths.
+- SSR works automatically in Vite dev mode with `@inertiajs/vite` - no separate Node.js server needed during development.
+- Event renames: `invalid` is now `httpException`, `exception` is now `networkError`.
+- `router.cancel()` replaced by `router.cancelAll()`.
+- The `future` configuration namespace has been removed - all v2 future options are now always enabled.
 
 === laravel/core rules ===
 
@@ -256,23 +271,6 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
 - When creating tests, make use of `php artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
 
-=== laravel/v12 rules ===
-
-# Laravel 12
-
-- CRITICAL: ALWAYS use `search-docs` tool for version-specific Laravel documentation and updated code examples.
-- This project uses the streamlined Laravel 11+ structure: register middleware, exceptions, and routing in `bootstrap/app.php` and service providers in `bootstrap/providers.php`. There is no `app/Http/Kernel.php` or `app/Console/Kernel.php`, and commands in `app/Console/Commands/` auto-register.
-
-## Database
-
-- When modifying a column, the migration must include all of the attributes that were previously defined on the column. Otherwise, they will be dropped and lost.
-
-- Laravel 12 allows limiting eagerly loaded records natively, without external packages: `$query->latest()->limit(10);`.
-
-### Models
-
-- Casts can and likely should be set in a `casts()` method on a model rather than the `$casts` property. Follow existing conventions from other models.
-
 === pint/core rules ===
 
 # Laravel Pint Code Formatter
@@ -294,7 +292,6 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Run the narrowest set of tests that covers the change. Pass a file path or `--filter=testName` to `php artisan test --compact`.
 - Rerun a test after each change to it.
 - Run `vendor/bin/pest` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
-- After the feature tests pass, ask the user to run the complete suite with `php artisan test --compact`.
 
 === inertia-vue/core rules ===
 

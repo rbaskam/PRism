@@ -43,6 +43,32 @@ it('lists alerts under the bell and opens one where it happened', function () {
     expect($alert->fresh()->read_at)->not->toBeNull();
 });
 
+it('slides the list of alerts in from the edge of the window', function () {
+    Alert::factory()->create(['title' => 'New activity on your pull request']);
+
+    clickOnce(visit('/'), 'button[aria-label="Notifications, 1 unread"]')
+        ->waitForText('New activity on your pull request')
+        ->assertScript(<<<'JS'
+            function () {
+                const panel = document.querySelector('[role="dialog"]');
+
+                // Play the opening animation again and stop it on its first frame.
+                panel.style.animationName = 'none';
+                panel.getBoundingClientRect();
+                panel.style.animationName = '';
+                const opening = panel.getAnimations().find((animation) => animation.animationName === 'enter');
+                opening.pause();
+                opening.currentTime = 0;
+
+                const left = Math.round(panel.getBoundingClientRect().left);
+                opening.finish();
+
+                return left >= window.innerWidth ? 'starts outside the window' : `starts ${window.innerWidth - left}px inside the window`;
+            }
+            JS, 'starts outside the window')
+        ->assertNoJavaScriptErrors();
+});
+
 it('marks every alert as read', function () {
     Alert::factory()->count(2)->create();
 

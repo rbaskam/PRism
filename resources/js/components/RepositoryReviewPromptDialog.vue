@@ -100,7 +100,7 @@ function handleKeydown(event: KeyboardEvent): void {
         <DialogContent class="max-h-[90vh] max-w-2xl overflow-y-auto">
             <DialogHeader>
                 <DialogTitle class="flex flex-wrap items-center gap-2 pr-6">
-                    <span class="min-w-0 break-words">Review prompt for {{ repository.full_name }}</span>
+                    <span class="min-w-0 wrap-break-word">Review prompt for {{ repository.full_name }}</span>
                     <Badge :variant="hasCustomPrompt ? 'info' : 'muted'">{{ hasCustomPrompt ? 'Custom' : 'App-wide' }}</Badge>
                 </DialogTitle>
                 <DialogDescription>
@@ -134,7 +134,7 @@ function handleKeydown(event: KeyboardEvent): void {
                         </span>
                         <Link
                             :href="route('settings.review')"
-                            class="underline underline-offset-2 hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            class="underline underline-offset-2 hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                         >
                             Edit the app-wide prompt in Settings → PR review
                         </Link>

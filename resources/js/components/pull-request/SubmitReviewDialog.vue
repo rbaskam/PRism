@@ -178,7 +178,7 @@ function handleKeydown(event: KeyboardEvent): void {
                             :disabled="isEventDisabled(option.value)"
                             :class="
                                 cn(
-                                    'flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
+                                    'flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
                                     form.event === option.value && option.selectedClass,
                                 )
                             "
@@ -215,7 +215,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     <ul class="max-h-40 divide-y overflow-y-auto rounded-md border">
                         <li v-for="comment in pendingComments" :key="comment.id" class="flex items-start gap-2 px-3 py-2">
                             <Clock class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                            <span class="min-w-0 flex-1 space-y-0.5">
+                            <span class="space-y-0.5 min-w-0 flex-1">
                                 <span class="block truncate font-mono text-xs text-muted-foreground"
                                     >{{ comment.path }} · {{ formatLineRange(comment.start_line ?? comment.line, comment.line) }}</span
                                 >
@@ -262,7 +262,7 @@ function handleKeydown(event: KeyboardEvent): void {
                                         :checked="form.finding_ids.includes(finding.id)"
                                         @update:checked="(checked: boolean) => toggleFinding(finding.id, checked)"
                                     />
-                                    <span class="min-w-0 flex-1 space-y-0.5">
+                                    <span class="space-y-0.5 min-w-0 flex-1">
                                         <span class="flex items-start gap-2">
                                             <SeverityBadge :severity="finding.severity" />
                                             <span class="text-sm leading-5">{{ finding.title }}</span>

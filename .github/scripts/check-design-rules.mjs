@@ -15,10 +15,12 @@
  *   5. A pale tint (bg-amber-50, border-red-200, ...) or dark text (text-amber-900, ...) without a dark: variant in
  *      the same class string: it disappears or glares in dark mode. Saturated fills (bg-red-500 dots, bg-emerald-600
  *      buttons) work in both modes and don't need one.
- *   6. outline-none with no other focus style in the same class string, which hides keyboard focus. focus:outline-none
- *      on an element only focused from code (tabindex="-1") is fine.
+ *   6. outline-hidden (or outline-none) with no other focus style in the same class string, which hides keyboard
+ *      focus. focus:outline-hidden on an element only focused from code (tabindex="-1") is fine.
  *   7. Text on an accent fill dimmed with an opacity (text-primary-foreground/70). With the coloured accents only the
  *      full colour keeps 4.5:1 against the fill, and the contrast check can't see an opacity.
+ *
+ * A class marked important (bg-white!) is checked like any other.
  *
  * Vendored shadcn-vue components (components/ui) and the accent swatches are exempt, as are the class strings listed
  * in ALLOWED, each with the reason it is fine.
@@ -40,7 +42,7 @@ const EXEMPT = [
 const ALLOWED = [
     {
         file: 'resources/js/components/QuickSwitcher.vue',
-        classes: 'h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground',
+        classes: 'h-12 min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground',
         reason: 'The search box is always focused while the switcher is open.',
     },
 ];
@@ -58,35 +60,36 @@ const rules = [
     {
         message: 'Hard-coded black or white: use a semantic token (bg-background, text-foreground, border-border, ...)',
         test: (classes) =>
-            matches(classes, new RegExp(String.raw`(?:^|\s)${VARIANTS}(?:bg|border|ring|ring-offset|outline|divide|fill|stroke|decoration)-(?:black|white)(?:\/\d+)?(?=\s|$)`)) ||
-            matches(classes, new RegExp(String.raw`(?:^|\s)${VARIANTS}text-black(?:\/\d+)?(?=\s|$)`)),
+            matches(classes, new RegExp(String.raw`(?:^|\s)${VARIANTS}(?:bg|border|ring|ring-offset|outline|divide|fill|stroke|decoration)-(?:black|white)(?:\/\d+)?!?(?=\s|$)`)) ||
+            matches(classes, new RegExp(String.raw`(?:^|\s)${VARIANTS}text-black(?:\/\d+)?!?(?=\s|$)`)),
     },
     {
         message: 'text-white without a fixed-colour background: use text-primary-foreground, or put it on a meaningful fill',
         test: (classes) =>
-            matches(classes, new RegExp(String.raw`(?:^|\s)${VARIANTS}text-white(?:\/\d+)?(?=\s|$)`)) &&
+            matches(classes, new RegExp(String.raw`(?:^|\s)${VARIANTS}text-white(?:\/\d+)?!?(?=\s|$)`)) &&
             !matches(classes, new RegExp(String.raw`(?:^|\s)${VARIANTS}bg-(?:${HUES})-\d`)),
     },
     {
         message: 'bg-foreground with text-background: selected states use bg-primary and text-primary-foreground',
-        test: (classes) => /(?:^|\s)bg-foreground(?=\s|$)/.test(classes) && /(?:^|\s)text-background(?=\s|$)/.test(classes),
+        test: (classes) => /(?:^|\s)bg-foreground!?(?=\s|$)/.test(classes) && /(?:^|\s)text-background!?(?=\s|$)/.test(classes),
     },
     {
         message: 'Pale tint or dark text without a dark: variant: add one in the existing style (e.g. dark:bg-amber-500/10 dark:text-amber-200)',
         test: (classes) =>
             matches(
                 classes,
-                new RegExp(String.raw`(?:^|\s)(?:(?:bg|border|ring)-(?:${HUES})-(?:50|100|200|300)|text-(?:${HUES})-(?:600|700|800|900|950))(?:\/\d+)?(?=\s|$)`),
+                new RegExp(String.raw`(?:^|\s)(?:(?:bg|border|ring)-(?:${HUES})-(?:50|100|200|300)|text-(?:${HUES})-(?:600|700|800|900|950))(?:\/\d+)?!?(?=\s|$)`),
             ) && !/(?:^|\s|:)dark:/.test(classes),
     },
     {
-        message: 'outline-none hides keyboard focus: add focus-visible:ring-2 focus-visible:ring-ring (or another focus-visible: style)',
+        message: 'outline-hidden hides keyboard focus: add focus-visible:ring-2 focus-visible:ring-ring (or another focus-visible: style)',
         test: (classes) =>
-            /(?:^|\s)(?:focus-visible:)?outline-none(?=\s|$)/.test(classes) && !/(?:^|\s)(?:[a-z-]+:)*(?:focus-visible|focus-within|group-focus-visible):/.test(classes),
+            /(?:^|\s)(?:focus-visible:)?outline-(?:hidden|none)!?(?=\s|$)/.test(classes) &&
+            !/(?:^|\s)(?:[a-z-]+:)*(?:focus-visible|focus-within|group-focus-visible):/.test(classes),
     },
     {
         message: 'Dimmed text on an accent fill: use text-primary-foreground at full strength, which is all that stays readable with every accent',
-        test: (classes) => matches(classes, new RegExp(String.raw`(?:^|\s)${VARIANTS}text-(?:sidebar-)?primary-foreground\/\d+(?=\s|$)`)),
+        test: (classes) => matches(classes, new RegExp(String.raw`(?:^|\s)${VARIANTS}text-(?:sidebar-)?primary-foreground\/\d+!?(?=\s|$)`)),
     },
 ];
 

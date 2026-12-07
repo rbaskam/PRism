@@ -59,8 +59,15 @@ return [
      * A list of environment keys that should be removed from the
      * .env file when the application is bundled for production.
      * You may use wildcards to match multiple keys.
+     *
+     * APP_KEY is removed because an installed copy never uses the build's key: it encrypts with its own
+     * installation key (see App\Services\InstallationKey). The desktop shell signs the events it sends to the
+     * app (a click on a desktop notification, for one) with the key in this file, and the app checks them with
+     * the key it encrypts with. With a key shipped here the two would differ and every event would be refused.
+     * Without one the shell doesn't sign, and events are accepted on the shell's shared secret, as before.
      */
     'cleanup_env_keys' => [
+        'APP_KEY',
         'AWS_*',
         'AZURE_*',
         'GITHUB_*',

@@ -103,22 +103,22 @@ function onSearchEscape(event: KeyboardEvent): void {
             enough for its longest fixed option; a long repository name is cut short instead, as it would be anyway.
         -->
         <div class="flex flex-wrap items-center gap-2">
-            <div class="relative min-w-[14rem] flex-1">
-                <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <div class="relative min-w-56 flex-1">
+                <Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                     ref="searchInput"
                     type="search"
                     :model-value="filters.search"
                     placeholder="Search title, number, author, repository or branch…"
                     aria-label="Search pull requests"
-                    class="h-9 pl-8 pr-9 [&::-webkit-search-cancel-button]:hidden"
+                    class="h-9 pr-9 pl-8 [&::-webkit-search-cancel-button]:hidden"
                     @update:model-value="(value) => update('search', String(value))"
                     @keydown.esc="onSearchEscape"
                 />
                 <button
                     v-if="filters.search"
                     type="button"
-                    class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    class="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                     title="Clear search"
                     @click="update('search', '')"
                 >
@@ -127,7 +127,7 @@ function onSearchEscape(event: KeyboardEvent): void {
                 </button>
                 <kbd
                     v-else
-                    class="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] leading-4 text-muted-foreground sm:block"
+                    class="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] leading-4 text-muted-foreground sm:block"
                     title="Press / to search"
                 >
                     /

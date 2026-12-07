@@ -95,12 +95,12 @@ function confirm(): void {
 
                 <div class="grid gap-2">
                     <div class="flex items-center justify-between gap-2">
-                        <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Prompt sent to Claude</p>
+                        <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Prompt sent to Claude</p>
                         <Link :href="promptLink.href" class="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">
                             {{ promptLink.label }}
                         </Link>
                     </div>
-                    <pre class="max-h-72 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed">{{
+                    <pre class="max-h-72 overflow-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{{
                         reviewPrompt
                     }}</pre>
                 </div>

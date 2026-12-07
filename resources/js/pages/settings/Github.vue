@@ -592,7 +592,7 @@ function saveCliPath(): void {
                 <form class="space-y-4" @submit.prevent="saveCliPath">
                     <p class="text-sm">
                         <span class="text-muted-foreground">Detected:</span>
-                        <code v-if="githubCli.binary" class="ml-1 break-all font-mono text-xs">{{ githubCli.binary }}</code>
+                        <code v-if="githubCli.binary" class="ml-1 font-mono text-xs break-all">{{ githubCli.binary }}</code>
                         <span v-else class="ml-1 text-amber-700 dark:text-amber-400">not found</span>
                     </p>
                     <p v-if="!githubCli.binary" class="text-sm text-muted-foreground">

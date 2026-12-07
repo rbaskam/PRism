@@ -247,7 +247,7 @@ function handleKeydown(event: KeyboardEvent): void {
 <template>
     <div
         ref="scroller"
-        class="diff-table font-mono text-xs leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        class="diff-table font-mono text-xs leading-5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-inset"
         :class="layout === 'split' ? 'overflow-x-hidden' : 'overflow-x-auto'"
         :tabindex="interactive ? 0 : undefined"
         :role="interactive ? 'group' : undefined"
@@ -261,7 +261,7 @@ function handleKeydown(event: KeyboardEvent): void {
         <div v-if="layout === 'unified'" class="w-max min-w-full">
             <template v-for="line in lines" :key="line.index">
                 <div v-if="line.type === 'hunk'" :class="rowClass(line)" class="flex">
-                    <div class="diff-gutter sticky left-0 z-[1] flex w-24 shrink-0 select-none items-center justify-center border-r">
+                    <div class="diff-gutter sticky left-0 z-1 flex w-24 shrink-0 items-center justify-center border-r select-none">
                         <button
                             v-if="hiddenAbove.has(line.index)"
                             type="button"
@@ -275,11 +275,11 @@ function handleKeydown(event: KeyboardEvent): void {
                             <span class="sr-only">{{ hiddenLabel(hiddenAbove.get(line.index)!) }}</span>
                         </button>
                     </div>
-                    <div class="whitespace-pre px-3 text-sky-700 dark:text-sky-300">{{ line.content }}</div>
+                    <div class="px-3 whitespace-pre text-sky-700 dark:text-sky-300">{{ line.content }}</div>
                 </div>
                 <div v-else-if="line.type === 'meta'" :class="rowClass(line)" class="flex">
-                    <div class="diff-gutter sticky left-0 z-[1] w-24 shrink-0 select-none border-r" />
-                    <div class="whitespace-pre px-3 italic text-muted-foreground">{{ line.content }}</div>
+                    <div class="diff-gutter sticky left-0 z-1 w-24 shrink-0 border-r select-none" />
+                    <div class="px-3 whitespace-pre text-muted-foreground italic">{{ line.content }}</div>
                 </div>
                 <div
                     v-else
@@ -292,15 +292,15 @@ function handleKeydown(event: KeyboardEvent): void {
                 >
                     <div
                         data-gutter
-                        class="diff-gutter sticky left-0 z-[1] flex w-24 shrink-0 select-none border-r text-right text-muted-foreground/80"
+                        class="diff-gutter sticky left-0 z-1 flex w-24 shrink-0 border-r text-right text-muted-foreground/80 select-none"
                         :class="{ 'cursor-pointer hover:text-foreground': isSelectable(line) }"
                         :title="isSelectable(line) ? `Select line ${lineNumber(line)} (shift-click to select a range)` : undefined"
                     >
                         <span class="w-12 pr-2">{{ line.oldLine ?? '' }}</span>
                         <span class="w-12 pr-2">{{ line.newLine ?? '' }}</span>
                     </div>
-                    <span class="diff-marker w-5 shrink-0 select-none text-center">{{ markers[line.type] }}</span>
-                    <span class="whitespace-pre pr-6"
+                    <span class="diff-marker w-5 shrink-0 text-center select-none">{{ markers[line.type] }}</span>
+                    <span class="pr-6 whitespace-pre"
                         ><template v-for="(piece, position) in pieces.get(line.index)" :key="position"
                             ><mark v-if="piece.changed" class="diff-word" :class="{ 'diff-token': piece.style }" :style="piece.style ?? undefined">{{
                                 piece.text
@@ -320,7 +320,7 @@ function handleKeydown(event: KeyboardEvent): void {
         <div v-else>
             <template v-for="row in rows" :key="row.key">
                 <div v-if="row.full && row.full.type === 'hunk'" :class="rowClass(row.full)" class="flex">
-                    <div class="diff-gutter flex w-12 shrink-0 select-none items-center justify-center border-r">
+                    <div class="diff-gutter flex w-12 shrink-0 items-center justify-center border-r select-none">
                         <button
                             v-if="hiddenAbove.has(row.full.index)"
                             type="button"
@@ -337,8 +337,8 @@ function handleKeydown(event: KeyboardEvent): void {
                     <div class="min-w-0 truncate px-3 text-sky-700 dark:text-sky-300">{{ row.full.content }}</div>
                 </div>
                 <div v-else-if="row.full" :class="rowClass(row.full)" class="flex">
-                    <div class="diff-gutter w-12 shrink-0 select-none border-r" />
-                    <div class="px-3 italic text-muted-foreground">{{ row.full.content }}</div>
+                    <div class="diff-gutter w-12 shrink-0 border-r select-none" />
+                    <div class="px-3 text-muted-foreground italic">{{ row.full.content }}</div>
                 </div>
                 <div v-else class="grid grid-cols-2">
                     <template v-for="(cell, side) in [row.left, row.right]" :key="side">
@@ -355,7 +355,7 @@ function handleKeydown(event: KeyboardEvent): void {
                         >
                             <div
                                 data-gutter
-                                class="diff-gutter w-12 shrink-0 select-none border-r pr-2 text-right text-muted-foreground/80"
+                                class="diff-gutter w-12 shrink-0 border-r pr-2 text-right text-muted-foreground/80 select-none"
                                 :class="{ 'cursor-pointer hover:text-foreground': isSelectable(cell) }"
                                 :title="
                                     isSelectable(cell)
@@ -365,10 +365,10 @@ function handleKeydown(event: KeyboardEvent): void {
                             >
                                 {{ side === 0 ? cell.oldLine : cell.newLine }}
                             </div>
-                            <span class="diff-marker w-5 shrink-0 select-none text-center">{{
+                            <span class="diff-marker w-5 shrink-0 text-center select-none">{{
                                 cell.type === 'context' ? ' ' : markers[cell.type]
                             }}</span>
-                            <span class="min-w-0 flex-1 whitespace-pre-wrap break-all pr-3"
+                            <span class="min-w-0 flex-1 pr-3 break-all whitespace-pre-wrap"
                                 ><template v-for="(piece, position) in pieces.get(cell.index)" :key="position"
                                     ><mark
                                         v-if="piece.changed"
@@ -392,8 +392,8 @@ function handleKeydown(event: KeyboardEvent): void {
 
         <div v-if="canExpandEnd" class="diff-row diff-row-hunk flex" :class="{ 'w-max min-w-full': layout === 'unified' }">
             <div
-                class="diff-gutter flex shrink-0 select-none items-center justify-center border-r"
-                :class="layout === 'unified' ? 'sticky left-0 z-[1] w-24' : 'w-12'"
+                class="diff-gutter flex shrink-0 items-center justify-center border-r select-none"
+                :class="layout === 'unified' ? 'sticky left-0 z-1 w-24' : 'w-12'"
             >
                 <button type="button" class="diff-expand" :disabled="expanding" title="Show the rest of the file" @click.stop="emit('expand', 'end')">
                     <Loader2 v-if="expanding" class="size-3.5 animate-spin" />

@@ -82,8 +82,8 @@ function toggleStatus(status: Exclude<FindingStatus, 'new'>): void {
                 <MarkdownText :text="finding.body" />
 
                 <div v-if="finding.suggestion" class="space-y-1">
-                    <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Suggested fix</p>
-                    <pre class="overflow-x-auto whitespace-pre-wrap rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed">{{
+                    <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Suggested fix</p>
+                    <pre class="overflow-x-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{{
                         finding.suggestion
                     }}</pre>
                 </div>

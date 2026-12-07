@@ -35,12 +35,12 @@ const description = computed(() => (props.count > 0 ? `${props.label}, ${props.c
         :class="cn('relative size-9', isCurrent && 'bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent')"
     >
         <Link :href="href" :aria-label="description" :title="description" :aria-current="isCurrent ? 'page' : undefined">
-            <component :is="icon" class="!size-5" aria-hidden="true" />
+            <component :is="icon" class="size-5!" aria-hidden="true" />
             <span
                 v-if="count > 0"
                 data-header-count
                 aria-hidden="true"
-                class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold leading-none text-white"
+                class="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] leading-none font-semibold text-white"
             >
                 {{ count > 99 ? '99+' : count }}
             </span>

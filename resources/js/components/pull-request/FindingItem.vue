@@ -128,7 +128,7 @@ function handleKeydown(event: KeyboardEvent): void {
         tabindex="0"
         :class="
             cn(
-                'group relative cursor-pointer border-b border-l-2 border-l-transparent outline-none transition-colors last:border-b-0 hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                'group relative cursor-pointer border-b border-l-2 border-l-transparent outline-hidden transition-colors last:border-b-0 hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
                 isNew && 'border-l-sky-500',
                 selected && 'bg-primary/5',
             )
@@ -155,7 +155,7 @@ function handleKeydown(event: KeyboardEvent): void {
                 <ChevronRight class="size-4 transition-transform" :class="{ 'rotate-90': expanded }" />
             </button>
 
-            <div class="min-w-0 flex-1 space-y-1">
+            <div class="space-y-1 min-w-0 flex-1">
                 <div class="flex items-start gap-2">
                     <SeverityBadge :severity="finding.severity" />
                     <span
@@ -232,12 +232,12 @@ function handleKeydown(event: KeyboardEvent): void {
             </div>
         </div>
 
-        <div v-if="expanded" class="cursor-auto space-y-3 pb-3 pl-16 pr-3" @click.stop>
+        <div v-if="expanded" class="space-y-3 cursor-auto pr-3 pb-3 pl-16" @click.stop>
             <MarkdownText :text="finding.body" />
 
             <div v-if="finding.suggestion" class="space-y-1">
-                <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Suggested fix</p>
-                <pre class="overflow-x-auto whitespace-pre-wrap rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed">{{
+                <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Suggested fix</p>
+                <pre class="overflow-x-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{{
                     finding.suggestion
                 }}</pre>
             </div>

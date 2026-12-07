@@ -269,24 +269,24 @@ function openPostDialog(finding: ReviewFinding): void {
                             <Loader2 v-if="isReviewRunning" class="size-3.5 animate-spin text-violet-500" />
                             <Sparkles v-else class="size-3.5" />
                             AI findings
-                            <span class="tabular-nums text-muted-foreground">({{ openFindingsCount }} open)</span>
+                            <span class="text-muted-foreground tabular-nums">({{ openFindingsCount }} open)</span>
                         </TabsTrigger>
                         <TabsTrigger value="files">
                             <FileDiff class="size-3.5" />
                             Files changed
-                            <span class="tabular-nums text-muted-foreground">({{ filesCount }})</span>
+                            <span class="text-muted-foreground tabular-nums">({{ filesCount }})</span>
                         </TabsTrigger>
                         <TabsTrigger value="questions">
                             <Loader2 v-if="isAnsweringQuestion" class="size-3.5 animate-spin text-violet-500" />
                             <MessageSquareCode v-else class="size-3.5" />
                             Questions
-                            <span class="tabular-nums text-muted-foreground">({{ questionThreadCount }})</span>
+                            <span class="text-muted-foreground tabular-nums">({{ questionThreadCount }})</span>
                         </TabsTrigger>
                         <TabsTrigger value="changes">
                             <Loader2 v-if="isChangingCode" class="size-3.5 animate-spin text-violet-500" />
                             <Wand2 v-else class="size-3.5" />
                             Changes
-                            <span class="tabular-nums text-muted-foreground">({{ codeChanges.length }})</span>
+                            <span class="text-muted-foreground tabular-nums">({{ codeChanges.length }})</span>
                             <span
                                 v-if="latestCodeChange?.status === 'ready'"
                                 class="size-1.5 rounded-full bg-amber-500"
@@ -297,7 +297,7 @@ function openPostDialog(finding: ReviewFinding): void {
                             <MessagesSquare class="size-3.5" />
                             Conversation
                             <Loader2 v-if="conversationCount === null" class="size-3 animate-spin text-muted-foreground" />
-                            <span v-else class="tabular-nums text-muted-foreground">({{ conversationCount }})</span>
+                            <span v-else class="text-muted-foreground tabular-nums">({{ conversationCount }})</span>
                             <span
                                 v-if="unresolvedThreadCount > 0"
                                 class="size-1.5 rounded-full bg-amber-500"
@@ -311,7 +311,7 @@ function openPostDialog(finding: ReviewFinding): void {
                         <TabsTrigger value="history">
                             <History class="size-3.5" />
                             Review history
-                            <span v-if="reviewRuns.length" class="tabular-nums text-muted-foreground">({{ reviewRuns.length }})</span>
+                            <span v-if="reviewRuns.length" class="text-muted-foreground tabular-nums">({{ reviewRuns.length }})</span>
                         </TabsTrigger>
                     </TabsList>
                 </div>
@@ -417,7 +417,7 @@ function openPostDialog(finding: ReviewFinding): void {
                 <TabsContent value="description">
                     <div class="rounded-lg border bg-card px-5 py-4 text-card-foreground">
                         <GithubMarkdown v-if="bodyHtml" :html="bodyHtml" />
-                        <p v-else class="text-sm italic text-muted-foreground">No description provided.</p>
+                        <p v-else class="text-sm text-muted-foreground italic">No description provided.</p>
                     </div>
                 </TabsContent>
 

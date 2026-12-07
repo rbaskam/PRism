@@ -42,9 +42,9 @@ const blockers = computed(() => (props.permissions.can_change_code ? [] : codeCh
                     </Button>
                 </span>
             </TooltipTrigger>
-            <TooltipContent class="max-w-xs space-y-1 text-xs">
+            <TooltipContent class="space-y-1 max-w-xs text-xs">
                 <p>To let Claude change this pull request's code:</p>
-                <ul class="list-disc space-y-0.5 pl-4">
+                <ul class="space-y-0.5 list-disc pl-4">
                     <li v-for="blocker in blockers" :key="blocker.href">
                         <Link :href="blocker.href" class="font-medium underline underline-offset-2">{{ blocker.label }}</Link>
                     </li>

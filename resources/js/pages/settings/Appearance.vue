@@ -58,7 +58,7 @@ function previewMeme(): void {
                     </div>
                     <div class="divide-y rounded-lg border">
                         <div class="flex items-start justify-between gap-4 p-4">
-                            <div class="min-w-0 space-y-1">
+                            <div class="space-y-1 min-w-0">
                                 <Label for="sidebar-recently-added" class="cursor-pointer">Recently added</Label>
                                 <p class="text-sm text-muted-foreground">
                                     Open pull requests you were asked to review, or that were opened, in the last week. Newest first.
@@ -67,7 +67,7 @@ function previewMeme(): void {
                             <Switch id="sidebar-recently-added" v-model:checked="showRecentlyAdded" class="mt-0.5" />
                         </div>
                         <div class="flex items-start justify-between gap-4 p-4">
-                            <div class="min-w-0 space-y-1">
+                            <div class="space-y-1 min-w-0">
                                 <Label for="sidebar-recently-viewed" class="cursor-pointer">Recently viewed</Label>
                                 <p class="text-sm text-muted-foreground">The pull requests you opened last, so you can get back to them.</p>
                             </div>
@@ -77,7 +77,7 @@ function previewMeme(): void {
                 </div>
 
                 <div class="flex items-start justify-between gap-4 rounded-lg border p-4">
-                    <div class="min-w-0 space-y-1">
+                    <div class="space-y-1 min-w-0">
                         <Label for="meme-reactions" class="cursor-pointer">Meme reactions</Label>
                         <p class="text-sm text-muted-foreground">
                             A meme and a funny line when you approve, request changes, comment or start Fix with Claude. The GIFs load from Giphy.
