@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Str;
 use Native\Desktop\Drivers\Electron\ElectronServiceProvider;
 
 /**
@@ -16,8 +15,10 @@ use Native\Desktop\Drivers\Electron\ElectronServiceProvider;
  *
  * 1. The builder config asks for an ad hoc signature (the identity "-") unless the build names a certificate
  *    (`CSC_LINK`, `CSC_NAME`) or asks for one from the keychain (`CSC_IDENTITY_AUTO_DISCOVERY=true`). On its own,
- *    electron-builder leaves an app unsigned when it finds no certificate. Builds with a certificate are signed as
- *    before.
+ *    electron-builder leaves an app unsigned when it finds no certificate. Those three kinds of build are signed
+ *    as before. A build that sets none of them no longer looks in the keychain for a certificate, so an app is
+ *    never left unsigned because none was found. (electron-builder reads "-" as part of a certificate's name
+ *    first, so it still signs with a keychain certificate that has a hyphen in its name.)
  * 2. The entitlements turn library validation off. An ad hoc signature comes with the hardened runtime, which only
  *    lets the app load libraries signed by the same team, and ad hoc signatures have no team, so macOS refuses to
  *    load the Electron framework and the app quits at launch. Developer ID builds don't need it, but it's harmless
@@ -31,14 +32,27 @@ class PrepareDesktopBuild extends Command
     public const DISABLE_LIBRARY_VALIDATION = 'com.apple.security.cs.disable-library-validation';
 
     /**
-     * Added to the `mac` settings of the builder config. Its first line is how a later run recognises its own change.
+     * Added to the `mac` settings of the builder config. Its first and last line are how a later run recognises what
+     * this command added (see OWN_CHANGE).
      */
     public const AD_HOC_SIGNATURE = <<<'JS'
         // Added by `php artisan prism:prepare-desktop-build`: sign ad hoc unless the build has a certificate.
         ...(process.env.CSC_LINK || process.env.CSC_NAME || process.env.CSC_IDENTITY_AUTO_DISCOVERY === 'true'
             ? {}
             : { identity: '-' }),
+        // End of what `php artisan prism:prepare-desktop-build` added.
         JS;
+
+    /**
+     * What an earlier run added to the builder config. Every run replaces it, so a change to the rule above also
+     * reaches an Electron project that was prepared before.
+     */
+    private const OWN_CHANGE = '/^[ \t]*\/\/ Added by `php artisan prism:prepare-desktop-build`.*?\/\/ End of what `php artisan prism:prepare-desktop-build` added\.[ \t]*\r?\n/ms';
+
+    /**
+     * The line that opens the `mac` settings, with its indentation and its line ending.
+     */
+    private const MAC_SETTINGS = '/^([ \t]*)mac:[ \t]*\{[ \t]*(\r?\n)/m';
 
     /**
      * The name and signature of the console command.
@@ -71,6 +85,9 @@ class PrepareDesktopBuild extends Command
 
     /**
      * Make the builder config ask for an ad hoc signature when the build has no certificate.
+     *
+     * The rule goes directly under the line that opens the `mac` settings, in place of the one an earlier run added.
+     * A config with no such line, or with several, is left alone: there is no telling where the rule belongs.
      */
     private function signAdHocWithoutCertificate(string $path): bool
     {
@@ -81,34 +98,29 @@ class PrepareDesktopBuild extends Command
         }
 
         $config = (string) file_get_contents($path);
+        $unprepared = (string) preg_replace(self::OWN_CHANGE, '', $config);
 
-        if (str_contains($config, Str::before(self::AD_HOC_SIGNATURE, "\n"))) {
+        if (preg_match_all(self::MAC_SETTINGS, $unprepared, $macSettings, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) !== 1) {
+            $this->error('Found '.count($macSettings)." `mac: {` lines in {$path}, expected one");
+
+            return false;
+        }
+
+        [[$opening, $offset], [$indent], [$newline]] = $macSettings[0];
+
+        $rule = collect(explode("\n", self::AD_HOC_SIGNATURE))
+            ->map(fn (string $line): string => "{$indent}    {$line}{$newline}")
+            ->implode('');
+
+        $prepared = substr_replace($unprepared, $rule, $offset + strlen($opening), 0);
+
+        if ($prepared === $config) {
             $this->info('The builder config already signs macOS builds without a certificate ad hoc.');
 
             return true;
         }
 
-        $patched = preg_replace_callback(
-            '/^([ \t]*)mac:[ \t]*\{[ \t]*(\r?\n)/m',
-            function (array $settings): string {
-                [$opening, $indent, $newline] = $settings;
-
-                return $opening.collect(explode("\n", self::AD_HOC_SIGNATURE))
-                    ->map(fn (string $line): string => "{$indent}    {$line}{$newline}")
-                    ->implode('');
-            },
-            $config,
-            1,
-            $count,
-        );
-
-        if ($count !== 1) {
-            $this->error("Could not find the mac settings to update in {$path}");
-
-            return false;
-        }
-
-        file_put_contents($path, $patched);
+        file_put_contents($path, $prepared);
         $this->info('macOS builds without a certificate are now signed ad hoc.');
 
         return true;

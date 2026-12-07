@@ -6,13 +6,15 @@ use Illuminate\Support\Facades\Process;
 use Native\Desktop\Drivers\Electron\ElectronServiceProvider;
 
 /*
- * Every test prepares a stand-in for the Electron project, so the real one under vendor/ is never changed.
+ * Every test prepares a stand-in for the Electron project, so the real one under vendor/ is never changed. It is laid
+ * out like an Electron project published into the app, which is where NativePHP looks first.
  */
 beforeEach(function () {
     $this->directory = sys_get_temp_dir().'/prism-electron-'.uniqid();
-    File::ensureDirectoryExists($this->directory);
+    File::ensureDirectoryExists("{$this->directory}/nativephp/electron/build");
+    File::put("{$this->directory}/nativephp/electron/package.json", '{}');
 
-    $this->builderConfig = "{$this->directory}/electron-builder.mjs";
+    $this->builderConfig = "{$this->directory}/nativephp/electron/electron-builder.mjs";
     File::put($this->builderConfig, <<<'JS'
         export default {
             appId: 'com.example.app',
@@ -23,7 +25,7 @@ beforeEach(function () {
 
         JS);
 
-    $this->entitlements = "{$this->directory}/entitlements.mac.plist";
+    $this->entitlements = "{$this->directory}/nativephp/electron/build/entitlements.mac.plist";
     File::put($this->entitlements, <<<'PLIST'
         <?xml version="1.0" encoding="UTF-8"?>
         <plist version="1.0">
@@ -42,12 +44,14 @@ afterEach(function () {
 });
 
 /**
- * The signing identity a builder config gives electron-builder for a macOS build made with these environment
- * variables. Null means the config leaves it to electron-builder to find a certificate.
+ * What a builder config tells electron-builder about the signing identity of a macOS build made with these environment
+ * variables. `['identity' => '-']` asks for an ad hoc signature. An empty array leaves it to electron-builder to find
+ * a certificate, which is not the same as `['identity' => null]`: that tells it not to sign at all.
  *
  * @param  array<string, string>  $environment
+ * @return array{identity?: string|null}
  */
-function macSigningIdentity(string $builderConfig, array $environment): ?string
+function macIdentitySetting(string $builderConfig, array $environment): array
 {
     $result = Process::env([
         // NativePHP's config reads the app's path as it loads.
@@ -61,10 +65,10 @@ function macSigningIdentity(string $builderConfig, array $environment): ?string
 
         const { default: config } = await import(pathToFileURL(process.argv[1]));
 
-        console.log(JSON.stringify(config.mac.identity ?? null));
+        console.log(JSON.stringify('identity' in config.mac ? { identity: config.mac.identity } : {}));
         JS, $builderConfig])->throw();
 
-    return json_decode($result->output());
+    return json_decode($result->output(), true);
 }
 
 it('lets ad hoc signed macOS builds load their own frameworks', function () {
@@ -89,28 +93,49 @@ it('leaves the entitlements alone when they are already prepared', function () {
  * Checked on a copy of the config NativePHP ships, loaded the way electron-builder loads it, so an update of NativePHP
  * that moves or changes its mac settings fails here and not in a release.
  */
-it('signs a macOS build ad hoc unless the build has a certificate', function (array $environment, ?string $identity) {
+it('signs a macOS build ad hoc unless the build has a certificate', function (array $environment, array $identitySetting) {
     File::copy(ElectronServiceProvider::electronPath('electron-builder.mjs'), $this->builderConfig);
-    expect(macSigningIdentity($this->builderConfig, $environment))->toBeNull();
 
     $this->artisan('prism:prepare-desktop-build', $this->electronProject)->assertSuccessful();
 
-    expect(macSigningIdentity($this->builderConfig, $environment))->toBe($identity);
+    expect(macIdentitySetting($this->builderConfig, $environment))->toBe($identitySetting);
 })->with([
-    'no certificate' => [[], '-'],
-    'no certificate, and none to look for' => [['CSC_IDENTITY_AUTO_DISCOVERY' => 'false'], '-'],
-    'a certificate file' => [['CSC_LINK' => 'certificate.p12'], null],
-    'a named certificate' => [['CSC_NAME' => 'Acme Ltd (ABCDE12345)'], null],
-    'a certificate from the keychain' => [['CSC_IDENTITY_AUTO_DISCOVERY' => 'true'], null],
+    'no certificate' => [[], ['identity' => '-']],
+    'no certificate, and none to look for' => [['CSC_IDENTITY_AUTO_DISCOVERY' => 'false'], ['identity' => '-']],
+    'a certificate file' => [['CSC_LINK' => 'certificate.p12'], []],
+    'a named certificate' => [['CSC_NAME' => 'Acme Ltd (ABCDE12345)'], []],
+    'a certificate from the keychain' => [['CSC_IDENTITY_AUTO_DISCOVERY' => 'true'], []],
 ]);
 
 it('leaves the builder config alone when it already signs ad hoc', function () {
     $this->artisan('prism:prepare-desktop-build', $this->electronProject);
     $prepared = File::get($this->builderConfig);
 
-    $this->artisan('prism:prepare-desktop-build', $this->electronProject)->assertSuccessful();
+    $this->artisan('prism:prepare-desktop-build', $this->electronProject)
+        ->expectsOutputToContain('already signs macOS builds without a certificate ad hoc')
+        ->assertSuccessful();
 
     expect(File::get($this->builderConfig))->toBe($prepared);
+});
+
+it('replaces the rule an earlier run added to the builder config', function () {
+    File::put($this->builderConfig, <<<'JS'
+        export default {
+            appId: 'com.example.app',
+            mac: {
+                // Added by `php artisan prism:prepare-desktop-build`: an earlier rule.
+                identity: null,
+                // End of what `php artisan prism:prepare-desktop-build` added.
+                entitlementsInherit: 'build/entitlements.mac.plist',
+            },
+        };
+
+        JS);
+
+    $this->artisan('prism:prepare-desktop-build', $this->electronProject)->assertSuccessful();
+
+    expect(File::get($this->builderConfig))->not->toContain('an earlier rule')
+        ->and(macIdentitySetting($this->builderConfig, []))->toBe(['identity' => '-']);
 });
 
 it('keeps the line endings of a builder config checked out on Windows', function () {
@@ -119,10 +144,19 @@ it('keeps the line endings of a builder config checked out on Windows', function
     $this->artisan('prism:prepare-desktop-build', $this->electronProject)->assertSuccessful();
 
     expect(File::get($this->builderConfig))->not->toMatch('/(?<!\r)\n/')
-        ->and(macSigningIdentity($this->builderConfig, []))->toBe('-');
+        ->and(macIdentitySetting($this->builderConfig, []))->toBe(['identity' => '-']);
 });
 
-it('fails when a file has no place for its change, and still prepares the other file', function (string $file, string $contents, string $message, string $otherFile, string $otherChange) {
+it('prepares the Electron project of the app when it is given no paths', function () {
+    $this->app->setBasePath($this->directory);
+
+    $this->artisan('prism:prepare-desktop-build')->assertSuccessful();
+
+    expect(File::get($this->builderConfig))->toContain("identity: '-'")
+        ->and(File::get($this->entitlements))->toContain(PrepareDesktopBuild::DISABLE_LIBRARY_VALIDATION);
+});
+
+it('fails when a file has no one place for its change, and still prepares the other file', function (string $file, string $contents, string $message, string $otherFile, string $otherChange) {
     File::put($this->{$file}, $contents);
 
     $this->artisan('prism:prepare-desktop-build', $this->electronProject)
@@ -133,7 +167,11 @@ it('fails when a file has no place for its change, and still prepares the other 
         ->and(File::get($this->{$otherFile}))->toContain($otherChange);
 })->with([
     'a builder config without mac settings' => [
-        'builderConfig', "export default {\n    appId: 'com.example.app',\n};\n", 'Could not find the mac settings to update',
+        'builderConfig', "export default {\n    appId: 'com.example.app',\n};\n", 'Found 0 `mac: {` lines',
+        'entitlements', PrepareDesktopBuild::DISABLE_LIBRARY_VALIDATION,
+    ],
+    'a builder config with two sets of mac settings' => [
+        'builderConfig', "export default {\n    mac: {\n    },\n    dmg: {\n        mac: {\n        },\n    },\n};\n", 'Found 2 `mac: {` lines',
         'entitlements', PrepareDesktopBuild::DISABLE_LIBRARY_VALIDATION,
     ],
     'entitlements without a dict' => [

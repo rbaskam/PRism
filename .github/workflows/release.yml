@@ -161,30 +161,34 @@ jobs:
       # confirm opening it the first time.
       # Empty signing variables make electron-builder look for a certificate file at "", so they are
       # only exported when the secrets exist.
+      # The Apple ID is for NativePHP, which notarises with the NATIVEPHP_ variables. It must not reach the build
+      # as APPLE_ID as well: electron-builder reads that name itself, and stops the build because it has no
+      # APPLE_APP_SPECIFIC_PASSWORD to go with it.
       - name: Build the app
         env:
           SIGNING_CERTIFICATE: ${{ secrets.CSC_LINK }}
           SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.NATIVEPHP_APPLE_ID }}
-          APPLE_ID_PASSWORD: ${{ secrets.NATIVEPHP_APPLE_ID_PASS }}
-          APPLE_TEAM_ID: ${{ secrets.NATIVEPHP_APPLE_TEAM_ID }}
+          NOTARISING_APPLE_ID: ${{ secrets.NATIVEPHP_APPLE_ID }}
+          NOTARISING_APPLE_ID_PASSWORD: ${{ secrets.NATIVEPHP_APPLE_ID_PASS }}
+          NOTARISING_TEAM_ID: ${{ secrets.NATIVEPHP_APPLE_TEAM_ID }}
         run: |
           if [ -n "$SIGNING_CERTIFICATE" ]; then
             export CSC_LINK="$SIGNING_CERTIFICATE" CSC_KEY_PASSWORD="$SIGNING_CERTIFICATE_PASSWORD"
           else
             export CSC_IDENTITY_AUTO_DISCOVERY=false
           fi
-          if [ -n "$APPLE_ID" ]; then
-            export NATIVEPHP_APPLE_ID="$APPLE_ID" NATIVEPHP_APPLE_ID_PASS="$APPLE_ID_PASSWORD" NATIVEPHP_APPLE_TEAM_ID="$APPLE_TEAM_ID"
+          if [ -n "$NOTARISING_APPLE_ID" ]; then
+            export NATIVEPHP_APPLE_ID="$NOTARISING_APPLE_ID" NATIVEPHP_APPLE_ID_PASS="$NOTARISING_APPLE_ID_PASSWORD" NATIVEPHP_APPLE_TEAM_ID="$NOTARISING_TEAM_ID"
           fi
           php artisan native:build ${{ matrix.os }} ${{ matrix.arch }} --no-interaction
 
       # Nothing in the build fails when an app is left unsigned, and on Apple Silicon macOS then tells everyone
-      # who downloads it that it is damaged, as it did for 0.28.0. Stop before anything is attached: the release
-      # stays a draft until the build is fixed and this workflow is run again for the version.
+      # who downloads it that it is damaged, as it did for 0.28.0. Stop before the macOS installers are attached:
+      # the release then stays a draft instead of being published. One pattern for each app, so that a missing
+      # app fails the check too.
       - name: Check the macOS apps are signed
         if: matrix.os == 'mac'
-        run: bash .github/scripts/check-macos-signature.sh nativephp/electron/dist/mac*/*.app
+        run: bash .github/scripts/check-macos-signature.sh nativephp/electron/dist/mac/*.app nativephp/electron/dist/mac-arm64/*.app
 
       - name: Attach the installers to the release
         env:

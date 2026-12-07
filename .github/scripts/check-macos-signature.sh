@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
-# Checks that built macOS apps are signed in a way macOS accepts. Run it on a Mac:
+# Checks that built macOS apps are signed in a way macOS accepts. Run it on a Mac, with one pattern for each app the
+# build should have made, so that a missing app fails too:
 #
-#   bash .github/scripts/check-macos-signature.sh nativephp/electron/dist/mac*/*.app
+#   bash .github/scripts/check-macos-signature.sh nativephp/electron/dist/mac/*.app nativephp/electron/dist/mac-arm64/*.app
 #
 # The release workflow runs it before it attaches the installers. Nothing in the build fails when an app is left
 # unsigned, and on Apple Silicon macOS then tells everyone who downloads it that it "is damaged and can't be opened".
@@ -12,8 +13,8 @@
 #
 # 1. The signature is valid and covers the whole app, including the frameworks and helper apps inside it.
 # 2. An ad hoc signature with the hardened runtime, which is what a build without a Developer ID certificate gets,
-#    comes with the entitlement that lets the app load its own frameworks. Without it the app quits at launch
-#    (see App\Console\Commands\PrepareDesktopBuild).
+#    comes with the entitlement that lets the app and each of its helper apps load the app's own frameworks. Without
+#    it the app quits at launch (see App\Console\Commands\PrepareDesktopBuild).
 set -euo pipefail
 
 library_validation="com.apple.security.cs.disable-library-validation"
@@ -46,8 +47,22 @@ for app in "$@"; do
         *,adhoc,*)
             case ",${flags}," in
                 *,runtime,*)
-                    if ! codesign --display --entitlements - "$app" 2>&1 | grep -q "$library_validation"; then
-                        echo "::error::${app} is signed ad hoc with the hardened runtime, but without the ${library_validation} entitlement. It would quit at launch."
+                    loads_its_frameworks=1
+                    for code in "$app" "$app"/Contents/Frameworks/*.app; do
+                        # An app without helper apps leaves the pattern as it is.
+                        [ -d "$code" ] || continue
+
+                        entitlements="$(codesign --display --entitlements - "$code" 2>&1 || true)"
+                        case "$entitlements" in
+                            *"$library_validation"*) ;;
+                            *)
+                                echo "::error::${code} is signed ad hoc with the hardened runtime, but without the ${library_validation} entitlement. The app would quit at launch."
+                                loads_its_frameworks=0
+                                ;;
+                        esac
+                    done
+
+                    if [ "$loads_its_frameworks" -eq 0 ]; then
                         failed=1
                         continue
                     fi

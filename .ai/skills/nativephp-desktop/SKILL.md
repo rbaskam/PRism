@@ -199,8 +199,13 @@ php artisan native:build mac arm64      # or: mac x64 | mac all | win x64 ; --pu
   - Optional: `NATIVEPHP_APP_AUTHOR`, `NATIVEPHP_DEEPLINK_SCHEME`, `NATIVEPHP_UPDATER_ENABLED` (default true; the provider defaults to `spaces`).
 - **`.env` in the build:** it is copied into the build, then every key matching `cleanup_env_keys` (Str::is patterns) is removed. That includes `APP_KEY` (see "Signed events" above), `GITHUB_*`, `AWS_*`, `AZURE_*`, `DO_SPACES_*`, `*_SECRET`, `BIFROST_*` and `NATIVEPHP_APPLE_*`, plus all comments.
 - **Forced log settings in builds:** `LOG_STACK=daily`, `LOG_DAILY_DAYS=3`, `LOG_LEVEL=warning`, so `Log::info` is dropped.
-- **Hooks:** add `'npm run build'` to `nativephp.prebuild` (runs in base_path, 300s timeout) so `public/build` exists. Use `postbuild` for cleanup.
+- **Hooks:** add `'npm run build'` to `nativephp.prebuild` (runs in base_path, 300s timeout) so `public/build` exists. Use `postbuild` for cleanup. A prebuild command that fails does not stop the build: NativePHP prints the error and carries on.
 - **Signing:** `NATIVEPHP_APPLE_ID`, `NATIVEPHP_APPLE_ID_PASS`, `NATIVEPHP_APPLE_TEAM_ID` (notarization). Azure Trusted Signing env vars for Windows.
+- **macOS builds without a certificate:**
+  - electron-builder leaves the app unsigned unless its config asks for the identity `-` (ad hoc). Nothing in the build fails, and on Apple Silicon macOS reports a downloaded copy of an unsigned app as "damaged". That is how 0.28.0 shipped.
+  - The prebuild command `php artisan prism:prepare-desktop-build` adds that identity to the Electron project's `electron-builder.mjs`, and the entitlement an ad hoc signed app needs to `build/entitlements.mac.plist`.
+  - After upgrading `nativephp/desktop`, which brings a new electron-builder, build on a Mac and run `bash .github/scripts/check-macos-signature.sh nativephp/electron/dist/mac/*.app nativephp/electron/dist/mac-arm64/*.app` before merging. The Release workflow runs the same check before it attaches the installers.
+  - A trial build in CI must be started by a push, not a pull request: electron-builder skips signing when `GITHUB_BASE_REF` is set.
 
 ## 11. Testing (Pest)
 
