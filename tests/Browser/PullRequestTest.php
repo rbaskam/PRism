@@ -406,6 +406,32 @@ it('shows AI findings under the lines they are about and triages them there', fu
     expect($finding->fresh()->status)->toBe(FindingStatus::Read);
 });
 
+/*
+ * Guards trackRequests() and waitForRequests() in tests/Pest.php. This page loads its files, conversation and details
+ * with requests of its own, and one of them can end after a test has begun counting.
+ */
+it('waits for the request a click sends when one the page made earlier ends after the count began', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $finding = ReviewFinding::factory()->create([
+        'review_run_id' => ReviewRun::factory()->create(['pull_request_id' => $pullRequest->id])->id,
+        'path' => 'app/Http/Middleware/RateLimit.php',
+        'line' => 2,
+    ]);
+
+    $page = visit("/pull-requests/{$pullRequest->id}")
+        ->click('internal:role=tab[name="Files changed"i]')
+        ->waitForText('// limit requests');
+
+    trackRequests($page);
+    // What Inertia announces when a visit ends, here for one that began before the count did.
+    $page->script('function () { document.dispatchEvent(new CustomEvent("inertia:finish", { detail: { visit: {} } })); }');
+    clickOnce($page, "[data-finding-id=\"{$finding->id}\"] button[aria-label=\"Mark read\"]");
+    waitForRequests($page);
+
+    $page->assertNoJavaScriptErrors();
+    expect($finding->fresh()->status)->toBe(FindingStatus::Read);
+});
+
 it('keeps a small badge the height of the line of small text it sits in', function () {
     $pullRequest = PullRequest::firstWhere('number', 101);
     ReviewFinding::factory()->create([
