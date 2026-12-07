@@ -181,7 +181,7 @@ return [
      */
     'prebuild' => [
         'npm run build',
-        // Lets unsigned (ad hoc) macOS builds launch on Apple Silicon; see App\Console\Commands\PrepareDesktopBuild.
+        // Signs macOS builds without a certificate ad hoc, so they open on Apple Silicon; see App\Console\Commands\PrepareDesktopBuild.
         'php artisan prism:prepare-desktop-build',
     ],
 

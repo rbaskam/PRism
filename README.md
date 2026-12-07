@@ -355,7 +355,17 @@ The installers are written to `nativephp/electron/dist/`. The build runs `npm ru
 
 ### Signing the macOS app
 
-Signed and notarised builds open without the "could not verify" warning. This needs an [Apple Developer Program](https://developer.apple.com/programs/) membership. With a **Developer ID Application** certificate in your Keychain, `php artisan native:build` signs the app automatically; set these environment variables as well to notarise it:
+Without a certificate, the build signs the macOS app ad hoc. That is how the released installers are made: macOS opens the app once you confirm the first launch, as described under [Install](#install).
+
+A build signed with a Developer ID and notarised opens without the "could not verify" warning. This needs an [Apple Developer Program](https://developer.apple.com/programs/) membership. The build signs with your certificate when you ask it to, in one of three ways:
+
+- `CSC_IDENTITY_AUTO_DISCOVERY=true` in front of the build command uses the **Developer ID Application** certificate in your Keychain.
+- `CSC_NAME` chooses a Keychain certificate by its name, without the "Developer ID Application:" prefix.
+- `CSC_LINK` and `CSC_KEY_PASSWORD` use a certificate exported as a `.p12` file. The Release workflow signs this way when the repository has those two secrets.
+
+Without one of these, the build signs ad hoc even when your Keychain holds a certificate. There is one exception, which comes from electron-builder: a Keychain certificate with a hyphen in its name is still used.
+
+Set these environment variables as well to notarise the app:
 
 | Variable | Value |
 | --- | --- |
@@ -364,6 +374,12 @@ Signed and notarised builds open without the "could not verify" warning. This ne
 | `NATIVEPHP_APPLE_TEAM_ID` | Your Team ID, shown under Membership details on [your developer account](https://developer.apple.com/account) |
 
 Create the certificate in Xcode (Settings → Accounts → Manage Certificates → **+** → Developer ID Application) or on the [certificates page](https://developer.apple.com/account/resources/certificates/add).
+
+When you ask for a certificate and the build finds none it can use (it has expired, say, or none has the name you gave), the build still finishes, but leaves the app unsigned. On a Mac with Apple Silicon, macOS reports a downloaded copy of such an app as damaged. So check what was built before you share it:
+
+```bash
+bash .github/scripts/check-macos-signature.sh nativephp/electron/dist/mac/*.app nativephp/electron/dist/mac-arm64/*.app
+```
 
 ## Contributing
 
@@ -378,10 +394,11 @@ AI coding agents get the same rules from [AGENTS.md](AGENTS.md) and the skills i
   1. Works out the next version: `### Removed` or `BREAKING` bumps major, `### Added`/`### Changed`/`### Deprecated` bump minor, anything else bumps patch.
   2. Moves those entries into a new version section, commits `chore(release): vX.Y.Z` and tags `vX.Y.Z`.
   3. Runs `php artisan native:build` on GitHub's macOS and Windows machines. This is the same command as building locally, so the installers are identical.
-  4. Publishes the GitHub release with the installers attached.
+  4. Checks that the macOS apps are signed in a way macOS accepts. If they aren't, the release stays a draft.
+  5. Publishes the GitHub release with the installers attached.
 - **Once a day** the [Download stats](.github/workflows/download-stats.yml) workflow records how many times each file of each release has been downloaded, on the [`download-stats`](https://github.com/rbaskam/PRism/tree/download-stats) branch. GitHub only reports a running total, so this is what shows how downloads change over time.
 
-To rebuild the installers for an existing version, run the **Release** workflow manually (Actions → Release → Run workflow) and enter the version, for example `0.2.0`.
+To rebuild the installers for an existing version, run the **Release** workflow manually (Actions → Release → Run workflow) and enter the version, for example `0.28.1`. The macOS installers of versions before 0.28.1 can't be rebuilt this way: those versions don't have the signature check the workflow runs.
 
 ### One-time repository setup
 
@@ -410,7 +427,8 @@ NativePHP removes every `GITHUB_*` key from the `.env` it bundles into the app, 
 
 1. Cut the version through a pull request: on a branch, run `php artisan changelog release "$(php artisan changelog next-version)"`, commit and merge it.
 2. Set `NATIVEPHP_APP_VERSION` in `.env` to that version and run `php artisan native:publish mac` on a Mac (Apple Silicon and Intel) and `php artisan native:publish win` on Windows.
-3. Add the changelog and publish: `php artisan changelog notes "$version" > release-notes.md`, then `gh release edit "v$version" --notes-file release-notes.md --draft=false --latest`.
+3. On the Mac, check that the apps it built are signed, with the command under [Signing the macOS app](#signing-the-macos-app). The release is still a draft at this point, so nobody has downloaded them yet.
+4. Add the changelog and publish: `php artisan changelog notes "$version" > release-notes.md`, then `gh release edit "v$version" --notes-file release-notes.md --draft=false --latest`.
 
 Running copies of PRism find new releases in Settings → About and show "What's new" from the changelog after updating.
 

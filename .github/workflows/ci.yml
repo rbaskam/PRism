@@ -27,6 +27,11 @@ jobs:
           tools: composer:v2
           coverage: pcov
 
+      # tests/Feature/Console/PrepareDesktopBuildTest.php loads the desktop build's config the way the build does.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
       - name: Cache Composer packages
         uses: actions/cache@v4
         with:

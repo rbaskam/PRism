@@ -10,6 +10,10 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Fixed
+
+- PRism 0.28.0 could not be opened on a Mac with Apple Silicon after you downloaded it: macOS said "PRism is damaged and can't be opened". The app is signed again, so macOS asks you to confirm the first launch as it did before 0.28.0 (see "Install" in the README). If you have 0.28.0, download this version instead, or open the copy you have by running `xattr -dr com.apple.quarantine /Applications/PRism.app` in Terminal. Intel Macs and Windows were not affected.
+
 ## [0.28.0] - 2026-12-07
 
 ### Changed
