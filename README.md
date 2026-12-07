@@ -295,11 +295,11 @@ macOS (Apple Silicon and Intel) and Windows 10 and 11 (x64).
 
 ## Run from source
 
-PRism is a [Laravel](https://laravel.com) 12 app with Inertia, Vue 3, TypeScript and Tailwind CSS, packaged as a desktop app with [NativePHP](https://nativephp.com). Running from source opens the real desktop app with hot reloading.
+PRism is a [Laravel](https://laravel.com) 13 app with Inertia, Vue 3, TypeScript and Tailwind CSS, packaged as a desktop app with [NativePHP](https://nativephp.com). Running from source opens the real desktop app with hot reloading.
 
 ### Requirements
 
-- PHP 8.3 with the `zip`, `sqlite3`, `pdo_sqlite`, `mbstring` and `intl` extensions
+- PHP 8.5 with the `zip`, `sqlite3`, `pdo_sqlite`, `mbstring` and `intl` extensions
 - Composer 2
 - Node.js 22 and npm
 - git
@@ -307,7 +307,7 @@ PRism is a [Laravel](https://laravel.com) 12 app with Inertia, Vue 3, TypeScript
 ### macOS
 
 ```bash
-brew install php@8.3 composer node git      # if you don't have them yet
+brew install php@8.5 composer node git      # if you don't have them yet
 git clone https://github.com/rbaskam/PRism.git
 cd PRism
 composer install
@@ -319,7 +319,7 @@ composer native:dev
 
 ### Windows
 
-Install PHP 8.3 (for example with [Laravel Herd](https://herd.laravel.com/windows) or from [windows.php.net](https://windows.php.net/download/)), [Composer](https://getcomposer.org/download/), [Node.js 22](https://nodejs.org) and [Git for Windows](https://git-scm.com/download/win). Then, in PowerShell:
+Install PHP 8.5 (for example with [Laravel Herd](https://herd.laravel.com/windows) or from [windows.php.net](https://windows.php.net/download/)), [Composer](https://getcomposer.org/download/), [Node.js 22](https://nodejs.org) and [Git for Windows](https://git-scm.com/download/win). Then, in PowerShell:
 
 ```powershell
 git clone https://github.com/rbaskam/PRism.git
