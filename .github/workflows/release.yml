@@ -156,8 +156,9 @@ jobs:
           php -r '$env = file_get_contents(".env"); $env = preg_replace("/^NATIVEPHP_APP_VERSION=.*$/m", "NATIVEPHP_APP_VERSION=".getenv("VERSION"), $env); $env = preg_replace("/^APP_ENV=.*$/m", "APP_ENV=production", $env); $env = preg_replace("/^APP_DEBUG=.*$/m", "APP_DEBUG=false", $env); file_put_contents(".env", $env);'
           grep NATIVEPHP_APP_VERSION .env
 
-      # Code signing is optional. Add these secrets to sign and notarise the macOS app; without them
-      # the app is unsigned and macOS asks users to confirm opening it the first time.
+      # A Developer ID is optional. Add these secrets to sign and notarise the macOS app with one. Without
+      # them the app is signed ad hoc (see App\Console\Commands\PrepareDesktopBuild) and macOS asks users to
+      # confirm opening it the first time.
       # Empty signing variables make electron-builder look for a certificate file at "", so they are
       # only exported when the secrets exist.
       - name: Build the app
@@ -177,6 +178,13 @@ jobs:
             export NATIVEPHP_APPLE_ID="$APPLE_ID" NATIVEPHP_APPLE_ID_PASS="$APPLE_ID_PASSWORD" NATIVEPHP_APPLE_TEAM_ID="$APPLE_TEAM_ID"
           fi
           php artisan native:build ${{ matrix.os }} ${{ matrix.arch }} --no-interaction
+
+      # Nothing in the build fails when an app is left unsigned, and on Apple Silicon macOS then tells everyone
+      # who downloads it that it is damaged, as it did for 0.28.0. Stop before anything is attached: the release
+      # stays a draft until the build is fixed and this workflow is run again for the version.
+      - name: Check the macOS apps are signed
+        if: matrix.os == 'mac'
+        run: bash .github/scripts/check-macos-signature.sh nativephp/electron/dist/mac*/*.app
 
       - name: Attach the installers to the release
         env:

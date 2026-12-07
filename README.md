@@ -355,7 +355,9 @@ The installers are written to `nativephp/electron/dist/`. The build runs `npm ru
 
 ### Signing the macOS app
 
-Signed and notarised builds open without the "could not verify" warning. This needs an [Apple Developer Program](https://developer.apple.com/programs/) membership. With a **Developer ID Application** certificate in your Keychain, `php artisan native:build` signs the app automatically; set these environment variables as well to notarise it:
+Without a certificate, the build signs the macOS app ad hoc. That is how the released installers are made: macOS opens the app once you confirm the first launch, as described under [Install](#install).
+
+Signed and notarised builds open without the "could not verify" warning. This needs an [Apple Developer Program](https://developer.apple.com/programs/) membership. With a **Developer ID Application** certificate in your Keychain, put `CSC_IDENTITY_AUTO_DISCOVERY=true` in front of the build command to sign the app with it, or set `CSC_NAME` to the certificate's name (without the "Developer ID Application:" prefix) to choose one. Without either, the build doesn't look for a certificate. Set these environment variables as well to notarise it:
 
 | Variable | Value |
 | --- | --- |
