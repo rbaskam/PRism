@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-07
+
 ### Changed
 
 - PRism now runs on newer versions of everything it is built on, with their security and bug fixes: PHP 8.5, Laravel 13, Inertia 3 and Electron 45, built with Vite 8 and Tailwind CSS 4. It looks and works as it did.
