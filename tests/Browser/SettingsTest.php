@@ -141,6 +141,34 @@ it('saves which desktop alerts you get and their sound', function () {
         ->and($settings->get('notifications.mentions'))->toBeFalse();
 });
 
+it('puts the gap and the dividing line above each row after the first, so a hidden error under a row adds no space', function () {
+    visit('/settings/notifications')
+        ->assertScript(<<<'JS'
+            function () {
+                const [first, second] = document.querySelector('form .divide-y').children;
+                const stack = first.querySelector('.space-y-1');
+                const text = stack.querySelector('p');
+                const round = (value) => Math.round(value * 100) / 100;
+
+                const top = text.getBoundingClientRect().top;
+                stack.classList.remove('space-y-1');
+                const topWithoutGap = text.getBoundingClientRect().top;
+                stack.classList.add('space-y-1');
+
+                return [
+                    // The text sits 4px under its label.
+                    round(top - topWithoutGap),
+                    // Nothing is left under the text for the error message that is not shown.
+                    round(stack.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom),
+                    // The first row has no line of its own; the second has one above it.
+                    first.offsetHeight - first.clientHeight,
+                    second.clientTop,
+                ].join(' ');
+            }
+            JS, '4 0 0 1')
+        ->assertNoJavaScriptErrors();
+});
+
 it('turns on the app lock with a PIN', function () {
     $page = visit('/settings/security');
     trackRequests($page);

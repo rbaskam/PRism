@@ -190,7 +190,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     <span class="sr-only">Dismiss draft</span>
                 </button>
             </div>
-            <p class="max-h-48 overflow-y-auto whitespace-pre-wrap px-3 py-2 text-sm">{{ visibleDraft.body }}</p>
+            <p class="max-h-48 overflow-y-auto px-3 py-2 text-sm whitespace-pre-wrap">{{ visibleDraft.body }}</p>
             <div class="flex items-center justify-end gap-2 border-t px-3 py-1.5">
                 <Button type="button" variant="ghost" size="sm" class="h-7 text-xs" :disabled="isDrafting" @click="openDraftOptions">
                     <RotateCcw class="size-3.5" />
@@ -208,7 +208,7 @@ function handleKeydown(event: KeyboardEvent): void {
             <AlertTriangle class="mt-px size-3.5 shrink-0" />
             <div class="min-w-0 flex-1">
                 <p class="font-medium">Claude couldn't draft a reply.</p>
-                <p v-if="visibleDraft.error" class="mt-0.5 whitespace-pre-wrap break-words font-mono">{{ visibleDraft.error }}</p>
+                <p v-if="visibleDraft.error" class="mt-0.5 font-mono wrap-break-word whitespace-pre-wrap">{{ visibleDraft.error }}</p>
             </div>
             <Button type="button" variant="ghost" size="sm" class="h-6 px-2 text-xs" :disabled="isDrafting" @click="requestDraft">Try again</Button>
             <button type="button" class="rounded p-0.5 opacity-75 hover:opacity-100" title="Dismiss" @click="dismissedDraftId = visibleDraft.id">

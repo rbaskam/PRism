@@ -64,7 +64,7 @@ function setAll(value: boolean): void {
 <template>
     <div class="space-y-2">
         <div class="flex items-center justify-between gap-2">
-            <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 Diff · {{ parsed.files.length }} file{{ parsed.files.length === 1 ? '' : 's' }}
             </p>
             <div class="flex items-center gap-1 text-xs">
@@ -90,7 +90,7 @@ function setAll(value: boolean): void {
         <section v-for="(file, index) in parsed.files" :key="file.path" class="overflow-clip rounded-lg border bg-card text-card-foreground">
             <button
                 type="button"
-                class="sticky top-0 z-10 flex w-full items-center gap-2 bg-card/95 px-3 py-2 text-left backdrop-blur supports-[backdrop-filter]:bg-card/80"
+                class="sticky top-0 z-10 flex w-full items-center gap-2 bg-card/95 px-3 py-2 text-left backdrop-blur-sm supports-backdrop-filter:bg-card/80"
                 :class="{ 'border-b': isOpen(file, index) }"
                 :aria-expanded="isOpen(file, index)"
                 @click="toggle(file, index)"

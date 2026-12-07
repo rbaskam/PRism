@@ -105,7 +105,7 @@ function onSearchEscape(event: KeyboardEvent): void {
             </Button>
         </template>
 
-        <div class="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col gap-4 p-4 lg:p-6">
+        <div class="mx-auto flex w-full max-w-(--breakpoint-2xl) flex-1 flex-col gap-4 p-4 lg:p-6">
             <div class="flex flex-wrap items-end justify-between gap-3">
                 <div class="space-y-1">
                     <h1 class="text-xl font-semibold tracking-tight">Repositories</h1>
@@ -120,20 +120,20 @@ function onSearchEscape(event: KeyboardEvent): void {
                 </div>
 
                 <div v-if="repositories.length > 0" class="relative w-full sm:w-72">
-                    <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         ref="searchInput"
                         v-model="search"
                         type="search"
                         placeholder="Filter repositories…"
                         aria-label="Filter repositories"
-                        class="h-9 pl-8 pr-9 [&::-webkit-search-cancel-button]:hidden"
+                        class="h-9 pr-9 pl-8 [&::-webkit-search-cancel-button]:hidden"
                         @keydown.esc="onSearchEscape"
                     />
                     <button
                         v-if="search"
                         type="button"
-                        class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        class="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                         title="Clear search"
                         @click="search = ''"
                     >
@@ -142,7 +142,7 @@ function onSearchEscape(event: KeyboardEvent): void {
                     </button>
                     <kbd
                         v-else
-                        class="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] leading-4 text-muted-foreground sm:block"
+                        class="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] leading-4 text-muted-foreground sm:block"
                     >
                         /
                     </kbd>
@@ -174,7 +174,7 @@ function onSearchEscape(event: KeyboardEvent): void {
                     :href="route('repositories.show', { repository: repository.id })"
                     :class="
                         cn(
-                            'flex flex-col gap-3 rounded-lg border border-l-[3px] bg-card p-4 shadow-sm transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            'flex flex-col gap-3 rounded-lg border border-l-[3px] bg-card p-4 shadow-xs transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
                             cardBorder(repository),
                         )
                     "
@@ -183,7 +183,7 @@ function onSearchEscape(event: KeyboardEvent): void {
                         <div class="flex min-w-0 items-start gap-2" :title="repository.full_name">
                             <FolderGit2 class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                             <div class="min-w-0">
-                                <p class="break-words text-sm font-semibold leading-5">{{ repository.name }}</p>
+                                <p class="text-sm leading-5 font-semibold wrap-break-word">{{ repository.name }}</p>
                                 <p class="truncate text-xs text-muted-foreground">{{ repository.owner }}</p>
                             </div>
                         </div>
@@ -195,7 +195,7 @@ function onSearchEscape(event: KeyboardEvent): void {
 
                     <div class="flex items-baseline gap-1.5">
                         <span
-                            class="text-2xl font-semibold tabular-nums leading-none"
+                            class="text-2xl leading-none font-semibold tabular-nums"
                             :class="{ 'text-muted-foreground/50': openCount(repository) === 0 }"
                         >
                             {{ openCount(repository) }}

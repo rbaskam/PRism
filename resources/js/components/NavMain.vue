@@ -37,7 +37,7 @@ function countLabel(item: NavItem): string {
                         <span
                             v-if="item.badge"
                             data-collapsed-badge
-                            class="pointer-events-none absolute right-1 top-1 hidden size-2 rounded-full bg-red-500 ring-2 ring-sidebar group-data-[collapsible=icon]:block"
+                            class="pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full bg-red-500 ring-2 ring-sidebar group-data-[collapsible=icon]:block"
                         >
                             <span class="sr-only">{{ countLabel(item) }}</span>
                         </span>

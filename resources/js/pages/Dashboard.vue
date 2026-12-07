@@ -59,7 +59,7 @@ const lastSyncedTitle = computed<string | undefined>(() => (props.lastSyncedAt ?
             </span>
         </template>
 
-        <div class="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col gap-4 p-4 lg:p-6">
+        <div class="mx-auto flex w-full max-w-(--breakpoint-2xl) flex-1 flex-col gap-4 p-4 lg:p-6">
             <div class="space-y-1">
                 <h1 class="text-xl font-semibold tracking-tight">My pull requests</h1>
                 <p class="text-sm text-muted-foreground">

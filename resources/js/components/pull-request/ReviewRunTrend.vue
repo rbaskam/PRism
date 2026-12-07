@@ -85,7 +85,7 @@ function shortDate(run: ReviewRun): string {
         <p class="mt-1 text-xs text-muted-foreground" aria-live="polite" data-review-trend-readout>{{ readout }}</p>
 
         <div
-            class="relative mt-3 flex gap-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-card"
+            class="relative mt-3 flex gap-1 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-card focus-visible:outline-hidden"
             tabindex="0"
             role="group"
             :aria-label="`Findings after each of the last ${runs.length} completed reviews, oldest first. Use the left and right arrow keys to read each one.`"
@@ -100,7 +100,7 @@ function shortDate(run: ReviewRun): string {
             <div
                 v-for="(run, index) in runs"
                 :key="run.id"
-                class="flex min-w-0 max-w-14 flex-1 flex-col items-center rounded-sm"
+                class="flex max-w-14 min-w-0 flex-1 flex-col items-center rounded-sm"
                 :class="{ 'bg-muted/60': active === index }"
                 data-review-trend-column
                 @mouseenter="active = index"
@@ -127,7 +127,7 @@ function shortDate(run: ReviewRun): string {
                         :style="{ height: share(run.resolved_findings_count, mostResolved) }"
                     />
                 </div>
-                <span class="mt-1 h-4 whitespace-nowrap text-[10px] leading-4 text-muted-foreground" aria-hidden="true">
+                <span class="mt-1 h-4 text-[10px] leading-4 whitespace-nowrap text-muted-foreground" aria-hidden="true">
                     {{ index === 0 || index === runs.length - 1 ? shortDate(run) : '' }}
                 </span>
             </div>

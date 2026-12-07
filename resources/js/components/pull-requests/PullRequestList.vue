@@ -209,10 +209,10 @@ const visibleAiReviews = computed(() => aiReviewsLabel(visiblePullRequests.value
  * it. Nothing moves for people who asked their system for less motion.
  */
 const rowTransition = {
-    moveClass: '!transition-transform !duration-300 ease-out motion-reduce:!transition-none',
-    enterActiveClass: '!transition-[opacity,transform] !duration-300 ease-out motion-reduce:!transition-none',
+    moveClass: 'transition-transform! duration-300! ease-out motion-reduce:transition-none!',
+    enterActiveClass: 'transition-[opacity,transform,translate]! duration-300! ease-out motion-reduce:transition-none!',
     enterFromClass: '-translate-y-1 opacity-0',
-    leaveActiveClass: 'absolute inset-x-0 !transition-opacity !duration-200 ease-in motion-reduce:!transition-none',
+    leaveActiveClass: 'absolute inset-x-0 transition-opacity! duration-200! ease-in motion-reduce:transition-none!',
     leaveToClass: 'opacity-0',
 };
 
@@ -326,7 +326,7 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
             <div class="flex flex-col gap-2">
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
                     <span aria-live="polite">
-                        Showing <span class="font-medium tabular-nums text-foreground">{{ visiblePullRequests.length }}</span> of
+                        Showing <span class="font-medium text-foreground tabular-nums">{{ visiblePullRequests.length }}</span> of
                         <span class="tabular-nums">{{ pullRequestsInScope.length }}</span> pull request{{
                             pullRequestsInScope.length === 1 ? '' : 's'
                         }}
@@ -341,7 +341,7 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                             v-for="filter in activeFilters"
                             :key="filter.key"
                             type="button"
-                            class="inline-flex h-6 items-center gap-1 rounded-full border border-primary/40 bg-primary/10 pl-2 pr-1.5 font-medium text-foreground transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            class="inline-flex h-6 items-center gap-1 rounded-full border border-primary/40 bg-primary/10 pr-1.5 pl-2 font-medium text-foreground transition-colors hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                             :title="`Remove the filter “${filter.label}”`"
                             @click="filter.remove()"
                         >
@@ -349,7 +349,7 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                             <X class="size-3" aria-hidden="true" />
                         </button>
                         <Button variant="ghost" size="sm" class="h-6 gap-1 px-2 text-xs" @click="clearFilters">
-                            <FilterX class="!size-3.5" />
+                            <FilterX class="size-3.5!" />
                             Clear all
                         </Button>
                     </div>
@@ -363,7 +363,7 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                                 class="h-7 gap-1.5 px-2 text-xs"
                                 @click="toggleAllGroups"
                             >
-                                <component :is="areAllGroupsCollapsed ? ChevronsUpDown : ChevronsDownUp" class="!size-3.5" />
+                                <component :is="areAllGroupsCollapsed ? ChevronsUpDown : ChevronsDownUp" class="size-3.5!" />
                                 {{ areAllGroupsCollapsed ? 'Expand all' : 'Collapse all' }}
                             </Button>
                             <div class="flex items-center gap-2">
@@ -389,7 +389,7 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                     </div>
                 </div>
 
-                <div ref="rows" class="overflow-hidden rounded-lg border bg-card shadow-sm">
+                <div ref="rows" class="overflow-hidden rounded-lg border bg-card shadow-xs">
                     <EmptyState
                         v-if="visiblePullRequests.length === 0 && activeFilterCount === 0 && snoozedCount > 0"
                         :icon="AlarmClock"
@@ -430,13 +430,13 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                             :open="!collapsedRepositories.includes(group.id)"
                             @update:open="(isOpen: boolean) => setGroupOpen(group.id, isOpen)"
                         >
-                            <div class="flex items-center gap-2 bg-muted/40 py-2 pl-2 pr-4">
+                            <div class="flex items-center gap-2 bg-muted/40 py-2 pr-4 pl-2">
                                 <CollapsibleTrigger
-                                    class="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-sm font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    class="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-sm font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                                 >
                                     <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-90': open }" />
                                     <span class="truncate">{{ group.fullName }}</span>
-                                    <span class="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">{{
+                                    <span class="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">{{
                                         group.pullRequests.length
                                     }}</span>
                                     <Badge v-if="group.awaiting > 0" variant="danger">{{ group.awaiting }} awaiting</Badge>

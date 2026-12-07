@@ -56,14 +56,14 @@ function describe(change: CodeChange): string {
 
         <div v-else class="space-y-6">
             <div class="flex items-center justify-between gap-2">
-                <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Latest</p>
+                <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Latest</p>
                 <FixWithClaudeButton :permissions="permissions" :is-working="isWorking" @click="emit('fix')" />
             </div>
 
             <CodeChangeCard :change="latest" :head-ref="pullRequest.head_ref" :permissions="permissions" @retry="emit('retry', $event)" />
 
             <section v-if="earlier.length" class="space-y-2">
-                <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Earlier</p>
+                <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Earlier</p>
                 <div class="divide-y rounded-lg border bg-card">
                     <Collapsible v-for="change in earlier" :key="change.id" v-slot="{ open }">
                         <div class="flex items-center gap-2 px-3 py-2 text-sm">

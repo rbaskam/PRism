@@ -103,7 +103,7 @@ function retry(): void {
             <AlertTriangle class="mt-0.5 size-4 shrink-0" />
             <div class="min-w-0 flex-1">
                 <p class="font-medium">Couldn't load the conversation from GitHub</p>
-                <p class="mt-0.5 break-words text-xs opacity-90">{{ conversation.error }}</p>
+                <p class="mt-0.5 text-xs wrap-break-word opacity-90">{{ conversation.error }}</p>
             </div>
             <Button
                 variant="outline"
@@ -125,7 +125,7 @@ function retry(): void {
         </div>
 
         <section v-if="conversation.reviews.length" class="space-y-3">
-            <h2 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Reviews · {{ conversation.reviews.length }}</h2>
+            <h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Reviews · {{ conversation.reviews.length }}</h2>
             <div class="divide-y rounded-lg border bg-card">
                 <div v-for="review in conversation.reviews" :key="review.node_id" class="px-4 py-3">
                     <CommentItem :comment="review">
@@ -140,9 +140,9 @@ function retry(): void {
         </section>
 
         <section v-if="threadGroups.length" class="space-y-3">
-            <h2 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                 Review threads · {{ conversation.threads.length }}
-                <span v-if="unresolvedThreadCount" class="normal-case tracking-normal text-amber-700 dark:text-amber-400">
+                <span v-if="unresolvedThreadCount" class="tracking-normal text-amber-700 normal-case dark:text-amber-400">
                     ({{ unresolvedThreadCount }} unresolved)
                 </span>
             </h2>
@@ -170,7 +170,7 @@ function retry(): void {
         </section>
 
         <section class="space-y-3">
-            <h2 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Comments · {{ conversation.comments.length }}</h2>
+            <h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Comments · {{ conversation.comments.length }}</h2>
             <div v-if="conversation.comments.length" class="divide-y rounded-lg border bg-card">
                 <div v-for="comment in conversation.comments" :key="comment.node_id" class="px-4 py-3">
                     <CommentItem :comment="comment" />

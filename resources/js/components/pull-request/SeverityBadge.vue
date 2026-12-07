@@ -13,7 +13,7 @@ const style = computed(() => severityStyles[props.severity]);
 </script>
 
 <template>
-    <Badge :variant="style.badge" class="mt-px shrink-0 px-1.5 text-[10px] uppercase tracking-wide">
+    <Badge :variant="style.badge" class="mt-px shrink-0 px-1.5 text-[10px] tracking-wide uppercase">
         {{ style.label }}
     </Badge>
 </template>

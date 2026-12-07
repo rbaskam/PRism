@@ -217,13 +217,13 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                 <span class="font-semibold">{{ page.props.name }}</span>
             </div>
 
-            <div v-if="recovering" class="space-y-6 rounded-xl border bg-background p-6 shadow-sm sm:p-8">
+            <div v-if="recovering" class="space-y-6 rounded-xl border bg-background p-6 shadow-xs sm:p-8">
                 <div class="flex flex-col items-center gap-3 text-center">
                     <div class="flex size-12 items-center justify-center rounded-full bg-muted">
                         <KeyRound class="size-5" />
                     </div>
                     <div class="space-y-1">
-                        <h1 id="recovery-title" tabindex="-1" class="text-xl font-semibold tracking-tight focus:outline-none">Forgot your PIN?</h1>
+                        <h1 id="recovery-title" tabindex="-1" class="text-xl font-semibold tracking-tight focus:outline-hidden">Forgot your PIN?</h1>
                         <p class="text-sm text-muted-foreground">
                             Prove the GitHub account connected to {{ page.props.name }} is yours. The PIN is removed and the lock turned off, so you
                             can set a new PIN.
@@ -232,7 +232,7 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                 </div>
 
                 <form v-if="recovery.login" class="space-y-4" @submit.prevent="recover">
-                    <ol class="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
+                    <ol class="space-y-2 list-decimal pl-5 text-sm text-muted-foreground">
                         <li>
                             <a
                                 :href="recovery.token_url"
@@ -287,7 +287,7 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                 </Button>
             </div>
 
-            <div v-else class="rounded-xl border bg-background p-6 shadow-sm sm:p-8">
+            <div v-else class="rounded-xl border bg-background p-6 shadow-xs sm:p-8">
                 <div class="flex flex-col items-center gap-3 text-center">
                     <div class="flex size-12 items-center justify-center rounded-full bg-muted">
                         <Lock class="size-5" />
@@ -300,7 +300,7 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                     </div>
                 </div>
 
-                <div v-if="biometrics.enabled" class="mt-6 space-y-4">
+                <div v-if="biometrics.enabled" class="space-y-4 mt-6">
                     <Button type="button" variant="outline" class="h-11 w-full" :disabled="unlockingWithBiometrics" @click="unlockWithBiometrics">
                         <Loader2 v-if="unlockingWithBiometrics" class="animate-spin" />
                         <Fingerprint v-else />
@@ -313,7 +313,7 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                     </div>
                 </div>
 
-                <form class="mt-6 space-y-4" @submit.prevent="unlockWithPin">
+                <form class="space-y-4 mt-6" @submit.prevent="unlockWithPin">
                     <div ref="pinField" class="space-y-2">
                         <Label for="pin" class="sr-only">PIN</Label>
                         <Input
@@ -375,7 +375,7 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                             @mousedown.prevent
                             @click="deleteDigit"
                         >
-                            <Delete class="!size-5" />
+                            <Delete class="size-5!" />
                             <span class="sr-only">Delete last digit</span>
                         </Button>
                     </div>

@@ -49,7 +49,7 @@ watch(
 </script>
 
 <template>
-    <div class="pointer-events-none fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2">
+    <div class="pointer-events-none fixed right-4 bottom-4 z-50 flex w-full max-w-sm flex-col gap-2">
         <MemeReaction />
         <TransitionGroup
             enter-active-class="transition duration-200 ease-out"

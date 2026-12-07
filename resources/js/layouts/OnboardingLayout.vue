@@ -46,14 +46,14 @@ const steps = ['Connect GitHub', 'Choose repositories', 'Connect Claude'];
                 </li>
             </ol>
 
-            <Button v-else-if="props.back" variant="ghost" size="sm" class="-ml-2 mb-4" as-child>
+            <Button v-else-if="props.back" variant="ghost" size="sm" class="mb-4 -ml-2" as-child>
                 <Link :href="props.back.href">
                     <ArrowLeft />
                     {{ props.back.label }}
                 </Link>
             </Button>
 
-            <div class="rounded-xl border bg-background p-6 shadow-sm sm:p-8">
+            <div class="rounded-xl border bg-background p-6 shadow-xs sm:p-8">
                 <h1 class="text-2xl font-semibold tracking-tight">{{ props.title }}</h1>
                 <p v-if="props.description" class="mt-1 text-sm text-muted-foreground">{{ props.description }}</p>
                 <div class="mt-6">

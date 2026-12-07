@@ -104,17 +104,17 @@ async function openAlert(alert: AppAlert): Promise<void> {
             :title="unread > 0 ? `${unread} unread notification${unread === 1 ? '' : 's'}` : 'Notifications'"
             @click="open = true"
         >
-            <Bell class="!size-5" />
+            <Bell class="size-5!" />
             <span
                 v-if="unread > 0"
-                class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold leading-none text-white"
+                class="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] leading-none font-semibold text-white"
             >
                 {{ unread > 99 ? '99+' : unread }}
             </span>
         </Button>
 
         <SheetContent side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-md">
-            <SheetHeader class="flex-row items-center justify-between gap-2 space-y-0 border-b py-3 pl-4 pr-12 text-left">
+            <SheetHeader class="space-y-0 flex-row items-center justify-between gap-2 border-b py-3 pr-12 pl-4 text-left">
                 <div class="space-y-0.5">
                     <SheetTitle>Notifications</SheetTitle>
                     <SheetDescription class="text-xs">Everything {{ page.props.name }} alerted you about in the last 30 days.</SheetDescription>
@@ -137,7 +137,7 @@ async function openAlert(alert: AppAlert): Promise<void> {
                 <div v-if="loading && alerts.length === 0" class="space-y-4 p-4" aria-busy="true" aria-label="Loading your notifications">
                     <div v-for="row in 4" :key="row" class="flex gap-3">
                         <Skeleton class="size-4 rounded-full" />
-                        <div class="flex-1 space-y-2">
+                        <div class="space-y-2 flex-1">
                             <Skeleton class="h-3 w-2/3" />
                             <Skeleton class="h-3 w-1/2" />
                         </div>
@@ -158,8 +158,8 @@ async function openAlert(alert: AppAlert): Promise<void> {
                             type="button"
                             :class="
                                 cn(
-                                    'flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                                    !alert.is_read && 'bg-primary/[0.04]',
+                                    'flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-inset',
+                                    !alert.is_read && 'bg-primary/4',
                                 )
                             "
                             @click="openAlert(alert)"
@@ -168,7 +168,7 @@ async function openAlert(alert: AppAlert): Promise<void> {
                                 <span v-if="!alert.is_read" class="sr-only">Unread:</span>
                             </span>
                             <component :is="icons[alert.type] ?? Bell" class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                            <span class="min-w-0 flex-1 space-y-0.5">
+                            <span class="space-y-0.5 min-w-0 flex-1">
                                 <span :class="cn('block text-sm', alert.is_read ? 'text-muted-foreground' : 'font-semibold')">{{ alert.title }}</span>
                                 <span v-if="alert.body" class="block truncate text-xs text-muted-foreground">{{ alert.body }}</span>
                             </span>

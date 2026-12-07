@@ -28,11 +28,11 @@ function dismiss(): void {
     <div
         v-if="pendingRepositories.length > 0"
         role="status"
-        class="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-500/30 dark:bg-amber-500/10 sm:flex-row sm:items-start"
+        class="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm sm:flex-row sm:items-start dark:border-amber-500/30 dark:bg-amber-500/10"
     >
         <div class="flex min-w-0 flex-1 gap-3">
             <BellRing class="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-            <div class="min-w-0 space-y-2">
+            <div class="space-y-2 min-w-0">
                 <div>
                     <p class="font-medium text-amber-950 dark:text-amber-100">
                         You have review requests in {{ pendingRepositories.length }}

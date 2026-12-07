@@ -59,9 +59,9 @@ const outlineButton = cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-
             </span>
         </template>
 
-        <div class="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col gap-4 p-4 lg:p-6">
+        <div class="mx-auto flex w-full max-w-(--breakpoint-2xl) flex-1 flex-col gap-4 p-4 lg:p-6">
             <div class="flex flex-wrap items-start justify-between gap-3">
-                <div class="min-w-0 grow basis-96 space-y-1.5">
+                <div class="space-y-1.5 min-w-0 grow basis-96">
                     <div class="flex min-w-0 items-center gap-2">
                         <FolderGit2 class="size-5 shrink-0 text-muted-foreground" />
                         <h1 class="truncate text-xl font-semibold tracking-tight">

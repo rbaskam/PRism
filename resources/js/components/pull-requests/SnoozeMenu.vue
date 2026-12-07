@@ -55,7 +55,7 @@ function unsnooze(): void {
                 v-if="compact"
                 variant="ghost"
                 size="icon"
-                class="size-6 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+                class="size-6 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100"
                 :title="pullRequest.snoozed_until ? 'Change or end the snooze' : 'Snooze'"
             >
                 <AlarmClock class="size-3.5" />

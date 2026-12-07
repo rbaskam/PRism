@@ -281,7 +281,7 @@ onBeforeUnmount(stopPolling);
                     <div class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted">
                         <Github class="size-5" />
                     </div>
-                    <div class="min-w-0 flex-1 space-y-1">
+                    <div class="space-y-1 min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                             <h2 class="font-medium">Sign in with GitHub</h2>
                             <Badge variant="success">Recommended</Badge>
@@ -305,9 +305,9 @@ onBeforeUnmount(stopPolling);
 
                     <div v-else-if="deviceState === 'waiting' && deviceCode" class="space-y-4">
                         <div class="rounded-lg border border-dashed bg-muted/40 p-4 text-center">
-                            <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Enter this code on GitHub</p>
+                            <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Enter this code on GitHub</p>
                             <div class="mt-2 flex items-center justify-center gap-2">
-                                <span class="select-all font-mono text-3xl font-semibold tracking-[0.2em]">{{ deviceCode.user_code }}</span>
+                                <span class="font-mono text-3xl font-semibold tracking-[0.2em] select-all">{{ deviceCode.user_code }}</span>
                                 <Button variant="ghost" size="icon" :title="codeCopied ? 'Copied' : 'Copy code'" @click="copyCode">
                                     <Check v-if="codeCopied" class="text-emerald-600 dark:text-emerald-400" />
                                     <Copy v-else />
@@ -356,7 +356,7 @@ onBeforeUnmount(stopPolling);
                     <div class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted">
                         <Terminal class="size-5" />
                     </div>
-                    <div class="min-w-0 flex-1 space-y-1">
+                    <div class="space-y-1 min-w-0 flex-1">
                         <h2 class="font-medium">Use my GitHub CLI login (gh)</h2>
                         <p class="text-sm text-muted-foreground">
                             Reuse the account you signed into with
@@ -364,7 +364,7 @@ onBeforeUnmount(stopPolling);
                         </p>
                     </div>
                 </div>
-                <div class="mt-4 space-y-2">
+                <div class="space-y-2 mt-4">
                     <Button :variant="deviceFlowAvailable ? 'outline' : 'default'" :disabled="cliForm.processing" @click="connectWithCli">
                         <Loader2 v-if="cliForm.processing" class="animate-spin" />
                         <Terminal v-else />
@@ -379,7 +379,7 @@ onBeforeUnmount(stopPolling);
                     <span class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted">
                         <KeyRound class="size-5" />
                     </span>
-                    <span class="min-w-0 flex-1 space-y-1">
+                    <span class="space-y-1 min-w-0 flex-1">
                         <span class="block font-medium">Paste a personal access token</span>
                         <span class="block text-sm text-muted-foreground">Create a classic token on GitHub and paste it here.</span>
                     </span>
@@ -387,7 +387,7 @@ onBeforeUnmount(stopPolling);
                 </CollapsibleTrigger>
                 <CollapsibleContent>
                     <form class="space-y-4 px-5 pb-5" @submit.prevent="connectWithToken">
-                        <ol class="list-decimal space-y-3 pl-5 text-sm">
+                        <ol class="space-y-3 list-decimal pl-5 text-sm">
                             <li class="space-y-2">
                                 <p>Create a <span class="font-medium">classic</span> token with these scopes:</p>
                                 <div class="flex flex-wrap gap-1.5">

@@ -16,19 +16,19 @@ defineProps<{
         <span class="inline-flex items-center gap-1.5">
             <span class="size-2 shrink-0 rounded-[2px]" :class="findingTrendStyles.new.swatch" aria-hidden="true" />
             <span
-                ><span class="font-semibold tabular-nums text-foreground">{{ run.new_findings_count }}</span> new</span
+                ><span class="font-semibold text-foreground tabular-nums">{{ run.new_findings_count }}</span> new</span
             >
         </span>
         <span class="inline-flex items-center gap-1.5">
             <span class="size-2 shrink-0 rounded-[2px]" :class="findingTrendStyles.repeated.swatch" aria-hidden="true" />
             <span
-                ><span class="font-semibold tabular-nums text-foreground">{{ run.repeated_findings_count }}</span> still present</span
+                ><span class="font-semibold text-foreground tabular-nums">{{ run.repeated_findings_count }}</span> still present</span
             >
         </span>
         <span class="inline-flex items-center gap-1.5">
             <span class="size-2 shrink-0 rounded-[2px]" :class="findingTrendStyles.resolved.swatch" aria-hidden="true" />
             <span
-                ><span class="font-semibold tabular-nums text-foreground">{{ run.resolved_findings_count }}</span> resolved</span
+                ><span class="font-semibold text-foreground tabular-nums">{{ run.resolved_findings_count }}</span> resolved</span
             >
         </span>
     </span>

@@ -208,13 +208,13 @@ export interface ClaudeConnectionSettings {
                 <XCircle v-if="status.error" class="mt-0.5 size-5 shrink-0 text-red-600 dark:text-red-500" />
                 <CheckCircle2 v-else class="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-500" />
 
-                <div class="min-w-0 flex-1 space-y-2 text-sm">
+                <div class="space-y-2 min-w-0 flex-1 text-sm">
                     <template v-if="status.installed && !status.error">
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="font-medium">Claude Code is installed</span>
                             <Badge v-if="status.version" variant="muted" class="font-mono">{{ status.version }}</Badge>
                         </div>
-                        <p v-if="status.binary" class="break-all font-mono text-xs text-muted-foreground">{{ status.binary }}</p>
+                        <p v-if="status.binary" class="font-mono text-xs break-all text-muted-foreground">{{ status.binary }}</p>
                         <div class="flex flex-wrap items-center gap-2">
                             <Badge v-if="status.logged_in" variant="success">Logged in</Badge>
                             <Badge v-else-if="status.logged_in === false" variant="warning">Not logged in</Badge>
@@ -229,8 +229,8 @@ export interface ClaudeConnectionSettings {
 
                     <template v-else>
                         <p class="font-medium">{{ status.installed ? "Claude Code couldn't be started" : "Claude Code wasn't found" }}</p>
-                        <p v-if="status.binary" class="break-all font-mono text-xs text-muted-foreground">{{ status.binary }}</p>
-                        <p class="whitespace-pre-line break-words text-muted-foreground">{{ status.error }}</p>
+                        <p v-if="status.binary" class="font-mono text-xs break-all text-muted-foreground">{{ status.binary }}</p>
+                        <p class="wrap-break-word whitespace-pre-line text-muted-foreground">{{ status.error }}</p>
                         <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
                             <ExternalLink
                                 href="https://claude.com/claude-code"
@@ -255,8 +255,8 @@ export interface ClaudeConnectionSettings {
                     :key="option.value"
                     :class="
                         cn(
-                            'relative flex cursor-pointer gap-3 rounded-lg border p-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background',
-                            form.auth_mode === option.value ? 'border-primary bg-primary/[0.04]' : 'hover:bg-muted/40',
+                            'relative flex cursor-pointer gap-3 rounded-lg border p-4 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background',
+                            form.auth_mode === option.value ? 'border-primary bg-primary/4' : 'hover:bg-muted/40',
                         )
                     "
                 >
@@ -271,7 +271,7 @@ export interface ClaudeConnectionSettings {
                     >
                         <span v-if="form.auth_mode === option.value" class="size-2 rounded-full bg-primary" />
                     </span>
-                    <div class="min-w-0 flex-1 space-y-1">
+                    <div class="space-y-1 min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                             <component :is="option.icon" class="size-4 text-muted-foreground" />
                             <span class="text-sm font-medium">{{ option.title }}</span>
@@ -313,7 +313,7 @@ export interface ClaudeConnectionSettings {
                 </template>
                 <template v-else>
                     <Label for="claude-credential">Subscription token</Label>
-                    <ol class="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+                    <ol class="space-y-1 list-decimal pl-5 text-sm text-muted-foreground">
                         <li>
                             Open a terminal and run
                             <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">claude setup-token</code>.
@@ -383,7 +383,7 @@ export interface ClaudeConnectionSettings {
                         <div class="grid gap-2">
                             <Label for="claude-max-budget">Maximum spend per review</Label>
                             <div class="relative sm:max-w-48">
-                                <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span>
+                                <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground">$</span>
                                 <Input
                                     id="claude-max-budget"
                                     v-model="form.max_budget_usd"

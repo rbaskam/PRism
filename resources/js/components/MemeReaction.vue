@@ -43,7 +43,7 @@ onBeforeUnmount(() => clearTimeout(timer));
             :key="current.id"
             role="status"
             data-meme-reaction
-            class="pointer-events-none w-56 select-none self-end overflow-hidden rounded-lg border bg-background text-xs shadow-lg"
+            class="pointer-events-none w-56 self-end overflow-hidden rounded-lg border bg-background text-xs shadow-lg select-none"
         >
             <img
                 v-if="!imageFailed"

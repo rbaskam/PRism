@@ -221,7 +221,7 @@ function handleKeydown(event: KeyboardEvent): void {
                                     :checked="form.finding_ids.includes(finding.id)"
                                     @update:checked="(checked: boolean) => toggleFinding(finding.id, checked)"
                                 />
-                                <span class="min-w-0 flex-1 space-y-0.5">
+                                <span class="space-y-0.5 min-w-0 flex-1">
                                     <span class="flex items-start gap-2">
                                         <SeverityBadge :severity="finding.severity" />
                                         <span class="text-sm leading-5">{{ finding.title }}</span>
@@ -255,7 +255,7 @@ function handleKeydown(event: KeyboardEvent): void {
                                     :checked="form.thread_ids.includes(thread.id)"
                                     @update:checked="(checked: boolean) => toggleThread(thread.id, checked)"
                                 />
-                                <span class="min-w-0 flex-1 space-y-0.5">
+                                <span class="space-y-0.5 min-w-0 flex-1">
                                     <span class="block truncate font-mono text-xs text-muted-foreground">
                                         {{ thread.path }}{{ thread.line ? `:${thread.line}` : '' }}
                                     </span>
@@ -289,7 +289,7 @@ function handleKeydown(event: KeyboardEvent): void {
                             :data-target="target"
                             :class="
                                 cn(
-                                    'flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                    'flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
                                     refusal(target) === null ? 'hover:bg-muted/60' : 'cursor-not-allowed bg-muted/40',
                                     form.target === target && refusal(target) === null && 'border-primary bg-primary/5 ring-1 ring-primary',
                                 )

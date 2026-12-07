@@ -94,7 +94,7 @@ const isAwaitingMe = computed(() => requestedReviewers.value.some((reviewer) => 
 <template>
     <header class="flex flex-col gap-3">
         <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-            <div class="min-w-0 grow basis-96 space-y-2">
+            <div class="space-y-2 min-w-0 grow basis-96">
                 <div class="flex flex-wrap items-center gap-1.5">
                     <Badge :variant="attention.badge">
                         <span class="size-1.5 rounded-full" :class="attention.dot" />
@@ -125,14 +125,14 @@ const isAwaitingMe = computed(() => requestedReviewers.value.some((reviewer) => 
                     <span
                         v-for="label in pullRequest.labels"
                         :key="label.name"
-                        class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4"
+                        class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium"
                         :style="{ borderColor: `#${label.color}80`, backgroundColor: `#${label.color}26` }"
                     >
                         {{ label.name }}
                     </span>
                 </div>
 
-                <h1 class="text-xl font-semibold leading-snug tracking-tight">
+                <h1 class="text-xl leading-snug font-semibold tracking-tight">
                     {{ pullRequest.title }}
                     <span class="font-normal text-muted-foreground">#{{ pullRequest.number }}</span>
                 </h1>
