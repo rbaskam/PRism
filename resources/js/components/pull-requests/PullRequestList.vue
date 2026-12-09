@@ -1,14 +1,17 @@
 <script setup lang="ts">
+import BulkReviewDialog from '@/components/pull-requests/BulkReviewDialog.vue';
 import EmptyState from '@/components/pull-requests/EmptyState.vue';
 import PullRequestFilters from '@/components/pull-requests/PullRequestFilters.vue';
 import PullRequestRow from '@/components/pull-requests/PullRequestRow.vue';
 import PullRequestStats from '@/components/pull-requests/PullRequestStats.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
     attentionFilterOptions,
     isSnoozed,
@@ -18,11 +21,24 @@ import {
     type PullRequestSort,
     type PullRequestStatKey,
 } from '@/composables/usePullRequestFilters';
-import type { PullRequest } from '@/types';
-import { Link } from '@inertiajs/vue3';
+import type { PullRequest, SharedData } from '@/types';
+import { Link, usePage } from '@inertiajs/vue3';
 import { useEventListener, useStorage } from '@vueuse/core';
-import { AlarmClock, ChevronRight, ChevronsDownUp, ChevronsUpDown, FilterX, GitPullRequest, LoaderCircle, SearchX, X } from 'lucide-vue-next';
-import { computed, useTemplateRef, watch } from 'vue';
+import {
+    AlarmClock,
+    ChevronRight,
+    ChevronsDownUp,
+    ChevronsUpDown,
+    FilterX,
+    GitPullRequest,
+    ListChecks,
+    LoaderCircle,
+    Minus,
+    SearchX,
+    Sparkles,
+    X,
+} from 'lucide-vue-next';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 
 const props = withDefaults(
     defineProps<{
@@ -262,6 +278,56 @@ function toggleAllGroups(): void {
     collapsedRepositories.value = areAllGroupsCollapsed.value ? [] : groups.value.map((group) => group.id);
 }
 
+/*
+ * "Select" turns on checkboxes, so several pull requests can be reviewed with AI at once. Only the selected pull
+ * requests still on screen count: one a filter hides stays selected, but isn't reviewed until it is shown again.
+ */
+const isSelecting = ref(false);
+const selectedIds = ref(new Set<number>());
+const isBulkReviewOpen = ref(false);
+const page = usePage<SharedData>();
+const isClaudeConfigured = computed(() => page.props.claude?.configured ?? false);
+
+const selectedPullRequests = computed(() => visiblePullRequests.value.filter((pullRequest) => selectedIds.value.has(pullRequest.id)));
+
+function setSelected(pullRequests: PullRequest[], selected: boolean): void {
+    const ids = new Set(selectedIds.value);
+
+    for (const pullRequest of pullRequests) {
+        if (selected) {
+            ids.add(pullRequest.id);
+        } else {
+            ids.delete(pullRequest.id);
+        }
+    }
+
+    selectedIds.value = ids;
+}
+
+/** For a "select all" checkbox: ticked when all of them are selected, a dash when only some are. */
+function selectionState(pullRequests: PullRequest[]): boolean | 'indeterminate' {
+    const selected = pullRequests.filter((pullRequest) => selectedIds.value.has(pullRequest.id)).length;
+
+    if (selected === 0) {
+        return false;
+    }
+
+    return selected === pullRequests.length ? true : 'indeterminate';
+}
+
+/** A dash or an empty box selects all of them, a tick clears them. */
+function toggleAll(pullRequests: PullRequest[]): void {
+    setSelected(pullRequests, selectionState(pullRequests) !== true);
+}
+
+const allVisibleSelectionState = computed(() => selectionState(visiblePullRequests.value));
+
+function stopSelecting(): void {
+    isSelecting.value = false;
+    isBulkReviewOpen.value = false;
+    selectedIds.value = new Set();
+}
+
 const rowsElement = useTemplateRef<HTMLElement>('rows');
 
 function isTypingInField(target: EventTarget | null): boolean {
@@ -355,6 +421,17 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                     </div>
 
                     <div class="ml-auto flex flex-wrap items-center gap-3">
+                        <Button
+                            v-if="!isSelecting && visiblePullRequests.length > 0"
+                            variant="ghost"
+                            size="sm"
+                            class="h-7 gap-1.5 px-2 text-xs"
+                            title="Select pull requests to review them with AI"
+                            @click="isSelecting = true"
+                        >
+                            <ListChecks class="size-3.5!" />
+                            Select
+                        </Button>
                         <template v-if="canGroupByRepository">
                             <Button
                                 v-if="isGrouped && groups.length > 1"
@@ -419,6 +496,9 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                             :key="pullRequest.id"
                             :pull-request="pullRequest"
                             :show-repository="showRepository"
+                            :selectable="isSelecting"
+                            :selected="selectedIds.has(pullRequest.id)"
+                            @update:selected="(selected: boolean) => setSelected([pullRequest], selected)"
                         />
                     </TransitionGroup>
 
@@ -431,6 +511,16 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                             @update:open="(isOpen: boolean) => setGroupOpen(group.id, isOpen)"
                         >
                             <div class="flex items-center gap-2 bg-muted/40 py-2 pr-4 pl-2">
+                                <!-- Lined up with the checkboxes of the rows below (their 3px border and 16px padding). -->
+                                <Checkbox
+                                    v-if="isSelecting"
+                                    class="ml-[11px]"
+                                    :checked="selectionState(group.pullRequests)"
+                                    :aria-label="`Select every pull request in ${group.fullName}`"
+                                    @update:checked="toggleAll(group.pullRequests)"
+                                >
+                                    <Minus v-if="selectionState(group.pullRequests) === 'indeterminate'" class="size-3.5 stroke-3" />
+                                </Checkbox>
                                 <CollapsibleTrigger
                                     class="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-sm font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                                 >
@@ -461,12 +551,64 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                                         :key="pullRequest.id"
                                         :pull-request="pullRequest"
                                         :show-repository="false"
+                                        :selectable="isSelecting"
+                                        :selected="selectedIds.has(pullRequest.id)"
+                                        @update:selected="(selected: boolean) => setSelected([pullRequest], selected)"
                                     />
                                 </TransitionGroup>
                             </CollapsibleContent>
                         </Collapsible>
                     </TransitionGroup>
                 </div>
+
+                <!-- Stays in view at the bottom of the window while the list scrolls under it. -->
+                <div
+                    v-if="isSelecting && visiblePullRequests.length > 0"
+                    class="sticky bottom-4 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card py-2 pr-2 pl-[19px] shadow-lg"
+                    role="region"
+                    aria-label="Selected pull requests"
+                    data-selection-bar
+                >
+                    <Checkbox id="select-all-pull-requests" :checked="allVisibleSelectionState" @update:checked="toggleAll(visiblePullRequests)">
+                        <Minus v-if="allVisibleSelectionState === 'indeterminate'" class="size-3.5 stroke-3" />
+                    </Checkbox>
+                    <Label for="select-all-pull-requests" class="cursor-pointer text-sm font-normal" aria-live="polite">
+                        <template v-if="selectedPullRequests.length > 0">
+                            <span class="font-medium tabular-nums">{{ selectedPullRequests.length }}</span> of
+                            <span class="tabular-nums">{{ visiblePullRequests.length }}</span> selected
+                        </template>
+                        <span v-else class="text-muted-foreground"
+                            >Select all {{ visiblePullRequests.length }}, or pick pull requests to review with AI</span
+                        >
+                    </Label>
+
+                    <div class="ml-auto flex items-center gap-2">
+                        <Button variant="ghost" size="sm" @click="stopSelecting">Cancel</Button>
+                        <Tooltip v-if="!isClaudeConfigured">
+                            <TooltipTrigger as-child>
+                                <span tabindex="0" class="inline-flex">
+                                    <Button size="sm" disabled>
+                                        <Sparkles />
+                                        Review with AI
+                                    </Button>
+                                </span>
+                            </TooltipTrigger>
+                            <TooltipContent class="max-w-xs text-xs">
+                                Claude isn't connected yet.
+                                <Link :href="route('settings.claude')" class="font-medium underline underline-offset-2"
+                                    >Connect Claude in Settings</Link
+                                >
+                                to run AI reviews.
+                            </TooltipContent>
+                        </Tooltip>
+                        <Button v-else size="sm" :disabled="selectedPullRequests.length === 0" @click="isBulkReviewOpen = true">
+                            <Sparkles />
+                            {{ selectedPullRequests.length > 0 ? `Review ${selectedPullRequests.length} with AI` : 'Review with AI' }}
+                        </Button>
+                    </div>
+                </div>
+
+                <BulkReviewDialog v-model:open="isBulkReviewOpen" :pull-requests="selectedPullRequests" @started="stopSelecting" />
             </div>
         </template>
     </div>

@@ -10,6 +10,10 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Added
+
+- Review several pull requests with AI at once. Click **Select** above the list on My pull requests or a repository's page, tick the pull requests you want (or a whole repository from its heading when the list is grouped), then click **Review with AI**. PRism shows them in the order Claude will review them, one at a time, and leaves out any that Claude is already reviewing.
+
 ## [0.28.1] - 2026-12-07
 
 ### Fixed

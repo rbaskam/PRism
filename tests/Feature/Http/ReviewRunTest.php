@@ -82,3 +82,92 @@ it('starts a new review once the last one was cancelled', function () {
     expect(ReviewRun::count())->toBe(2);
     Queue::assertPushed(RunPullRequestReview::class);
 });
+
+it('queues AI reviews of several pull requests at once, in the order they were chosen', function () {
+    Queue::fake([RunPullRequestReview::class]);
+    onboardedAccount();
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    [$first, $second, $third] = PullRequest::factory()->count(3)->create();
+
+    $response = $this->post(route('review-runs.bulk-store'), ['pull_request_ids' => [$third->id, $first->id, $second->id]]);
+
+    $response->assertRedirect()->assertSessionHas(
+        'success',
+        'AI reviews started for 3 pull requests. Claude reviews them one at a time in the background.',
+    );
+    expect(ReviewRun::query()->orderBy('id')->pluck('pull_request_id')->all())->toBe([$third->id, $first->id, $second->id])
+        ->and(ReviewRun::query()->pluck('status')->unique()->all())->toBe([AiTaskStatus::Queued]);
+    Queue::assertPushedOn('reviews', RunPullRequestReview::class);
+    Queue::assertPushed(RunPullRequestReview::class, 3);
+});
+
+it('leaves the pull requests that already have an AI review running out of a bulk review, and says so', function () {
+    Queue::fake([RunPullRequestReview::class]);
+    onboardedAccount();
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $running = ReviewRun::factory()->running()->create();
+    $pullRequest = PullRequest::factory()->create();
+
+    $response = $this->post(route('review-runs.bulk-store'), ['pull_request_ids' => [$running->pull_request_id, $pullRequest->id]]);
+
+    $response->assertSessionHas('success', 'AI review started for 1 pull request. 1 already had one running.');
+    expect(ReviewRun::count())->toBe(2)
+        ->and($pullRequest->reviewRuns()->count())->toBe(1);
+    Queue::assertPushed(RunPullRequestReview::class, 1);
+});
+
+it('says so when every pull request in a bulk review already has an AI review running', function () {
+    Queue::fake([RunPullRequestReview::class]);
+    onboardedAccount();
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $runs = ReviewRun::factory()->queued()->count(2)->create();
+
+    $this->post(route('review-runs.bulk-store'), ['pull_request_ids' => $runs->pluck('pull_request_id')->all()])
+        ->assertSessionHas('success', 'Those pull requests already have AI reviews running.');
+
+    $this->post(route('review-runs.bulk-store'), ['pull_request_ids' => [$runs->first()->pull_request_id]])
+        ->assertSessionHas('success', 'That pull request already has an AI review running.');
+
+    expect(ReviewRun::count())->toBe(2);
+    Queue::assertNothingPushed();
+});
+
+it('skips pull requests that are gone by the time a bulk review starts', function () {
+    Queue::fake([RunPullRequestReview::class]);
+    onboardedAccount();
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $pullRequest = PullRequest::factory()->create();
+
+    $this->post(route('review-runs.bulk-store'), ['pull_request_ids' => [$pullRequest->id, 999999]])
+        ->assertSessionHas('success', 'AI review started for 1 pull request.');
+
+    $this->post(route('review-runs.bulk-store'), ['pull_request_ids' => [999999]])
+        ->assertSessionHas('error', 'Those pull requests are no longer listed. Sync with GitHub and try again.');
+
+    expect(ReviewRun::count())->toBe(1);
+});
+
+it('asks the user to connect Claude before running a bulk review', function () {
+    Queue::fake([RunPullRequestReview::class]);
+    onboardedAccount();
+    $pullRequest = PullRequest::factory()->create();
+
+    $this->post(route('review-runs.bulk-store'), ['pull_request_ids' => [$pullRequest->id]])
+        ->assertSessionHas('error', 'Connect Claude in Settings → Claude to run AI reviews.');
+
+    expect(ReviewRun::count())->toBe(0);
+    Queue::assertNothingPushed();
+});
+
+it('needs at least one pull request for a bulk review', function (mixed $pullRequestIds) {
+    onboardedAccount();
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+
+    $this->post(route('review-runs.bulk-store'), ['pull_request_ids' => $pullRequestIds])
+        ->assertSessionHasErrors('pull_request_ids');
+
+    expect(ReviewRun::count())->toBe(0);
+})->with([
+    'none' => [[]],
+    'not a list' => ['all'],
+]);
