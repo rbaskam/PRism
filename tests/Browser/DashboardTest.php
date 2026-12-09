@@ -1,13 +1,17 @@
 <?php
 
 use App\Actions\RecordReviewResult;
+use App\Enums\AiTaskStatus;
+use App\Enums\ClaudeAuthMode;
 use App\Enums\FindingSeverity;
+use App\Jobs\RunPullRequestReview;
 use App\Models\CodeQuestion;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\ReviewFinding;
 use App\Models\ReviewRun;
 use App\Services\AppSettings;
+use Illuminate\Support\Facades\Queue;
 use Tests\Browser\Support\FakeGithub;
 
 /**
@@ -641,6 +645,64 @@ it('says on the list, the repository and the pull request that Claude is reviewi
             '[...document.querySelectorAll("[data-ai-reviews-running]")].map((badge) => badge.textContent.trim()).sort()',
             ['AI review queued', 'AI review running'],
         )
+        ->assertNoJavaScriptErrors();
+});
+
+it('reviews several pull requests with AI at once, leaving out the ones Claude is already reviewing', function () {
+    Queue::fake([RunPullRequestReview::class]);
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    githubWithPullRequestsForOctocat();
+    syncFromGithub();
+    $alreadyReviewing = ReviewRun::factory()->running()->for(PullRequest::firstWhere('number', 102))->create();
+
+    $page = clickOnce(visit('/'), 'button[title="Select pull requests to review them with AI"]')
+        ->assertSeeIn('[data-selection-bar]', 'Select all 6, or pick pull requests to review with AI');
+
+    clickOnce($page, '[aria-label="Select #101 Add rate limiting"]');
+    // Clicking anywhere on a row that isn't a link or a button selects it instead of opening it.
+    clickOnce($page, '[data-pull-request-row]:has-text("Fix login redirect") time')
+        ->assertAttribute('[data-pull-request-row]:has-text("Fix login redirect")', 'data-selected', 'true')
+        ->assertSeeIn('[data-selection-bar]', '2 of 6 selected');
+
+    clickOnce($page, 'internal:role=button[name="Review 2 with AI"s]')
+        ->assertSee('Review 2 pull requests with AI?')
+        ->assertSeeIn('[data-bulk-review-list] li:has-text("Fix login redirect")', 'Already reviewing')
+        ->assertSee('1 already has an AI review running and is left out.');
+
+    trackRequests($page);
+    clickOnce($page, 'internal:role=button[name="Start 1 review"s]');
+    waitForRequests($page);
+
+    $page->assertSee('AI review started for 1 pull request.')
+        ->assertMissing('[data-selection-bar]')
+        ->assertMissing('[aria-label="Select #101 Add rate limiting"]')
+        ->assertSeeIn('[data-pull-request-row]:has-text("Add rate limiting")', 'AI review queued')
+        ->assertNoJavaScriptErrors();
+
+    expect(PullRequest::firstWhere('number', 101)->reviewRuns()->sole()->status)->toBe(AiTaskStatus::Queued)
+        ->and(PullRequest::firstWhere('number', 102)->reviewRuns()->sole()->is($alreadyReviewing))->toBeTrue();
+    Queue::assertPushed(RunPullRequestReview::class, 1);
+});
+
+it('selects every pull request in a repository from its heading, and asks you to connect Claude before reviewing them', function () {
+    githubWithPullRequestsForOctocat();
+    syncFromGithub();
+
+    $page = clickOnce(visit('/'), '#group-by-repository');
+    clickOnce($page, 'button[title="Select pull requests to review them with AI"]');
+    clickOnce($page, '[aria-label="Select every pull request in acme/api"]')
+        ->assertSeeIn('[data-selection-bar]', '3 of 6 selected')
+        ->assertAttribute('[aria-label="Select every pull request in acme/api"]', 'data-state', 'checked')
+        ->assertAttribute('#select-all-pull-requests', 'data-state', 'indeterminate')
+        ->assertVisible('[data-selection-bar] button[disabled]:has-text("Review with AI")');
+
+    clickOnce($page, '[aria-label="Select #103 Upgrade Laravel"]')
+        ->assertAttribute('[aria-label="Select every pull request in acme/api"]', 'data-state', 'indeterminate')
+        ->assertSeeIn('[data-selection-bar]', '2 of 6 selected');
+
+    clickOnce($page, '[data-selection-bar] >> internal:role=button[name="Cancel"s]')
+        ->assertMissing('[data-selection-bar]')
+        ->assertMissing('[aria-label="Select every pull request in acme/api"]')
         ->assertNoJavaScriptErrors();
 });
 

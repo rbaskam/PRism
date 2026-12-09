@@ -6,6 +6,7 @@ import SnoozeMenu from '@/components/pull-requests/SnoozeMenu.vue';
 import UnseenFindingsDot from '@/components/pull-requests/UnseenFindingsDot.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     attentionStyles,
     checksLabel,
@@ -46,11 +47,20 @@ const props = withDefaults(
         pullRequest: PullRequest;
         /** Hide the repository name when the list is already scoped to one repository. */
         showRepository?: boolean;
+        /** Show a checkbox, and toggle it when the row is clicked instead of opening the pull request. */
+        selectable?: boolean;
+        selected?: boolean;
     }>(),
     {
         showRepository: true,
+        selectable: false,
+        selected: false,
     },
 );
+
+const emit = defineEmits<{
+    'update:selected': [selected: boolean];
+}>();
 
 const MAX_VISIBLE_LABELS = 3;
 
@@ -130,12 +140,19 @@ const visibleLabels = computed(() =>
 const hiddenLabels = computed(() => props.pullRequest.labels.slice(MAX_VISIBLE_LABELS));
 
 /**
- * The whole row opens the pull request, except clicks on links/buttons inside it or when the user is selecting text.
+ * The whole row opens the pull request, or selects it while the list is selecting, except clicks on links/buttons
+ * inside it or when the user is selecting text.
  */
 function visitPullRequest(event: MouseEvent): void {
     const target = event.target instanceof Element ? event.target : null;
 
     if (event.defaultPrevented || target?.closest('a, button') || window.getSelection()?.toString()) {
+        return;
+    }
+
+    if (props.selectable) {
+        emit('update:selected', !props.selected);
+
         return;
     }
 
@@ -165,12 +182,22 @@ const hasStatusBadges = computed(
                 'group flex cursor-pointer flex-col gap-x-4 gap-y-2 border-l-[3px] py-3 pr-4 pl-3 transition-colors focus-within:bg-accent/50 hover:bg-accent/50 sm:flex-row sm:pl-4',
                 keyboardFocusClass,
                 style.border,
-                pullRequest.attention === 'awaiting' && !pullRequest.snoozed_until && 'bg-red-500/3 dark:bg-red-500/6',
+                selected
+                    ? 'bg-primary/5 hover:bg-primary/10'
+                    : pullRequest.attention === 'awaiting' && !pullRequest.snoozed_until && 'bg-red-500/3 dark:bg-red-500/6',
             )
         "
+        :data-selected="selectable ? selected : undefined"
         @click="visitPullRequest"
     >
         <div class="flex min-w-0 flex-1 gap-3">
+            <Checkbox
+                v-if="selectable"
+                class="mt-1.5"
+                :checked="selected"
+                :aria-label="`Select #${pullRequest.number} ${pullRequest.title}`"
+                @update:checked="(checked: boolean | 'indeterminate') => emit('update:selected', checked === true)"
+            />
             <Avatar class="mt-0.5 h-8 w-8 text-[10px]">
                 <AvatarImage v-if="pullRequest.author_avatar_url" :src="pullRequest.author_avatar_url" :alt="pullRequest.author_login ?? ''" />
                 <AvatarFallback>{{ authorInitials }}</AvatarFallback>

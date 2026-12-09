@@ -48,6 +48,11 @@ export function startReviewRun(pullRequestId: number, options: VisitOptions = {}
     router.post(route('pull-requests.review-runs.store', { pullRequest: pullRequestId }), {}, pageVisit(options));
 }
 
+/** Queues AI reviews of several pull requests, e.g. the ones selected in a list. Claude reviews them in this order. */
+export function startReviewRuns(pullRequestIds: number[], options: VisitOptions = {}): void {
+    router.post(route('review-runs.bulk-store'), { pull_request_ids: pullRequestIds }, { preserveScroll: true, preserveState: true, ...options });
+}
+
 /** Stops an AI review that hasn't finished. */
 export function cancelReviewRun(reviewRunId: number, options: VisitOptions = {}): void {
     router.post(route('review-runs.cancel', { reviewRun: reviewRunId }), {}, pageVisit(options));
