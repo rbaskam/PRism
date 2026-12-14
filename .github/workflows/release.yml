@@ -192,6 +192,12 @@ jobs:
           SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
         run: |
           if [ -z "$SIGNING_CERTIFICATE" ]; then
+            # An empty secret reads the same as a missing one, and the base64 of an empty file is empty: that is
+            # what a .p12 export that failed leaves behind. A password without a certificate gives it away.
+            if [ -n "$SIGNING_CERTIFICATE_PASSWORD" ]; then
+              echo "::error::The CSC_KEY_PASSWORD secret is set, but the CSC_LINK secret is empty or missing. Was the .p12 file empty when it was added? See \"Signing the macOS app\" in the README."
+              exit 1
+            fi
             echo "The repository has no signing certificate (the CSC_LINK secret), so the app is signed ad hoc."
             exit 0
           fi

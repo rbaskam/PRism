@@ -24,6 +24,10 @@ yarn-error.log
 /.vscode
 /.zed
 
+# Code-signing certificates never belong in the project: see "Signing the macOS app" in the README
+*.p12
+*.pfx
+
 # NativePHP build output and local app data
 /nativephp
 /database/nativephp.sqlite*

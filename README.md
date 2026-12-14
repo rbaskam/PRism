@@ -384,20 +384,32 @@ extendedKeyUsage = critical, codeSigning
 subjectKeyIdentifier = hash
 EOF
 /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config openssl.cnf -keyout key.pem -out certificate.pem
+```
+
+- `CN` is the certificate's name. Anyone can read it in the app's signature, so use the app's name, not your own.
+- `-days 3650` makes it valid for ten years. Once it expires the build can't sign with it, and the next release needs a new certificate.
+- `/usr/bin/openssl` is the one that comes with macOS. Use it: macOS can't open a `.p12` file made by OpenSSL 3 (Homebrew's, for one), and the build then stops, saying the password is wrong.
+
+Pack the certificate and its key into a `.p12` file. Run this command by itself, not pasted together with the next ones: it asks twice for a new password to protect the file, and would take the lines that follow for it.
+
+```bash
 /usr/bin/openssl pkcs12 -export -inkey key.pem -in certificate.pem -name "PRism" -out certificate.p12
 ```
 
-- `CN` and `-name` are the certificate's name. Anyone can read it in the app's signature, so use the app's name, not your own.
-- `-days 3650` makes it valid for ten years. Once it expires the build can't sign with it, and the next release needs a new certificate.
-- The last command asks for a password to protect `certificate.p12`.
-- `/usr/bin/openssl` is the one that comes with macOS. Use it: macOS can't open a `.p12` file made by OpenSSL 3 (Homebrew's, for one), and the build then stops, saying the password is wrong.
+Check the file before you use it. When the two passwords differ, or the command is interrupted, it leaves an empty `certificate.p12` behind. This asks for the password again and answers `MAC verified OK`:
+
+```bash
+/usr/bin/openssl pkcs12 -in certificate.p12 -noout
+```
 
 Then give the certificate to the Release workflow as two repository secrets, the `.p12` file base64 encoded and its password. The second command asks for the password:
 
 ```bash
-base64 -i certificate.p12 | gh secret set CSC_LINK --repo <owner>/<repository>
+test -s certificate.p12 && base64 -i certificate.p12 | gh secret set CSC_LINK --repo <owner>/<repository>
 gh secret set CSC_KEY_PASSWORD --repo <owner>/<repository>
 ```
+
+GitHub stores an empty secret without complaining, and the workflow reads an empty `CSC_LINK` as no certificate, so it stops the macOS build when the password is there and the certificate is not.
 
 Keep `certificate.p12` and its password somewhere safe, such as a password manager, and delete the folder. GitHub never shows a secret again, and a lost certificate can only be replaced by a new one. Never put the file in the project folder or commit it.
 
