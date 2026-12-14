@@ -54,3 +54,15 @@ it('shows what is new only after an update, not on a fresh install', function ()
 
     expect($updates->unseenVersion())->toBeNull();
 });
+
+it('installs updates by itself only as an installed copy built with the updater', function (bool $builtWithUpdater, bool $runsInDesktopApp, string $environment, bool $installsUpdates) {
+    config(['nativephp.updater.enabled' => $builtWithUpdater, 'nativephp-internal.running' => $runsInDesktopApp]);
+    app()->detectEnvironment(fn (): string => $environment);
+
+    expect(app(UpdateChecker::class)->installsUpdates())->toBe($installsUpdates);
+})->with([
+    'an installed copy built with the updater' => [true, true, 'production', true],
+    'an installed copy built without it' => [false, true, 'production', false],
+    'the desktop app run from source' => [true, true, 'local', false],
+    'the web version' => [true, false, 'production', false],
+]);

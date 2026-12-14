@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\ReviewRun;
 use App\Services\AppLock;
 use App\Services\AppSettings;
+use App\Services\UpdateChecker;
 use Tests\Browser\Support\FakeGithub;
 
 beforeEach(function () {
@@ -242,6 +243,30 @@ it('shows the version and the changelog', function () {
         ->assertSee('Changelog')
         ->assertNoJavaScriptErrors();
 });
+
+it('says how a new version gets installed', function (bool $installsUpdates, string $explanation) {
+    config(['prism.version' => '1.2.3']);
+    // Only an installed copy of the desktop app installs updates, and a browser test can't be one.
+    $updates = Mockery::mock(UpdateChecker::class, [app(AppSettings::class)])->makePartial();
+    $updates->shouldReceive('installsUpdates')->andReturn($installsUpdates);
+    app()->instance(UpdateChecker::class, $updates);
+    app(AppSettings::class)->set(UpdateChecker::LATEST_RELEASE, [
+        'version' => '1.3.0',
+        'name' => 'v1.3.0',
+        'url' => 'https://example.com/releases/v1.3.0',
+        'download_url' => 'https://example.com/PRism-1.3.0-setup.exe',
+        'notes' => '',
+        'published_at' => null,
+    ]);
+
+    visit('/settings/about')
+        ->assertSee('Version 1.3.0 is available')
+        ->assertSee($explanation)
+        ->assertNoJavaScriptErrors();
+})->with([
+    'a copy that installs updates' => [true, 'downloads this version in the background and installs it when you quit'],
+    'a copy that does not' => [false, 'Install the new version over this one'],
+]);
 
 it('marks Settings in the header and the section in the settings menu as the current page on every settings page', function () {
     visit('/settings/notifications')

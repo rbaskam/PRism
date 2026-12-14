@@ -196,11 +196,16 @@ php artisan native:build mac arm64      # or: mac x64 | mac all | win x64 ; --pu
   - `NATIVEPHP_APP_ID` (the default `com.nativephp.app` must change).
   - `NATIVEPHP_APP_VERSION` (drives migrations).
   - `APP_NAME` (product name and userData dir).
-  - Optional: `NATIVEPHP_APP_AUTHOR`, `NATIVEPHP_DEEPLINK_SCHEME`, `NATIVEPHP_UPDATER_ENABLED` (default true; the provider defaults to `spaces`).
+  - Optional: `NATIVEPHP_APP_AUTHOR`, `NATIVEPHP_DEEPLINK_SCHEME`, `NATIVEPHP_UPDATER_ENABLED` (default false, see "Apps that install their own updates" below).
 - **`.env` in the build:** it is copied into the build, then every key matching `cleanup_env_keys` (Str::is patterns) is removed. That includes `APP_KEY` (see "Signed events" above), `GITHUB_*`, `AWS_*`, `AZURE_*`, `DO_SPACES_*`, `*_SECRET`, `BIFROST_*` and `NATIVEPHP_APPLE_*`, plus all comments.
 - **Forced log settings in builds:** `LOG_STACK=daily`, `LOG_DAILY_DAYS=3`, `LOG_LEVEL=warning`, so `Log::info` is dropped.
 - **Hooks:** add `'npm run build'` to `nativephp.prebuild` (runs in base_path, 300s timeout) so `public/build` exists. Use `postbuild` for cleanup. A prebuild command that fails does not stop the build: NativePHP prints the error and carries on.
 - **Signing:** `NATIVEPHP_APPLE_ID`, `NATIVEPHP_APPLE_ID_PASS`, `NATIVEPHP_APPLE_TEAM_ID` (notarization). Azure Trusted Signing env vars for Windows.
+- **Apps that install their own updates** (`nativephp.updater`, electron-updater):
+  - With `NATIVEPHP_UPDATER_ENABLED=true` the build embeds `app-update.yml` in the app and writes `latest.yml` / `latest-mac.yml` beside the installers. At launch the shell runs `checkForUpdatesAndNotify()`: it reads that file from the latest GitHub release, downloads the installer in the background and installs it on quit. It looks only at launch, so `App\Jobs\CheckForUpdates` asks it again (`AutoUpdater::checkForUpdates()`) when it finds a release. Nothing happens under `native:run`.
+  - The provider is `github`, with the owner and repository taken from `prism.repository` (`AppServiceProvider`). `GITHUB_*` is stripped from the built `.env`, which is fine: the running app reads `app-update.yml`, and from config only `nativephp.updater.enabled`.
+  - **macOS needs a certificate.** Squirrel.Mac checks the update against the running app's designated requirement. For an ad hoc signed app that is its own `cdhash`, which no other build has, so the update is downloaded and then refused ("code failed to satisfy specified code requirement(s)"). Reproduce the check with `codesign --verify --deep --strict -R='<requirement of the running app, from codesign -d -r->' New.app`. Windows has no such check for an unsigned app.
+  - So the Release workflow sets `NATIVEPHP_UPDATER_ENABLED=true` for Windows, and for macOS only when the `CSC_LINK` secret exists, and fails the build when `latest*.yml` or `app-update.yml` is missing. Every release after the first self-updating one must carry those files.
 - **macOS builds without a certificate:**
   - electron-builder leaves the app unsigned unless its config asks for the identity `-` (ad hoc). Nothing in the build fails, and on Apple Silicon macOS reports a downloaded copy of an unsigned app as "damaged". That is how 0.28.0 shipped.
   - The prebuild command `php artisan prism:prepare-desktop-build` adds that identity to the Electron project's `electron-builder.mjs`, and the entitlement an ad hoc signed app needs to `build/entitlements.mac.plist`.

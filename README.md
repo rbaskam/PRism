@@ -167,7 +167,8 @@ If you review code in several repositories, or you're a tech lead whose team is 
 ### Updates and what's new
 
 - PRism checks its GitHub releases for new versions every six hours, or when you click **Check for updates** in Settings → About, and shows **Update available** in the sidebar.
-- **Download** picks the right installer for your computer. Install it over the old version; your data and settings are kept.
+- **On Windows, PRism installs new versions by itself.** It downloads the update in the background and installs it when you quit, so you have the new version the next time you open PRism. Versions up to 0.29.0 can't do this: install the next one yourself, and it takes over from there.
+- **On macOS, you install new versions yourself for now.** **Download** picks the right installer for your Mac. Install it over the old version; your data and settings are kept. macOS only lets an app replace itself when it is signed with a developer certificate, which PRism's releases don't have yet.
 - A **What's new** note appears after you update, and Settings → About has the full changelog and a link to report an issue.
 
 ## Privacy and security
@@ -198,7 +199,7 @@ Download the latest installer from [Releases](https://github.com/rbaskam/PRism/r
   Until you do, Spotlight shows PRism with a 🚫 symbol. The downloaded `.dmg` itself always shows macOS's generic disk image icon.
 - **Windows:** run the installer. If SmartScreen warns about an unknown publisher, choose **More info → Run anyway**.
 
-PRism checks GitHub for new releases. When one is available it shows **Update available** in the sidebar. Install the new version over the old one; your data and settings are kept.
+PRism checks GitHub for new releases. When one is available it shows **Update available** in the sidebar. On Windows, PRism downloads it and installs it when you quit. On macOS, install the new version over the old one. Either way, your data and settings are kept.
 
 ### What you need
 
@@ -381,6 +382,19 @@ When you ask for a certificate and the build finds none it can use (it has expir
 bash .github/scripts/check-macos-signature.sh nativephp/electron/dist/mac/*.app nativephp/electron/dist/mac-arm64/*.app
 ```
 
+### Apps that install their own updates
+
+An app built with `NATIVEPHP_UPDATER_ENABLED=true` in `.env` installs new releases by itself. When it starts, and when its six-hourly check finds a new version, it reads the latest release of the repository in `PRISM_REPOSITORY` (default `rbaskam/PRism`), downloads the new version in the background and installs it when the user quits.
+
+The setting is off by default, because it doesn't work in every build. The Release workflow turns it on where it does:
+
+- **Windows:** always.
+- **macOS:** only when the app is signed with a certificate (see [Signing the macOS app](#signing-the-macos-app)). macOS installs an update only when it carries the same signature as the app that is running, and an ad hoc signature is different in every build. An ad hoc signed app with the setting on downloads each update and then refuses to install it. So leave it off for a macOS build without a certificate.
+
+A build with the setting on writes `latest.yml` (Windows) or `latest-mac.yml` (macOS) beside the installers. Running copies find the update through that file, so every release needs it, together with the `.exe` (Windows), the `.zip` files (macOS) and the `.blockmap` files. The Release workflow attaches them all, and stops before publishing when a build that should have them doesn't.
+
+Leave the setting off for a copy you build for yourself with your own changes: with it on, the copy replaces itself with the next official release.
+
 ## Contributing
 
 Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to report issues, set up your fork, work with an AI coding agent, and what a pull request needs: tests (coverage stays at 80% or more), a changelog entry, and the design rules for light, dark and accent colours. Report security problems privately, as described in [SECURITY.md](SECURITY.md).
@@ -393,12 +407,12 @@ AI coding agents get the same rules from [AGENTS.md](AGENTS.md) and the skills i
 - **Merging into `main`** runs CI again. When it passes, the [Release](.github/workflows/release.yml) workflow builds a release, if `## [Unreleased]` in the changelog has entries:
   1. Works out the next version: `### Removed` or `BREAKING` bumps major, `### Added`/`### Changed`/`### Deprecated` bump minor, anything else bumps patch.
   2. Moves those entries into a new version section, commits `chore(release): vX.Y.Z` and tags `vX.Y.Z`.
-  3. Runs `php artisan native:build` on GitHub's macOS and Windows machines. This is the same command as building locally, so the installers are identical.
-  4. Checks that the macOS apps are signed in a way macOS accepts. If they aren't, the release stays a draft.
+  3. Runs `php artisan native:build` on GitHub's macOS and Windows machines. This is the same command as building locally, so the installers are identical. The one difference is that the workflow builds [apps that install their own updates](#apps-that-install-their-own-updates): the Windows app always, the macOS app when the repository has a signing certificate.
+  4. Checks that the macOS apps are signed in a way macOS accepts, and that an app built to install updates comes with the files for it. If not, the release stays a draft.
   5. Publishes the GitHub release with the installers attached.
 - **Once a day** the [Download stats](.github/workflows/download-stats.yml) workflow records how many times each file of each release has been downloaded, on the [`download-stats`](https://github.com/rbaskam/PRism/tree/download-stats) branch. GitHub only reports a running total, so this is what shows how downloads change over time.
 
-To rebuild the installers for an existing version, run the **Release** workflow manually (Actions → Release → Run workflow) and enter the version, for example `0.28.1`. The macOS installers of versions before 0.28.1 can't be rebuilt this way: those versions don't have the signature check the workflow runs.
+To rebuild the installers for an existing version, run the **Release** workflow manually (Actions → Release → Run workflow) and enter the version, for example `0.28.1`. The macOS installers of versions before 0.28.1 can't be rebuilt this way: those versions don't have the signature check the workflow runs. A version from before PRism could install its own updates (0.29.0 and earlier) is rebuilt as it was released, without that.
 
 ### One-time repository setup
 
@@ -417,13 +431,12 @@ If you'd rather release from your own machines, `php artisan native:publish` bui
 
 ```bash
 NATIVEPHP_UPDATER_ENABLED=true
-NATIVEPHP_UPDATER_PROVIDER=github
-GITHUB_OWNER=rbaskam
-GITHUB_REPO=PRism
 GITHUB_TOKEN=github_pat_…              # fine-grained token for this repository with Contents: read and write
 ```
 
-NativePHP removes every `GITHUB_*` key from the `.env` it bundles into the app, so the token never ships. Then:
+NativePHP removes every `GITHUB_*` key from the `.env` it bundles into the app, so the token never ships.
+
+`native:publish` only works with `NATIVEPHP_UPDATER_ENABLED=true`, which also makes the app [install its own updates](#apps-that-install-their-own-updates). That is right on Windows, and on a Mac that signs with a certificate. On a Mac without one, leave the setting off, build with `php artisan native:build mac all` and attach the files yourself: `gh release upload "v$version" nativephp/electron/dist/*.dmg nativephp/electron/dist/*.zip nativephp/electron/dist/*.blockmap`. Then:
 
 1. Cut the version through a pull request: on a branch, run `php artisan changelog release "$(php artisan changelog next-version)"`, commit and merge it.
 2. Set `NATIVEPHP_APP_VERSION` in `.env` to that version and run `php artisan native:publish mac` on a Mac (Apple Silicon and Intel) and `php artisan native:publish win` on Windows.
@@ -440,6 +453,7 @@ Optional settings in `.env`:
 | --- | --- |
 | `GH_OAUTH_CLIENT_ID` | Client ID of a GitHub OAuth App with device flow enabled. It adds "Sign in with GitHub" to onboarding. |
 | `PRISM_REPOSITORY` | The repository releases are read from (default `rbaskam/PRism`). |
+| `NATIVEPHP_UPDATER_ENABLED` | `true` builds an app that installs new releases by itself (default `false`). See [Apps that install their own updates](#apps-that-install-their-own-updates). |
 | `NATIVEPHP_APP_ID` | The app's bundle identifier. |
 
 ## Licence

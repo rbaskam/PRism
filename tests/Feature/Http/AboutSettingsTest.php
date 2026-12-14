@@ -4,6 +4,7 @@ use App\Services\AppSettings;
 use App\Services\UpdateChecker;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
+use Native\Desktop\Facades\QueueWorker;
 
 beforeEach(function () {
     Http::preventStrayRequests();
@@ -44,6 +45,25 @@ it('shows the running version, the last update check and the changelog', functio
         ->where('releases.0.notes', "### Added\n\n- Dark mode")
         ->where('unreleased', "### Fixed\n\n- Coming soon"));
 });
+
+it('says whether this copy installs new versions by itself', function (bool $builtWithUpdater) {
+    config([
+        'nativephp.updater.enabled' => $builtWithUpdater,
+        'nativephp-internal.running' => true,
+        'nativephp-internal.secret' => 'test-native-secret',
+    ]);
+    app()->detectEnvironment(fn (): string => 'production');
+    QueueWorker::fake();
+
+    $response = $this->withHeader('X-NativePHP-Secret', 'test-native-secret')->get(route('settings.about'));
+
+    $response->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('settings/About')
+        ->where('installsUpdates', $builtWithUpdater));
+})->with([
+    'a copy built with the updater' => [true],
+    'a copy built without it' => [false],
+]);
 
 it('tells the user what checking for updates found', function (array $githubResponse, int $status, string $message) {
     Http::fake(['api.github.com/repos/acme/prism/releases/latest' => Http::response($githubResponse, $status)]);

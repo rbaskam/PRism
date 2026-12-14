@@ -47,6 +47,8 @@ class AppServiceProvider extends ServiceProvider
             config(['session.lifetime' => self::DESKTOP_SESSION_MINUTES]);
         }
 
+        $this->findUpdatesWhereTheAppIsReleased();
+
         $this->app->bind(GithubClient::class, fn (): GithubClient => new GithubClient(
             GithubAccount::current()->token ?? '',
         ));
@@ -85,6 +87,21 @@ class AppServiceProvider extends ServiceProvider
             false,
             report: false,
         ) ? false : null);
+    }
+
+    /**
+     * A build with the updater enabled (see `updater` in config/nativephp.php) is told where its updates come from.
+     * That is the GitHub repository the app is released from, the one Settings → About reads releases from, unless
+     * the build names another.
+     */
+    private function findUpdatesWhereTheAppIsReleased(): void
+    {
+        [$owner, $repository] = array_pad(explode('/', (string) config('prism.repository'), 2), 2, null);
+
+        config([
+            'nativephp.updater.providers.github.owner' => config('nativephp.updater.providers.github.owner') ?: $owner,
+            'nativephp.updater.providers.github.repo' => config('nativephp.updater.providers.github.repo') ?: $repository,
+        ]);
     }
 
     /**

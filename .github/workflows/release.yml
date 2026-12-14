@@ -148,13 +148,31 @@ jobs:
           composer dump-autoload --no-dev --optimize
           npm ci
 
+      # The released app installs new releases by itself where that works. On Windows it always does. macOS only
+      # installs an update that carries the same signature as the running app, and an app without a certificate is
+      # signed ad hoc, which no other build matches: it would download every update and then refuse it. So the
+      # macOS app installs updates only when it is built with a certificate.
+      # A version from before PRism could install updates has no update provider in its .env.example. It is
+      # rebuilt as it was released, without the updater.
+      # PRISM_REPOSITORY is where the app looks for new releases: the repository that builds it.
       - name: Prepare the app environment
+        id: environment
+        env:
+          SIGNING_CERTIFICATE: ${{ secrets.CSC_LINK }}
         run: |
           cp .env.example .env
           php artisan key:generate
+          updates=false
+          if grep -q '^NATIVEPHP_UPDATER_PROVIDER=github' .env.example; then
+            if [ "${{ matrix.os }}" != "mac" ] || [ -n "$SIGNING_CERTIFICATE" ]; then
+              updates=true
+            fi
+          fi
+          echo "updates=${updates}" >> "$GITHUB_OUTPUT"
+          export UPDATES="$updates"
           # shellcheck disable=SC2016 # the single-quoted PHP is intentional
-          php -r '$env = file_get_contents(".env"); $env = preg_replace("/^NATIVEPHP_APP_VERSION=.*$/m", "NATIVEPHP_APP_VERSION=".getenv("VERSION"), $env); $env = preg_replace("/^APP_ENV=.*$/m", "APP_ENV=production", $env); $env = preg_replace("/^APP_DEBUG=.*$/m", "APP_DEBUG=false", $env); file_put_contents(".env", $env);'
-          grep NATIVEPHP_APP_VERSION .env
+          php -r '$env = file_get_contents(".env"); $env = preg_replace("/^NATIVEPHP_APP_VERSION=.*$/m", "NATIVEPHP_APP_VERSION=".getenv("VERSION"), $env); $env = preg_replace("/^APP_ENV=.*$/m", "APP_ENV=production", $env); $env = preg_replace("/^APP_DEBUG=.*$/m", "APP_DEBUG=false", $env); $env = preg_replace("/^NATIVEPHP_UPDATER_ENABLED=.*$/m", "NATIVEPHP_UPDATER_ENABLED=".getenv("UPDATES"), $env); $env = rtrim($env)."\nPRISM_REPOSITORY=".getenv("GITHUB_REPOSITORY")."\n"; file_put_contents(".env", $env);'
+          grep -E '^(NATIVEPHP_APP_VERSION|NATIVEPHP_UPDATER_ENABLED|PRISM_REPOSITORY)=' .env
 
       # A Developer ID is optional. Add these secrets to sign and notarise the macOS app with one. Without
       # them the app is signed ad hoc (see App\Console\Commands\PrepareDesktopBuild) and macOS asks users to
@@ -189,6 +207,25 @@ jobs:
       - name: Check the macOS apps are signed
         if: matrix.os == 'mac'
         run: bash .github/scripts/check-macos-signature.sh nativephp/electron/dist/mac/*.app nativephp/electron/dist/mac-arm64/*.app
+
+      # A copy that installs updates finds the next one through the latest*.yml of the next release, and knows
+      # where to look from the app-update.yml inside it. Nothing in the build fails when either is missing, and
+      # copies would then stay on their version without saying why.
+      - name: Check the files for installing updates were built
+        if: steps.environment.outputs.updates == 'true'
+        run: |
+          shopt -s nullglob
+          feeds=(nativephp/electron/dist/latest*.yml)
+          settings=(nativephp/electron/dist/*/resources/app-update.yml nativephp/electron/dist/*/*.app/Contents/Resources/app-update.yml)
+          if [ ${#feeds[@]} -eq 0 ] || [ ${#settings[@]} -eq 0 ]; then
+            echo "::error::The app was built to install updates, but the build has no latest*.yml to publish or no app-update.yml inside the app"
+            ls -la nativephp/electron/dist || true
+            exit 1
+          fi
+          for file in "${feeds[@]}" "${settings[@]}"; do
+            echo "== ${file}"
+            cat "$file"
+          done
 
       - name: Attach the installers to the release
         env:

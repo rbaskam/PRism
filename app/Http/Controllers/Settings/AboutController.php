@@ -22,6 +22,7 @@ class AboutController extends Controller
             'currentVersion' => $updates->currentVersion(),
             'latestRelease' => $updates->latestRelease(),
             'updateAvailable' => $updates->updateIsAvailable(),
+            'installsUpdates' => $updates->installsUpdates(),
             'checkedAt' => $settings->get(UpdateChecker::CHECKED_AT),
             'repositoryUrl' => 'https://github.com/'.config('prism.repository'),
             'releases' => $changelog->releases(),
