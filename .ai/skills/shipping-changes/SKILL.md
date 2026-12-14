@@ -72,4 +72,4 @@ Use a Conventional Commit title (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`
 1. CI must pass before GitHub allows the merge, and runs again on `main`.
 2. The **Release** workflow reads `## [Unreleased]`, works out the next version, moves the entries into a new version section, commits `chore(release): vX.Y.Z`, tags it and creates a draft release.
 3. macOS (Apple Silicon + Intel) and Windows apps are built with `php artisan native:build` and attached to the release, which is then published.
-4. Running copies of PRism see the update in Settings → About and show "What's new" from the changelog after updating. Copies built to install updates (Windows, and macOS once it is signed with a certificate) download it and install it when the user quits.
+4. Running copies of PRism see the update in Settings → About and show "What's new" from the changelog after updating. Copies built to install updates (Windows, and macOS when the release is signed with the repository's certificate) download it and install it when the user quits.

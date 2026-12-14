@@ -12,7 +12,7 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ### Added
 
-- PRism for Windows installs new versions by itself. It downloads an update in the background, when it starts or when it finds one while it's open, and installs it when you quit, so you have the new version the next time you open PRism. Install this version yourself; it takes over from there. On a Mac you still download new versions from Settings → About: macOS only lets an app replace itself when it's signed with a developer certificate, which PRism's releases don't have yet.
+- PRism installs new versions by itself, on Windows and on a Mac. It downloads an update in the background, when it starts or when it finds one while it's open, and installs it when you quit, so you have the new version the next time you open PRism. Install this version yourself; it takes over from there. On a Mac, macOS still asks you to confirm the first launch of a version you install yourself (see "Install" in the README), but not of the ones PRism installs.
 
 ## [0.29.0] - 2026-12-09
 

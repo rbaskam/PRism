@@ -174,9 +174,102 @@ jobs:
           php -r '$env = file_get_contents(".env"); $env = preg_replace("/^NATIVEPHP_APP_VERSION=.*$/m", "NATIVEPHP_APP_VERSION=".getenv("VERSION"), $env); $env = preg_replace("/^APP_ENV=.*$/m", "APP_ENV=production", $env); $env = preg_replace("/^APP_DEBUG=.*$/m", "APP_DEBUG=false", $env); $env = preg_replace("/^NATIVEPHP_UPDATER_ENABLED=.*$/m", "NATIVEPHP_UPDATER_ENABLED=".getenv("UPDATES"), $env); $env = rtrim($env)."\nPRISM_REPOSITORY=".getenv("GITHUB_REPOSITORY")."\n"; file_put_contents(".env", $env);'
           grep -E '^(NATIVEPHP_APP_VERSION|NATIVEPHP_UPDATER_ENABLED|PRISM_REPOSITORY)=' .env
 
-      # A Developer ID is optional. Add these secrets to sign and notarise the macOS app with one. Without
-      # them the app is signed ad hoc (see App\Console\Commands\PrepareDesktopBuild) and macOS asks users to
-      # confirm opening it the first time.
+      # A self-signed certificate is enough for the macOS app to install its own updates, as long as every release
+      # is signed with the same one. But the build only signs with a certificate macOS calls valid for code
+      # signing, and a self-signed certificate is valid only on a Mac that was told to trust it. This machine is
+      # new for every build, so without this step the build would find no certificate it can use and leave the
+      # app unsigned.
+      # The trust is for this machine and for code signing only. A Mac that runs the app needs none of it: the
+      # app checks an update against its own signature, not against what that Mac trusts.
+      # A certificate somebody else issued, such as an Apple Developer ID, is valid already and is left as it is.
+      # Nothing here prints the certificate's name: a Developer ID carries its owner's.
+      # This is written out here, not in a script beside the others, so that rebuilding a version from before
+      # it existed gets it too: the scripts come from the version that is built, the workflow from main.
+      - name: Trust a self-signed signing certificate
+        if: matrix.os == 'mac'
+        env:
+          SIGNING_CERTIFICATE: ${{ secrets.CSC_LINK }}
+          SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_CERTIFICATE" ]; then
+            echo "The repository has no signing certificate (the CSC_LINK secret), so the app is signed ad hoc."
+            exit 0
+          fi
+          case "$SIGNING_CERTIFICATE" in
+            https://* | file://* | /* | '~/'*)
+              echo "::notice::CSC_LINK points to the certificate instead of holding it, so it can't be looked at here. A self-signed certificate must be given as the base64 of its .p12 file."
+              exit 0
+              ;;
+          esac
+
+          # Outside the checkout: the build packs the whole checkout into the app.
+          work="$(mktemp -d "${RUNNER_TEMP}/signing.XXXXXX")"
+          keychain="${work}/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          trap 'security delete-keychain "$keychain" > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
+
+          if ! printf '%s' "$SIGNING_CERTIFICATE" | tr -d '[:space:]' | base64 --decode > "${work}/certificate.p12" || [ ! -s "${work}/certificate.p12" ]; then
+            echo "::error::The CSC_LINK secret is not the base64 of a .p12 file."
+            exit 1
+          fi
+
+          # The same import the build does, into a keychain of its own that is deleted when this step ends.
+          security create-keychain -p "$keychain_password" "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          if ! security import "${work}/certificate.p12" -k "$keychain" -P "$SIGNING_CERTIFICATE_PASSWORD" -T /usr/bin/codesign; then
+            echo "::error::macOS can't open the certificate in the CSC_LINK secret. It must be the base64 of a .p12 file, with its password in CSC_KEY_PASSWORD. macOS also says the password is wrong for a .p12 file made by OpenSSL 3: make it with /usr/bin/openssl, the one that comes with macOS."
+            exit 1
+          fi
+
+          # Every certificate that came with its private key, by SHA-1 fingerprint, whether macOS calls it valid or not.
+          identities="$(security find-identity -p basic "$keychain" | grep -oE '[0-9A-F]{40}' | sort -u || true)"
+          if [ -z "$identities" ]; then
+            echo "::error::The .p12 file in the CSC_LINK secret holds no certificate together with its private key."
+            exit 1
+          fi
+
+          for identity in $identities; do
+            certificate="${work}/${identity}.pem"
+            security find-certificate -a -Z -p "$keychain" | awk -v wanted="$identity" '
+              $1 == "SHA-1" && $2 == "hash:" { found = ($3 == wanted) }
+              found && /^-----BEGIN CERTIFICATE-----/ { printing = 1 }
+              printing { print }
+              /^-----END CERTIFICATE-----/ { printing = 0; found = 0 }
+            ' > "$certificate"
+            if [ ! -s "$certificate" ]; then
+              echo "::error::Could not read the certificate ${identity} back from the keychain."
+              exit 1
+            fi
+
+            if [ "$(/usr/bin/openssl x509 -in "$certificate" -noout -subject_hash)" != "$(/usr/bin/openssl x509 -in "$certificate" -noout -issuer_hash)" ]; then
+              echo "The signing certificate ${identity} is not self-signed, so it is left as it is."
+              continue
+            fi
+
+            expires="$(/usr/bin/openssl x509 -in "$certificate" -noout -enddate | sed 's/^notAfter=//')"
+            sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$certificate"
+
+            # Not "grep -q": it stops reading at the first match, which can make the command before it fail.
+            if ! security find-identity -v -p codesigning "$keychain" | grep "$identity" > /dev/null; then
+              # macOS gives a reason for a code signing certificate, and doesn't list any other kind.
+              reason="$(security find-identity -p codesigning "$keychain" | grep "$identity" | sed -n 's/.*(\([^()]*\))[[:space:]]*$/\1/p' | head -n 1 || true)"
+              echo "::error::The self-signed certificate ${identity} is trusted on this machine now, but macOS still doesn't call it valid for code signing (${reason:-it was made without the code signing usage}). It is valid until ${expires}."
+              exit 1
+            fi
+
+            echo "The self-signed certificate ${identity} is trusted for code signing on this machine. It is valid until ${expires}."
+            echo "Copies of the app install an update only when it is signed with this same certificate."
+
+            # 90 days.
+            if ! /usr/bin/openssl x509 -in "$certificate" -noout -checkend 7776000 > /dev/null; then
+              echo "::warning::The signing certificate expires on ${expires}. Copies of the app signed with it won't install a release signed with a new certificate: their users install that one by hand."
+            fi
+          done
+
+      # A certificate is optional. Add the CSC_LINK and CSC_KEY_PASSWORD secrets to sign the macOS app with one:
+      # a self-signed certificate lets the app install its own updates, and a Developer ID, with the three
+      # notarising secrets, also opens without macOS asking users to confirm it the first time. Without a
+      # certificate the app is signed ad hoc (see App\Console\Commands\PrepareDesktopBuild).
       # Empty signing variables make electron-builder look for a certificate file at "", so they are
       # only exported when the secrets exist.
       # The Apple ID is for NativePHP, which notarises with the NATIVEPHP_ variables. It must not reach the build

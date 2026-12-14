@@ -12,9 +12,10 @@
 # For every app it checks that:
 #
 # 1. The signature is valid and covers the whole app, including the frameworks and helper apps inside it.
-# 2. An ad hoc signature with the hardened runtime, which is what a build without a Developer ID certificate gets,
-#    comes with the entitlement that lets the app and each of its helper apps load the app's own frameworks. Without
-#    it the app quits at launch (see App\Console\Commands\PrepareDesktopBuild).
+# 2. A signature with the hardened runtime and no Apple team, which is what a build gets without a certificate (ad hoc)
+#    or with a self-signed one, comes with the entitlement that lets the app and each of its helper apps load the app's
+#    own frameworks. Without it the app quits at launch (see App\Console\Commands\PrepareDesktopBuild). A Developer ID
+#    has a team, and its apps load their frameworks without the entitlement.
 set -euo pipefail
 
 library_validation="com.apple.security.cs.disable-library-validation"
@@ -40,38 +41,39 @@ for app in "$@"; do
         continue
     fi
 
-    # For example "adhoc,runtime" for an ad hoc signature, or "runtime" for a Developer ID.
-    flags="$(codesign --display --verbose=2 "$app" 2>&1 | sed -n 's/.*flags=[^(]*(\([^)]*\)).*/\1/p' | head -n 1)"
+    # For example "adhoc,runtime" for an ad hoc signature, or "runtime" for one made with a certificate.
+    details="$(codesign --display --verbose=2 "$app" 2>&1)"
+    flags="$(printf '%s\n' "$details" | sed -n 's/.*flags=[^(]*(\([^)]*\)).*/\1/p' | head -n 1)"
+    # A team's identifier for a Developer ID, "not set" for an ad hoc signature and for a self-signed certificate.
+    team="$(printf '%s\n' "$details" | sed -n 's/^TeamIdentifier=//p' | head -n 1)"
 
     case ",${flags}," in
-        *,adhoc,*)
-            case ",${flags}," in
-                *,runtime,*)
-                    loads_its_frameworks=1
-                    for code in "$app" "$app"/Contents/Frameworks/*.app; do
-                        # An app without helper apps leaves the pattern as it is.
-                        [ -d "$code" ] || continue
+        *,runtime,*)
+            if [ -z "$team" ] || [ "$team" = "not set" ]; then
+                loads_its_frameworks=1
+                for code in "$app" "$app"/Contents/Frameworks/*.app; do
+                    # An app without helper apps leaves the pattern as it is.
+                    [ -d "$code" ] || continue
 
-                        entitlements="$(codesign --display --entitlements - "$code" 2>&1 || true)"
-                        case "$entitlements" in
-                            *"$library_validation"*) ;;
-                            *)
-                                echo "::error::${code} is signed ad hoc with the hardened runtime, but without the ${library_validation} entitlement. The app would quit at launch."
-                                loads_its_frameworks=0
-                                ;;
-                        esac
-                    done
+                    entitlements="$(codesign --display --entitlements - "$code" 2>&1 || true)"
+                    case "$entitlements" in
+                        *"$library_validation"*) ;;
+                        *)
+                            echo "::error::${code} is signed with the hardened runtime and without an Apple team (ad hoc, or with a self-signed certificate), but without the ${library_validation} entitlement. The app would quit at launch."
+                            loads_its_frameworks=0
+                            ;;
+                    esac
+                done
 
-                    if [ "$loads_its_frameworks" -eq 0 ]; then
-                        failed=1
-                        continue
-                    fi
-                    ;;
-            esac
+                if [ "$loads_its_frameworks" -eq 0 ]; then
+                    failed=1
+                    continue
+                fi
+            fi
             ;;
     esac
 
-    echo "${app}: the signature is valid and covers the whole app (${flags:-no flags})"
+    echo "${app}: the signature is valid and covers the whole app (${flags:-no flags}, team ${team:-not set})"
 done
 
 exit "$failed"
