@@ -181,6 +181,7 @@ PRism is designed so that you stay in control of your code and your GitHub accou
 - **Code changes stay isolated.** Fix with Claude works only in separate git worktrees in PRism's own storage, never in your own checkout, and its changes are pushed only after you've reviewed and approved the diff.
 - **Secrets are encrypted.** Your GitHub token and Claude credentials are stored encrypted in the app's local database, with an encryption key unique to your installation. The app lock PIN is stored as a one-way hash. When PRism pushes, git gets your token from the environment, never from the command line.
 - **You control the cost.** AI reviews only run when you start them, unless you turn on automatic reviews, and you can set a maximum spend per review in Settings → Claude.
+- **Updates come only from this repository.** PRism downloads new versions from its GitHub releases, over HTTPS, and checks each download against the checksum published with that release. On macOS it installs an update only when it is signed with the same certificate as the copy you're running.
 
 ## Install
 
