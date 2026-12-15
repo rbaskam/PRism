@@ -58,3 +58,26 @@ it('finds nothing when the downloaded file is not named after a version', functi
 
     expect(app(DownloadedUpdate::class)->version())->toBeNull();
 });
+
+it('says whether the desktop shell is downloading a release right now', function (?int $lastWrittenSecondsAgo, bool $downloading) {
+    $this->folder = downloadedUpdate(fileName: null);
+
+    if ($lastWrittenSecondsAgo !== null) {
+        $unfinished = $this->folder.'/cache/prism-updater/pending/temp-PRism-0.2.0-arm64.zip';
+        File::put($unfinished, 'half the release');
+        touch($unfinished, time() - $lastWrittenSecondsAgo);
+    }
+
+    expect(app(DownloadedUpdate::class)->isDownloading())->toBe($downloading);
+})->with([
+    'a download that is still being written' => [5, true],
+    'a download that was cut off' => [600, false],
+    'no download' => [null, false],
+]);
+
+it('is not downloading when the updater has never downloaded anything', function () {
+    $this->folder = downloadedUpdate(fileName: null);
+    File::deleteDirectory($this->folder.'/cache');
+
+    expect(app(DownloadedUpdate::class)->isDownloading())->toBeFalse();
+});

@@ -10,6 +10,16 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Added
+
+- PRism asks when to install a new version once it has downloaded: **Restart now**, or **Later**, and it is installed when you quit. It asks once per version, and the sidebar and Settings → About keep offering the restart after that.
+- **Download and install new versions automatically** in Settings → About. It is on, as before. Turn it off and PRism only tells you a new version is out: you start the download yourself with **Download and install**, and PRism asks when to restart once it is ready.
+- **Download and install** in Settings → About, for a new version PRism has found but not downloaded yet. The page says while the version is downloading.
+
+### Fixed
+
+- **Check for updates** in Settings → About found a new version but did not start downloading it, so **Restart and install** only appeared after the next six-hourly check or the next time PRism started. It now starts the download straight away.
+
 ## [0.32.1] - 2026-12-15
 
 ### Fixed

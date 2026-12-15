@@ -6,13 +6,15 @@ import MarkdownText from '@/components/pull-request/MarkdownText.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { useExternalLink } from '@/composables/useExternalLink';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { timeAgo } from '@/lib/pull-requests';
 import { cn } from '@/lib/utils';
 import type { AppRelease, BreadcrumbItem, ChangelogVersion, SharedData } from '@/types';
-import { Head, router, usePage } from '@inertiajs/vue3';
+import { Head, router, usePage, usePoll } from '@inertiajs/vue3';
 import {
     ArrowUpCircle,
     Bug,
@@ -28,14 +30,18 @@ import {
     Tag,
     TriangleAlert,
 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
 const props = defineProps<{
     currentVersion: string;
     latestRelease: AppRelease | null;
     updateAvailable: boolean;
-    /** Whether this copy of the app downloads and installs new versions by itself. */
+    /** Whether this copy of the app can download and install new versions by itself. */
     installsUpdates: boolean;
+    /** Whether it downloads a new version as soon as it finds one, or waits for the user to start the download. */
+    downloadsAutomatically: boolean;
+    /** Whether the new version is downloading right now. */
+    downloading: boolean;
     checkedAt: string | null;
     repositoryUrl: string;
     /** Released versions from CHANGELOG.md, newest first. */
@@ -53,6 +59,8 @@ const EXPANDED_RELEASES = 3;
 
 const checking = ref(false);
 const installing = ref(false);
+const startingDownload = ref(false);
+const savingAutomatic = ref(false);
 const expandedVersions = ref<Set<string>>(new Set(props.releases.slice(0, EXPANDED_RELEASES).map((release) => release.version)));
 
 /** The newer version this copy has finished downloading. It comes with every page, so it stays fresh while this one is open. */
@@ -77,6 +85,36 @@ const newRelease = computed<AppRelease | null>(() => {
 const newVersion = computed(() => readyVersion.value ?? newRelease.value?.version ?? null);
 const newReleaseUrl = computed(() => newRelease.value?.url ?? `${props.repositoryUrl}/releases/tag/v${newVersion.value}`);
 const tasksRunning = computed(() => page.props.claudeActivity.running.length);
+
+/** What the update panel says about the new version. */
+const newVersionStatus = computed(() => {
+    if (readyVersion.value) {
+        return 'ready to install';
+    }
+
+    return props.installsUpdates && props.downloading ? 'downloading' : 'available';
+});
+
+const updatesDescription = computed(() => {
+    if (!props.installsUpdates) {
+        return `${page.props.name} checks its GitHub releases for new versions.`;
+    }
+
+    return props.downloadsAutomatically
+        ? `${page.props.name} checks its GitHub releases for new versions, downloads them and installs them when you restart or quit.`
+        : `${page.props.name} checks its GitHub releases for new versions and tells you when one is out.`;
+});
+
+/*
+ * While a new version is downloading, ask more often than the rest of the app does, so the page says when it is ready
+ * (or that the download stopped) without a reload.
+ */
+const waitingForDownload = computed(() => props.installsUpdates && props.downloading && !readyVersion.value);
+const downloadPoll = usePoll(5000, { only: ['downloading', 'updateReady'] }, { autoStart: false });
+
+onMounted(() => {
+    watch(waitingForDownload, (waiting) => (waiting ? downloadPoll.start() : downloadPoll.stop()), { immediate: true });
+});
 
 const hasUnreleasedNotes = computed(() => Boolean(props.unreleased && /^\s*[-*] \S/m.test(props.unreleased)));
 
@@ -126,6 +164,30 @@ function restartAndInstall(): void {
     );
 }
 
+function downloadAndInstall(): void {
+    router.post(
+        route('updates.download'),
+        {},
+        {
+            preserveScroll: true,
+            onStart: () => (startingDownload.value = true),
+            onFinish: () => (startingDownload.value = false),
+        },
+    );
+}
+
+function setDownloadsAutomatically(automatic: boolean): void {
+    router.put(
+        route('updates.automatic'),
+        { automatic },
+        {
+            preserveScroll: true,
+            onStart: () => (savingAutomatic.value = true),
+            onFinish: () => (savingAutomatic.value = false),
+        },
+    );
+}
+
 function checkForUpdates(): void {
     router.post(
         route('updates.check'),
@@ -169,14 +231,7 @@ function checkForUpdates(): void {
             </div>
 
             <div class="space-y-6">
-                <HeadingSmall
-                    title="Updates"
-                    :description="
-                        installsUpdates
-                            ? `${page.props.name} checks its GitHub releases for new versions and installs them when you quit.`
-                            : `${page.props.name} checks its GitHub releases for new versions.`
-                    "
-                />
+                <HeadingSmall title="Updates" :description="updatesDescription" />
 
                 <div
                     v-if="newVersion"
@@ -185,7 +240,7 @@ function checkForUpdates(): void {
                     <div class="flex items-start gap-3">
                         <ArrowUpCircle class="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                         <div class="space-y-0.5 min-w-0 flex-1">
-                            <p class="font-medium">Version {{ newVersion }} is {{ readyVersion ? 'ready to install' : 'available' }}</p>
+                            <p class="font-medium">Version {{ newVersion }} is {{ newVersionStatus }}</p>
                             <p class="text-sm text-muted-foreground">
                                 <template v-if="newRelease?.name && newRelease.name.replace(/^v/, '') !== newRelease.version">
                                     {{ newRelease.name }} ·
@@ -217,9 +272,26 @@ function checkForUpdates(): void {
                             <RotateCw v-else />
                             Restart and install
                         </Button>
-                        <Button v-else-if="newRelease" @click="openExternal(newRelease.download_url)">
+                        <span
+                            v-else-if="installsUpdates && downloading"
+                            class="inline-flex h-9 items-center gap-2 px-1 text-sm font-medium"
+                            role="status"
+                        >
+                            <Loader2 class="size-4 animate-spin" />
+                            Downloading…
+                        </span>
+                        <Button v-else-if="installsUpdates && newRelease" :disabled="startingDownload" @click="downloadAndInstall">
+                            <Loader2 v-if="startingDownload" class="animate-spin" />
+                            <Download v-else />
+                            Download and install
+                        </Button>
+                        <Button
+                            v-if="!readyVersion && newRelease"
+                            :variant="installsUpdates ? 'outline' : 'default'"
+                            @click="openExternal(newRelease.download_url)"
+                        >
                             <Download />
-                            Download
+                            {{ installsUpdates ? 'Download installer' : 'Download' }}
                         </Button>
                         <Button variant="outline" @click="openExternal(newReleaseUrl)">
                             <ExternalLinkIcon />
@@ -230,10 +302,13 @@ function checkForUpdates(): void {
                         {{ page.props.name }} closes, installs version {{ readyVersion }} and opens again. It is also installed when you quit. Either
                         way, your data and settings are kept.
                     </p>
+                    <p v-else-if="installsUpdates && downloading" class="text-xs text-muted-foreground">
+                        Carry on working: {{ page.props.name }} asks whether to restart once this version has downloaded. Your data and settings are
+                        kept.
+                    </p>
                     <p v-else-if="installsUpdates" class="text-xs text-muted-foreground">
-                        {{ page.props.name }} downloads this version in the background and installs it when you quit. Once it has downloaded, you can
-                        also restart from here to install it. To install it yourself, download it and install it over this one. Either way, your data
-                        and settings are kept.
+                        Download and install fetches this version in the background, then asks whether to restart. To install it yourself, download
+                        the installer and install it over this copy. Either way, your data and settings are kept.
                     </p>
                     <p v-else class="text-xs text-muted-foreground">Install the new version over this one; your data and settings are kept.</p>
                 </div>
@@ -266,6 +341,23 @@ function checkForUpdates(): void {
                     <span class="text-sm text-muted-foreground">
                         {{ checkedAt ? `Last checked ${timeAgo(checkedAt)}` : 'Never checked' }}
                     </span>
+                </div>
+
+                <div v-if="installsUpdates" class="flex items-start justify-between gap-4 rounded-lg border p-4">
+                    <div class="flex min-w-0 flex-col gap-1">
+                        <Label for="download-automatically" class="cursor-pointer">Download and install new versions automatically</Label>
+                        <p class="text-sm text-muted-foreground">
+                            {{ page.props.name }} downloads a new version as soon as it finds one, then asks whether to restart now or install it when
+                            you quit. Turn this off to start each download yourself.
+                        </p>
+                    </div>
+                    <Switch
+                        id="download-automatically"
+                        :checked="downloadsAutomatically"
+                        :disabled="savingAutomatic"
+                        class="mt-0.5"
+                        @update:checked="setDownloadsAutomatically"
+                    />
                 </div>
             </div>
 

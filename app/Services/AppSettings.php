@@ -72,6 +72,11 @@ class AppSettings
     public const APP_LOCK_GENERATION = 'security.lock_generation';
 
     /**
+     * Whether a copy that installs its own updates downloads a new version as soon as it finds one.
+     */
+    public const DOWNLOAD_UPDATES_AUTOMATICALLY = 'updates.download_automatically';
+
+    /**
      * The longest review prompt, app-wide or for one repository, in characters.
      */
     public const REVIEW_PROMPT_MAX_LENGTH = 20000;
@@ -291,6 +296,15 @@ class AppSettings
     public function alertsOnFollowUpActivity(): bool
     {
         return (bool) $this->get(self::NOTIFY_FOLLOW_UP_ACTIVITY, false);
+    }
+
+    /**
+     * Whether the user wants new versions downloaded as soon as they are found (Settings → About). When it is off,
+     * the app only says a new version is out, and downloads it when asked to.
+     */
+    public function downloadsUpdatesAutomatically(): bool
+    {
+        return (bool) $this->get(self::DOWNLOAD_UPDATES_AUTOMATICALLY, true);
     }
 
     /**

@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\CheckForUpdates;
+use App\Services\AppSettings;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -60,6 +61,19 @@ it('starts downloading a new release on a copy that installs updates by itself',
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/notification')
         && $request['title'] === 'PRism 0.2.0 is available'
         && $request['body'] === 'It downloads in the background and is installed when you quit PRism.');
+});
+
+it('only announces a new release when the user starts downloads themselves', function () {
+    config(['nativephp.updater.enabled' => true]);
+    app(AppSettings::class)->set(AppSettings::DOWNLOAD_UPDATES_AUTOMATICALLY, false);
+    fakeNewerRelease();
+
+    CheckForUpdates::dispatchSync();
+
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/notification')
+        && $request['title'] === 'PRism 0.2.0 is available'
+        && $request['body'] === 'Open Settings → About to download and install it.');
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/api/auto-updater/'));
 });
 
 it('announces and downloads a release once, however often it finds it', function () {

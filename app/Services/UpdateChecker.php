@@ -17,6 +17,14 @@ class UpdateChecker
 
     public const LAST_SEEN_VERSION = 'updates.last_seen_version';
 
+    public const DOWNLOAD_ASKED_AT = 'updates.download_asked_at';
+
+    /**
+     * How long after the desktop shell is asked for a download the app takes it as started. The shell looks for
+     * the release first, so the file it downloads to only shows a moment later.
+     */
+    public const DOWNLOAD_STARTS_WITHIN_SECONDS = 30;
+
     public function __construct(
         private readonly AppSettings $settings,
         private readonly DownloadedUpdate $downloaded,
@@ -96,16 +104,82 @@ class UpdateChecker
     }
 
     /**
-     * Have the desktop shell look for the new release now. It downloads it in the background and installs it when
-     * the user quits. On its own the shell only looks when the app starts, and the app is often left open for days.
+     * Whether this copy downloads a new release as soon as it finds one: it installs updates by itself, and the
+     * user hasn't turned that off in Settings → About.
      */
-    public function downloadInBackground(): void
+    public function downloadsAutomatically(): bool
     {
-        if (! $this->installsUpdates()) {
-            return;
+        return $this->installsUpdates() && $this->settings->downloadsUpdatesAutomatically();
+    }
+
+    /**
+     * Start downloading the new release, when the user left that to the app. On its own the desktop shell only
+     * looks for one when the app starts, and the app is often left open for days.
+     *
+     * @return bool Whether the release is downloading now.
+     */
+    public function downloadInBackground(): bool
+    {
+        return $this->downloadsAutomatically() && $this->download();
+    }
+
+    /**
+     * Have the desktop shell download the new release now. It installs it when the user quits or restarts.
+     *
+     * The shell is only asked when it has something left to do. Asking again once the release has downloaded can
+     * interrupt macOS taking the download in, which breaks the install.
+     *
+     * @return bool Whether the release is downloading now.
+     */
+    public function download(): bool
+    {
+        if (! $this->hasReleaseToDownload()) {
+            return false;
         }
 
-        rescue(fn () => AutoUpdater::checkForUpdates());
+        if ($this->isDownloading()) {
+            return true;
+        }
+
+        $asked = rescue(function (): bool {
+            AutoUpdater::checkForUpdates();
+
+            return true;
+        }, false);
+
+        if ($asked) {
+            $this->settings->set(self::DOWNLOAD_ASKED_AT, now()->toIso8601String());
+        }
+
+        return $asked;
+    }
+
+    /**
+     * Whether the desktop shell is downloading the new release right now, or was asked to a moment ago.
+     */
+    public function isDownloading(): bool
+    {
+        if (! $this->hasReleaseToDownload()) {
+            return false;
+        }
+
+        $askedAt = $this->settings->get(self::DOWNLOAD_ASKED_AT);
+
+        return $this->downloaded->isDownloading()
+            || ($askedAt !== null && now()->subSeconds(self::DOWNLOAD_STARTS_WITHIN_SECONDS)->lte($askedAt));
+    }
+
+    /**
+     * Whether there is a newer release that this copy can download and hasn't yet.
+     */
+    private function hasReleaseToDownload(): bool
+    {
+        $latest = $this->latestRelease();
+
+        return $latest !== null
+            && $this->installsUpdates()
+            && $this->updateIsAvailable()
+            && $this->downloaded->version() !== $latest['version'];
     }
 
     /**

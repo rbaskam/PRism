@@ -265,7 +265,7 @@ it('says how a new version gets installed', function (bool $installsUpdates, str
         ->assertSee($explanation)
         ->assertNoJavaScriptErrors();
 })->with([
-    'a copy that installs updates' => [true, 'downloads this version in the background and installs it when you quit'],
+    'a copy that installs updates' => [true, 'Download and install fetches this version in the background, then asks whether to restart'],
     'a copy that does not' => [false, 'Install the new version over this one'],
 ]);
 
@@ -279,7 +279,9 @@ it('restarts to install a new version once it has downloaded', function () {
     app()->instance(UpdateChecker::class, $updates);
     ReviewRun::factory()->running()->create();
 
-    $page = visit('/settings/about')
+    $page = visit('/settings/about');
+    clickOnce($page, 'internal:role=button[name="Later"s]')
+        ->assertMissing('[role="dialog"]')
         ->assertSee('Version 1.3.0 is ready to install')
         ->assertSee('Restart to update: v1.3.0')
         ->assertSee('Claude is working on 1 task. Restarting stops it.')
@@ -287,6 +289,100 @@ it('restarts to install a new version once it has downloaded', function () {
 
     clickOnce($page, 'Restart and install')
         ->assertSee('Restarting to install version 1.3.0')
+        ->assertNoJavaScriptErrors();
+});
+
+it('downloads a new version from the About page and says so while it downloads', function () {
+    config(['prism.version' => '1.2.3']);
+    // Only an installed copy of the desktop app downloads updates, and a browser test can't be one.
+    $downloadStarted = false;
+    $updates = Mockery::mock(UpdateChecker::class, [app(AppSettings::class), app(DownloadedUpdate::class)])->makePartial();
+    $updates->shouldReceive('installsUpdates')->andReturn(true);
+    $updates->shouldReceive('download')->once()->andReturnUsing(function () use (&$downloadStarted): bool {
+        return $downloadStarted = true;
+    });
+    $updates->shouldReceive('isDownloading')->andReturnUsing(function () use (&$downloadStarted): bool {
+        return $downloadStarted;
+    });
+    app()->instance(UpdateChecker::class, $updates);
+    app(AppSettings::class)->set(UpdateChecker::LATEST_RELEASE, [
+        'version' => '1.3.0',
+        'name' => 'v1.3.0',
+        'url' => 'https://example.com/releases/v1.3.0',
+        'download_url' => 'https://example.com/PRism-1.3.0-arm64.dmg',
+        'notes' => '',
+        'published_at' => null,
+    ]);
+
+    $page = visit('/settings/about')
+        ->assertSee('Version 1.3.0 is available')
+        ->assertPresent('internal:role=button[name="Download installer"s]');
+
+    clickOnce($page, 'internal:role=button[name="Download and install"s]')
+        ->waitForText('Downloading version 1.3.0…')
+        ->assertSee('Version 1.3.0 is downloading')
+        ->assertSee('asks whether to restart once this version has downloaded')
+        ->assertPresent('[role="status"]:has-text("Downloading…")')
+        ->assertMissing('internal:role=button[name="Download and install"s]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('lets the user choose to start each download themselves', function () {
+    // Only an installed copy of the desktop app downloads updates, and a browser test can't be one.
+    $updates = Mockery::mock(UpdateChecker::class, [app(AppSettings::class), app(DownloadedUpdate::class)])->makePartial();
+    $updates->shouldReceive('installsUpdates')->andReturn(true);
+    app()->instance(UpdateChecker::class, $updates);
+
+    $page = visit('/settings/about')
+        ->assertAttribute('#download-automatically', 'aria-checked', 'true')
+        ->assertSee('downloads them and installs them when you restart or quit');
+
+    clickOnce($page, '#download-automatically')
+        ->waitForText('New versions are no longer downloaded by themselves.')
+        ->assertAttribute('#download-automatically', 'aria-checked', 'false')
+        ->assertSee('tells you when one is out')
+        ->assertNoJavaScriptErrors();
+
+    expect(app(AppSettings::class)->downloadsUpdatesAutomatically())->toBeFalse();
+});
+
+it('asks whether to restart once a new version has downloaded, and only once when the answer is later', function () {
+    // Only an installed copy of the desktop app downloads updates, and a browser test can't be one.
+    $updates = Mockery::mock(UpdateChecker::class, [app(AppSettings::class), app(DownloadedUpdate::class)])->makePartial();
+    $updates->shouldReceive('installsUpdates')->andReturn(true);
+    $updates->shouldReceive('readyVersion')->andReturn('1.3.0');
+    $updates->shouldReceive('restartAndInstall')->never();
+    app()->instance(UpdateChecker::class, $updates);
+
+    $page = visit('/')
+        ->assertPresent('[role="dialog"]:has-text("Version 1.3.0 is ready to install")')
+        ->assertSee('Restart now to install it, or carry on and it is installed when you quit')
+        // A stray Enter or Space while typing must not restart the app or leave the page.
+        ->assertScript('document.activeElement?.textContent?.trim()', 'Later');
+
+    clickOnce($page, 'internal:role=button[name="Later"s]')
+        ->assertMissing('[role="dialog"]')
+        ->assertSee('Restart to update: v1.3.0')
+        ->navigate('/')
+        ->assertSee('Restart to update: v1.3.0')
+        ->assertMissing('[role="dialog"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('restarts from the prompt to install a new version that has downloaded', function () {
+    // Only an installed copy of the desktop app downloads updates and can restart itself, and a browser test can't be one.
+    $updates = Mockery::mock(UpdateChecker::class, [app(AppSettings::class), app(DownloadedUpdate::class)])->makePartial();
+    $updates->shouldReceive('installsUpdates')->andReturn(true);
+    $updates->shouldReceive('readyVersion')->andReturn('1.3.0');
+    $updates->shouldReceive('restartAndInstall')->once();
+    app()->instance(UpdateChecker::class, $updates);
+    ReviewRun::factory()->running()->create();
+
+    $page = visit('/')->assertSee('Claude is working on 1 task. Restarting stops it.');
+
+    clickOnce($page, 'internal:role=button[name="Restart now"s]')
+        ->waitForText('Restarting to install version 1.3.0')
+        ->assertMissing('[role="dialog"]')
         ->assertNoJavaScriptErrors();
 });
 
