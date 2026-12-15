@@ -13,9 +13,10 @@ use Throwable;
  */
 class DesktopNotifier
 {
-    public const PULL_REQUEST_REFERENCE = 'pull-request:';
-
-    public const GITHUB_NOTIFICATION_REFERENCE = 'github-notification:';
+    /**
+     * Starts the reference of a notification shown for an alert, followed by the alert's id.
+     */
+    public const ALERT_REFERENCE = 'alert:';
 
     public function __construct(private readonly AppSettings $settings) {}
 

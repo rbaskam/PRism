@@ -36,8 +36,7 @@ class AlertController extends Controller
 
     public function markAsRead(Alert $alert): JsonResponse
     {
-        $alert->read_at ??= now();
-        $alert->save();
+        $alert->markAsRead();
 
         return response()->json(['unread' => Alert::query()->unread()->count()]);
     }

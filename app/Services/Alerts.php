@@ -8,7 +8,8 @@ use App\Models\PullRequest;
 
 /**
  * Raises alerts. Each one is kept for the bell in the header and, when desktop notifications are on, shown on the
- * desktop as well. Kinds of alert the user switched off in Settings → Notifications aren't raised at all.
+ * desktop as well: clicking it there opens the alert (see OpenNotificationTarget). Kinds of alert the user switched
+ * off in Settings → Notifications aren't raised at all.
  */
 class Alerts
 {
@@ -18,10 +19,10 @@ class Alerts
     ) {}
 
     /**
-     * @param  string|null  $url  Where clicking the alert goes: a path in the app, or a github.com link.
-     * @param  string|null  $reference  Echoed back when the desktop notification is clicked (see DesktopNotifier).
+     * @param  string|null  $url  Where clicking the alert goes, under the bell or on the desktop: a path in the app,
+     *                            or a github.com link.
      */
-    public function raise(AlertType $type, string $title, string $body, ?string $url = null, ?PullRequest $pullRequest = null, ?string $reference = null): ?Alert
+    public function raise(AlertType $type, string $title, string $body, ?string $url = null, ?PullRequest $pullRequest = null): ?Alert
     {
         if (! $this->settings->wantsAlert($type)) {
             return null;
@@ -36,7 +37,7 @@ class Alerts
         ]);
 
         if ($this->settings->sendsDesktopNotifications()) {
-            $this->notifier->send($title, $body, $reference ?? ($pullRequest ? DesktopNotifier::PULL_REQUEST_REFERENCE.$pullRequest->id : null));
+            $this->notifier->send($title, $body, DesktopNotifier::ALERT_REFERENCE.$alert->id);
         }
 
         return $alert;

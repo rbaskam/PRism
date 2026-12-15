@@ -55,13 +55,14 @@ it('sends a desktop notification when a review is requested', function () {
         ->html_url->toBe('https://github.com/acme/app/pull/12')
         ->desktop_notified_at->not->toBeNull();
     expect($account->fresh()->notifications_last_modified)->toBe('Tue, 13 Oct 2026 09:00:00 GMT');
-    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/notification')
-        && $request['title'] === 'Review requested'
-        && $request['reference'] === "github-notification:{$notification->id}");
-    expect(Alert::sole())
+    $alert = Alert::sole();
+    expect($alert)
         ->type->toBe(AlertType::ReviewRequests)
         ->pull_request_id->toBe($pullRequest->id)
         ->url->toBe("/pull-requests/{$pullRequest->id}");
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/notification')
+        && $request['title'] === 'Review requested'
+        && $request['reference'] === "alert:{$alert->id}");
     Queue::assertPushed(SyncRepository::class, fn (SyncRepository $job): bool => $job->repository->is($repository));
 });
 
@@ -254,6 +255,35 @@ it('opens alerts about comments on the pull request\'s conversation', function (
     app(PollGithubNotifications::class)->handle($account);
 
     expect(Alert::sole()->url)->toBe("/pull-requests/{$pullRequest->id}?tab=conversation");
+});
+
+it('opens an alert about a pull request that has not synced yet through the inbox, which fetches it', function () {
+    $account = GithubAccount::factory()->create(['notifications_polled_at' => now()->subMinute()]);
+    Http::fake([
+        'api.github.com/notifications*' => Http::response([githubNotificationThread('500', 'review_requested')]),
+        '*/api/notification' => Http::response(['reference' => 'x']),
+    ]);
+
+    app(PollGithubNotifications::class)->handle($account);
+
+    $notification = GithubNotification::sole();
+    expect(Alert::sole())
+        ->pull_request_id->toBeNull()
+        ->url->toBe("/inbox/{$notification->id}/open");
+});
+
+it('opens an alert about an issue on github.com', function () {
+    $account = GithubAccount::factory()->create(['notifications_polled_at' => now()->subMinute()]);
+    $issue = githubNotificationThread('600', 'mention');
+    $issue['subject'] = ['title' => 'Login page is slow', 'url' => 'https://api.github.com/repos/acme/app/issues/7', 'type' => 'Issue'];
+    Http::fake([
+        'api.github.com/notifications*' => Http::response([$issue]),
+        '*/api/notification' => Http::response(['reference' => 'x']),
+    ]);
+
+    app(PollGithubNotifications::class)->handle($account);
+
+    expect(Alert::sole()->url)->toBe('https://github.com/acme/app/issues/7');
 });
 
 it('keeps alerts for the bell when desktop notifications are off', function () {

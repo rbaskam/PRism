@@ -71,6 +71,16 @@ class Alert extends Model
     }
 
     /**
+     * Mark the alert as read, keeping the time it was first read.
+     */
+    public function markAsRead(): void
+    {
+        if ($this->read_at === null) {
+            $this->update(['read_at' => now()]);
+        }
+    }
+
+    /**
      * Scope the query to alerts the user hasn't read.
      *
      * @param  Builder<Alert>  $query
