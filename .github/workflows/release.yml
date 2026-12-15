@@ -278,6 +278,9 @@ jobs:
       # certificate the app is signed ad hoc (see App\Console\Commands\PrepareDesktopBuild).
       # Empty signing variables make electron-builder look for a certificate file at "", so they are
       # only exported when the secrets exist.
+      # The certificate is for the macOS app only. electron-builder would sign the Windows app with it as well,
+      # and a signed Windows copy only installs an update whose signature Windows trusts, which it never does
+      # for a self-signed certificate: 0.30.0 and 0.31.0 were built that way and refuse every update.
       # The Apple ID is for NativePHP, which notarises with the NATIVEPHP_ variables. It must not reach the build
       # as APPLE_ID as well: electron-builder reads that name itself, and stops the build because it has no
       # APPLE_APP_SPECIFIC_PASSWORD to go with it.
@@ -289,7 +292,7 @@ jobs:
           NOTARISING_APPLE_ID_PASSWORD: ${{ secrets.NATIVEPHP_APPLE_ID_PASS }}
           NOTARISING_TEAM_ID: ${{ secrets.NATIVEPHP_APPLE_TEAM_ID }}
         run: |
-          if [ -n "$SIGNING_CERTIFICATE" ]; then
+          if [ "${{ matrix.os }}" = "mac" ] && [ -n "$SIGNING_CERTIFICATE" ]; then
             export CSC_LINK="$SIGNING_CERTIFICATE" CSC_KEY_PASSWORD="$SIGNING_CERTIFICATE_PASSWORD"
           else
             export CSC_IDENTITY_AUTO_DISCOVERY=false
@@ -310,6 +313,9 @@ jobs:
       # A copy that installs updates finds the next one through the latest*.yml of the next release, and knows
       # where to look from the app-update.yml inside it. Nothing in the build fails when either is missing, and
       # copies would then stay on their version without saying why.
+      # A Windows app that was signed also gets a publisherName in its app-update.yml, and then only installs an
+      # update with a signature from that publisher that Windows calls valid. Nothing in the build fails when
+      # Windows doesn't, so the installer gets the check an installed copy runs on it.
       - name: Check the files for installing updates were built
         if: steps.environment.outputs.updates == 'true'
         run: |
@@ -325,6 +331,16 @@ jobs:
             echo "== ${file}"
             cat "$file"
           done
+          if [ "${{ matrix.os }}" = "win" ] && grep -q '^publisherName:' "${settings[@]}"; then
+            for installer in nativephp/electron/dist/*.exe; do
+              status="$(powershell.exe -NoProfile -NonInteractive -Command "(Get-AuthenticodeSignature -LiteralPath '$(cygpath -w "$installer")').Status" | tr -d '\r')"
+              echo "${installer}: Windows calls its signature ${status}"
+              if [ "$status" != "Valid" ]; then
+                echo "::error::The Windows app was signed, so installed copies only install an update whose signature Windows calls valid, and it calls this installer's ${status}. Build the Windows app unsigned, or sign it with a certificate Windows trusts."
+                exit 1
+              fi
+            done
+          fi
 
       - name: Attach the installers to the release
         env:

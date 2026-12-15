@@ -167,7 +167,7 @@ If you review code in several repositories, or you're a tech lead whose team is 
 ### Updates and what's new
 
 - PRism checks its GitHub releases for new versions every six hours, or when you click **Check for updates** in Settings → About, and shows **Update available** in the sidebar.
-- **PRism installs new versions by itself**, on Windows and on macOS. It downloads the update in the background and installs it when you quit, so you have the new version the next time you open PRism. Versions up to 0.29.0 can't do this: install the next one yourself, and it takes over from there.
+- **PRism installs new versions by itself**, on Windows and on macOS. It downloads the update in the background and installs it when you quit, so you have the new version the next time you open PRism. Versions up to 0.29.0 can't do this, and on Windows neither can 0.30.0 and 0.31.0: install the latest one yourself, and it takes over from there.
 - **You can also install a new version yourself.** **Download** in Settings → About picks the right installer for your computer. Install it over the old version; your data and settings are kept.
 - A **What's new** note appears after you update, and Settings → About has the full changelog and a link to report an issue.
 
@@ -455,10 +455,10 @@ An app built with `NATIVEPHP_UPDATER_ENABLED=true` in `.env` installs new releas
 
 The setting is off by default, because it doesn't work in every build. The Release workflow turns it on where it does:
 
-- **Windows:** always.
+- **Windows:** always. The Windows app must stay unsigned, or be signed with a certificate Windows trusts: a signed copy only installs an update whose signature Windows calls valid, from the same publisher. The workflow doesn't sign the Windows app, so the `CSC_LINK` certificate never reaches it. 0.30.0 and 0.31.0 were signed with the self-signed macOS certificate and refuse every update.
 - **macOS:** only when the app is signed with a certificate (see [Signing the macOS app](#signing-the-macos-app)), which the workflow takes from the `CSC_LINK` secret. macOS installs an update only when it is signed with the same certificate as the app that is running, and a self-signed certificate is enough for that. An ad hoc signature is different in every build, so an ad hoc signed app with the setting on downloads each update and then refuses to install it. So leave it off for a macOS build without a certificate.
 
-A build with the setting on writes `latest.yml` (Windows) or `latest-mac.yml` (macOS) beside the installers. Running copies find the update through that file, so every release needs it, together with the `.exe` (Windows), the `.zip` files (macOS) and the `.blockmap` files. The Release workflow attaches them all, and stops before publishing when a build that should have them doesn't.
+A build with the setting on writes `latest.yml` (Windows) or `latest-mac.yml` (macOS) beside the installers. Running copies find the update through that file, so every release needs it, together with the `.exe` (Windows), the `.zip` files (macOS) and the `.blockmap` files. The Release workflow attaches them all, and stops before publishing when a build that should have them doesn't, or when installed Windows copies would refuse the installer.
 
 Leave the setting off for a copy you build for yourself with your own changes: with it on, the copy replaces itself with the next official release.
 
