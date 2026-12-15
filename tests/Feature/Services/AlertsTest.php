@@ -24,7 +24,7 @@ it('keeps the alert for the bell and shows it on the desktop', function () {
         ->url->toBe("/pull-requests/{$pullRequest->id}?tab=findings")
         ->read_at->toBeNull();
     Http::assertSent(fn (Request $request): bool => $request['title'] === 'AI review finished'
-        && $request['reference'] === "pull-request:{$pullRequest->id}");
+        && $request['reference'] === "alert:{$alert->id}");
 });
 
 it('keeps the alert but shows nothing on the desktop when desktop notifications are off', function () {

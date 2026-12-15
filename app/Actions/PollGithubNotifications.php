@@ -10,7 +10,6 @@ use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Services\Alerts;
 use App\Services\AppSettings;
-use App\Services\DesktopNotifier;
 use App\Services\Github\GithubClient;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -68,7 +67,6 @@ class PollGithubNotifications
                     "{$notification->repository_full_name}: {$notification->subject_title}",
                     $this->alertUrl($notification, $alert),
                     $notification->pullRequest,
-                    DesktopNotifier::GITHUB_NOTIFICATION_REFERENCE.$notification->id,
                 );
             }
 
