@@ -30,6 +30,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Downloaded updates
+    |--------------------------------------------------------------------------
+    |
+    | Where the app finds the update its desktop shell has downloaded. An
+    | installed copy has app-update.yml two folders above the app's code. The
+    | cache path is the folder the shell's updater keeps its own folder in:
+    | null means the usual one for this computer.
+    |
+    */
+
+    'updates' => [
+        'settings_path' => base_path('../../app-update.yml'),
+        'cache_path' => null,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Running in a container
     |--------------------------------------------------------------------------
     |

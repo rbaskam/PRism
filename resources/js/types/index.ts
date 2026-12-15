@@ -79,6 +79,8 @@ export interface SharedData {
     appVersion: string;
     /** Set when a newer GitHub release than the running version exists. */
     update: AppRelease | null;
+    /** The newer version this copy has downloaded and installs when it quits or restarts, if any. */
+    updateReady: string | null;
     /** Changelog for the version the user just updated to, until they dismiss it. */
     whatsNew: { version: string; notes: string } | null;
     counts: {

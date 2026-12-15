@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\UpdateChecker;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 
 it('reports a newer release on GitHub with the installer for this computer', function () {
@@ -65,4 +66,21 @@ it('installs updates by itself only as an installed copy built with the updater'
     'an installed copy built without it' => [false, true, 'production', false],
     'the desktop app run from source' => [true, true, 'local', false],
     'the web version' => [true, false, 'production', false],
+]);
+
+it('has a new version ready to install once the desktop shell has downloaded it', function (string $running, bool $installsUpdates, ?string $ready) {
+    config(['prism.version' => $running, 'nativephp.updater.enabled' => $installsUpdates, 'nativephp-internal.running' => true]);
+    app()->detectEnvironment(fn (): string => 'production');
+    $folder = downloadedUpdate('PRism-0.2.0-arm64.zip');
+
+    try {
+        expect(app(UpdateChecker::class)->readyVersion())->toBe($ready);
+    } finally {
+        File::deleteDirectory($folder);
+    }
+})->with([
+    'a newer version than the one running' => ['0.1.0', true, '0.2.0'],
+    'the version that is already running, kept from the last update' => ['0.2.0', true, null],
+    'an older version than the one running' => ['0.3.0', true, null],
+    'a copy that does not install updates' => ['0.1.0', false, null],
 ]);

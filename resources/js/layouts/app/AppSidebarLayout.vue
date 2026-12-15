@@ -20,8 +20,9 @@ withDefaults(defineProps<Props>(), {
 });
 
 // Keep the counts (awaiting reviews, unread inbox and alerts), what Claude is working on, the sidebar's lists of
-// recently added and viewed pull requests and the "Update available" notice fresh.
-usePoll(30000, { only: ['counts', 'claudeActivity', 'recentPullRequests', 'recentlyAddedPullRequests', 'update'] });
+// recently added and viewed pull requests and the "Update available" notice fresh, which changes once the update
+// has downloaded.
+usePoll(30000, { only: ['counts', 'claudeActivity', 'recentPullRequests', 'recentlyAddedPullRequests', 'update', 'updateReady'] });
 
 // Clicking, typing and scrolling count as using the app, so the app lock doesn't kick in while it's in use.
 useActivityHeartbeat();

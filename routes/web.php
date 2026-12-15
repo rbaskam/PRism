@@ -148,6 +148,7 @@ Route::middleware(EnsureAppIsUnlocked::class)->group(function () {
             Route::get('settings/security', [SecuritySettingsController::class, 'edit'])->name('settings.security');
             Route::get('settings/about', [AboutController::class, 'show'])->name('settings.about');
             Route::post('updates/check', [AboutController::class, 'check'])->name('updates.check');
+            Route::post('updates/install', [AboutController::class, 'install'])->name('updates.install');
             Route::post('whats-new/dismiss', [AboutController::class, 'dismissWhatsNew'])->name('whats-new.dismiss');
             Route::put('settings/security', [SecuritySettingsController::class, 'update'])->name('settings.security.update');
             Route::get('settings/appearance', fn () => Inertia::render('settings/Appearance'))->name('appearance');

@@ -6,6 +6,7 @@ use App\Models\GithubAccount;
 use App\Models\Repository;
 use App\Services\AppSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use Pest\Browser\Api\AwaitableWebpage;
 use Pest\Browser\Api\PendingAwaitablePage;
 use Pest\Browser\Support\GuessLocator;
@@ -72,6 +73,31 @@ function onboardedAccount(array $attributes = []): GithubAccount
     app(AppSettings::class)->set(AppSettings::ONBOARDING_COMPLETED_AT, now()->toIso8601String());
 
     return GithubAccount::factory()->create($attributes);
+}
+
+/**
+ * Leave the files the desktop shell's updater writes once it has downloaded a release, and point the app at them.
+ * Without a file name the updater's folder is there, with nothing downloaded. Delete the returned folder after the
+ * test (`File::deleteDirectory()`).
+ *
+ * @return string the folder that holds everything this made
+ */
+function downloadedUpdate(?string $fileName = 'PRism-0.2.0-arm64.zip'): string
+{
+    $folder = sys_get_temp_dir().'/prism-updates-'.bin2hex(random_bytes(6));
+    $pending = $folder.'/cache/prism-updater/pending';
+
+    File::ensureDirectoryExists($pending);
+    File::put($folder.'/app-update.yml', "owner: acme\nrepo: prism\nprovider: github\nupdaterCacheDirName: prism-updater\n");
+
+    if ($fileName !== null) {
+        File::put($pending.'/'.$fileName, 'the downloaded release');
+        File::put($pending.'/update-info.json', json_encode(['fileName' => $fileName, 'sha512' => 'checksum', 'isAdminRightsRequired' => false]));
+    }
+
+    config(['prism.updates.settings_path' => $folder.'/app-update.yml', 'prism.updates.cache_path' => $folder.'/cache']);
+
+    return $folder;
 }
 
 /**

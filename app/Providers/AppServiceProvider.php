@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\GithubAccount;
 use App\Services\AppSettings;
 use App\Services\Changelog;
+use App\Services\DownloadedUpdate;
 use App\Services\Github\GithubClient;
 use App\Services\Github\GithubDeviceFlow;
 use App\Services\InstallationKey;
@@ -54,6 +55,11 @@ class AppServiceProvider extends ServiceProvider
         ));
 
         $this->app->bind(Changelog::class, fn (): Changelog => new Changelog(config('prism.changelog_path')));
+
+        $this->app->bind(DownloadedUpdate::class, fn (): DownloadedUpdate => new DownloadedUpdate(
+            config('prism.updates.settings_path'),
+            config('prism.updates.cache_path'),
+        ));
 
         $this->app->bind(GithubDeviceFlow::class, fn (): GithubDeviceFlow => new GithubDeviceFlow(
             config('services.github.client_id'),

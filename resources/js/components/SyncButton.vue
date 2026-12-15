@@ -6,12 +6,21 @@ import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { useEventListener } from '@vueuse/core';
 import { ArrowUpCircle, Lock, RefreshCw } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 const page = usePage<SharedData>();
 const syncing = ref(false);
 const locking = ref(false);
 const lockShortcut = navigator.platform.toLowerCase().includes('mac') ? '⌘L' : 'Ctrl+L';
+
+/** A downloaded version only needs a restart; any other new version is one to read about first. */
+const updateNotice = computed(() => {
+    if (page.props.updateReady) {
+        return `Restart to update: v${page.props.updateReady}`;
+    }
+
+    return page.props.update ? `Update available: v${page.props.update.version}` : null;
+});
 
 /** Repositories sync in the background; reload the page shortly after to pick up the results. */
 function reloadOnceSynced(): void {
@@ -90,15 +99,15 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 
 <template>
     <SidebarMenu>
-        <SidebarMenuItem v-if="page.props.update">
+        <SidebarMenuItem v-if="updateNotice">
             <SidebarMenuButton
                 as-child
-                :tooltip="`Update available: v${page.props.update.version}`"
+                :tooltip="updateNotice"
                 class="bg-emerald-50 font-medium text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25 dark:hover:text-emerald-200"
             >
                 <Link :href="route('settings.about')">
                     <ArrowUpCircle class="text-emerald-600 dark:text-emerald-400" />
-                    <span>Update available: v{{ page.props.update.version }}</span>
+                    <span>{{ updateNotice }}</span>
                 </Link>
             </SidebarMenuButton>
         </SidebarMenuItem>

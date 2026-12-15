@@ -2,7 +2,10 @@
 
 use App\Services\AppSettings;
 use App\Services\UpdateChecker;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Native\Desktop\Facades\QueueWorker;
 
@@ -16,7 +19,38 @@ beforeEach(function () {
 
 afterEach(function () {
     @unlink($this->changelogPath);
+
+    if (isset($this->updatesFolder)) {
+        File::deleteDirectory($this->updatesFolder);
+    }
 });
+
+/**
+ * An installed copy of the desktop app that installs its own updates, as the release builds are.
+ */
+function installedCopy(): void
+{
+    config([
+        'nativephp.updater.enabled' => true,
+        'nativephp-internal.running' => true,
+        'nativephp-internal.secret' => 'test-native-secret',
+    ]);
+    app()->detectEnvironment(fn (): string => 'production');
+    QueueWorker::fake();
+}
+
+/**
+ * Click "Restart and install" in an installed copy. Outside the test environment the app checks the page's
+ * request token, so the request carries one.
+ */
+function restartAndInstall(): TestResponse
+{
+    return test()
+        ->withHeader('X-NativePHP-Secret', 'test-native-secret')
+        ->withSession(['_token' => 'page-token'])
+        ->from(route('settings.about'))
+        ->post(route('updates.install'), ['_token' => 'page-token']);
+}
 
 it('shows the running version, the last update check and the changelog', function () {
     file_put_contents($this->changelogPath, "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- Coming soon\n\n## [0.2.0] - 2026-10-20\n\n### Added\n\n- Dark mode\n\n## [0.1.0] - 2026-10-01\n\n### Added\n\n- First release\n");
@@ -38,6 +72,7 @@ it('shows the running version, the last update check and the changelog', functio
         ->where('currentVersion', '0.1.0')
         ->where('latestRelease.version', '0.2.0')
         ->where('updateAvailable', true)
+        ->where('updateReady', null)
         ->where('checkedAt', '2026-11-01T09:00:00+00:00')
         ->where('repositoryUrl', 'https://github.com/acme/prism')
         ->has('releases', 2)
@@ -47,13 +82,8 @@ it('shows the running version, the last update check and the changelog', functio
 });
 
 it('says whether this copy installs new versions by itself', function (bool $builtWithUpdater) {
-    config([
-        'nativephp.updater.enabled' => $builtWithUpdater,
-        'nativephp-internal.running' => true,
-        'nativephp-internal.secret' => 'test-native-secret',
-    ]);
-    app()->detectEnvironment(fn (): string => 'production');
-    QueueWorker::fake();
+    installedCopy();
+    config(['nativephp.updater.enabled' => $builtWithUpdater]);
 
     $response = $this->withHeader('X-NativePHP-Secret', 'test-native-secret')->get(route('settings.about'));
 
@@ -64,6 +94,50 @@ it('says whether this copy installs new versions by itself', function (bool $bui
     'a copy built with the updater' => [true],
     'a copy built without it' => [false],
 ]);
+
+it('says on every page when a new version is downloaded and ready to install', function () {
+    installedCopy();
+    $this->updatesFolder = downloadedUpdate('PRism-0.2.0-arm64.zip');
+
+    $response = $this->withHeader('X-NativePHP-Secret', 'test-native-secret')->get(route('settings.about'));
+
+    $response->assertOk()->assertInertia(fn (Assert $page) => $page->where('updateReady', '0.2.0'));
+});
+
+it('restarts the app to install the version it has downloaded', function () {
+    installedCopy();
+    $this->updatesFolder = downloadedUpdate('PRism-0.2.0-arm64.zip');
+    Http::fake(['*/api/auto-updater/quit-and-install' => Http::response()]);
+
+    $response = restartAndInstall();
+
+    $response->assertRedirect(route('settings.about'))->assertSessionHas('success', 'Restarting to install version 0.2.0…');
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+        && str_ends_with($request->url(), '/api/auto-updater/quit-and-install'));
+});
+
+it('does not restart the app while no new version is downloaded', function () {
+    installedCopy();
+    $this->updatesFolder = downloadedUpdate(fileName: null);
+
+    $response = restartAndInstall();
+
+    $response->assertRedirect(route('settings.about'))
+        ->assertSessionHas('error', "The new version hasn't finished downloading yet. Try again in a moment.");
+    Http::assertNothingSent();
+});
+
+it('says how to install the new version when the desktop shell cannot be asked to restart', function () {
+    installedCopy();
+    config(['app.name' => 'PRism']);
+    $this->updatesFolder = downloadedUpdate('PRism-0.2.0-arm64.zip');
+    Http::fake(['*/api/auto-updater/quit-and-install' => Http::failedConnection()]);
+
+    $response = restartAndInstall();
+
+    $response->assertRedirect(route('settings.about'))
+        ->assertSessionHas('error', 'Could not restart PRism. Quit it yourself, and version 0.2.0 is installed then.');
+});
 
 it('tells the user what checking for updates found', function (array $githubResponse, int $status, string $message) {
     Http::fake(['api.github.com/repos/acme/prism/releases/latest' => Http::response($githubResponse, $status)]);

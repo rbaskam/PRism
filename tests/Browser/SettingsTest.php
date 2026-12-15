@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\ReviewRun;
 use App\Services\AppLock;
 use App\Services\AppSettings;
+use App\Services\DownloadedUpdate;
 use App\Services\UpdateChecker;
 use Tests\Browser\Support\FakeGithub;
 
@@ -247,7 +248,7 @@ it('shows the version and the changelog', function () {
 it('says how a new version gets installed', function (bool $installsUpdates, string $explanation) {
     config(['prism.version' => '1.2.3']);
     // Only an installed copy of the desktop app installs updates, and a browser test can't be one.
-    $updates = Mockery::mock(UpdateChecker::class, [app(AppSettings::class)])->makePartial();
+    $updates = Mockery::mock(UpdateChecker::class, [app(AppSettings::class), app(DownloadedUpdate::class)])->makePartial();
     $updates->shouldReceive('installsUpdates')->andReturn($installsUpdates);
     app()->instance(UpdateChecker::class, $updates);
     app(AppSettings::class)->set(UpdateChecker::LATEST_RELEASE, [
@@ -267,6 +268,27 @@ it('says how a new version gets installed', function (bool $installsUpdates, str
     'a copy that installs updates' => [true, 'downloads this version in the background and installs it when you quit'],
     'a copy that does not' => [false, 'Install the new version over this one'],
 ]);
+
+it('restarts to install a new version once it has downloaded', function () {
+    config(['prism.version' => '1.2.3']);
+    // Only an installed copy of the desktop app downloads updates and can restart itself, and a browser test can't be one.
+    $updates = Mockery::mock(UpdateChecker::class, [app(AppSettings::class), app(DownloadedUpdate::class)])->makePartial();
+    $updates->shouldReceive('installsUpdates')->andReturn(true);
+    $updates->shouldReceive('readyVersion')->andReturn('1.3.0');
+    $updates->shouldReceive('restartAndInstall')->once();
+    app()->instance(UpdateChecker::class, $updates);
+    ReviewRun::factory()->running()->create();
+
+    $page = visit('/settings/about')
+        ->assertSee('Version 1.3.0 is ready to install')
+        ->assertSee('Restart to update: v1.3.0')
+        ->assertSee('Claude is working on 1 task. Restarting stops it.')
+        ->assertMissing('internal:role=button[name="Download"s]');
+
+    clickOnce($page, 'Restart and install')
+        ->assertSee('Restarting to install version 1.3.0')
+        ->assertNoJavaScriptErrors();
+});
 
 it('marks Settings in the header and the section in the settings menu as the current page on every settings page', function () {
     visit('/settings/notifications')
