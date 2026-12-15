@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-15
+
 ### Added
 
 - **Restart and install** in Settings → About. Once PRism has downloaded a new version, the page says it is ready to install, and the button closes PRism, installs the version and opens it again, so you no longer have to quit and reopen it yourself. The sidebar shows **Restart to update** while a version is waiting. Quitting still installs it too.
