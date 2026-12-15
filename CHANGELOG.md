@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-15
+
 ### Fixed
 
 - On Windows, PRism 0.30.0 and 0.31.0 could not install new versions by themselves: they downloaded each update and then refused it. Install this version yourself (**Download** in Settings → About), and PRism installs the ones after it. On a Mac, updates were not affected.
