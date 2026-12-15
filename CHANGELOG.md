@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-15
+
 ### Fixed
 
 - Clicking a desktop notification now marks it as read under the bell, so you no longer have to clear it yourself once you are in the pull request. It also opens on the tab the notification is about, such as Conversation for a mention or Questions for Claude's answer, the same as opening it from the bell.
