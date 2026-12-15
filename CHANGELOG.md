@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-15
+
 ### Changed
 
 - The install steps in the README now ask you to have your AI review PRism's code before you approve the installer on macOS or Windows. It's never safe to install code that nobody you trust has checked, and that includes PRism.
