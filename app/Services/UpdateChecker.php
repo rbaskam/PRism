@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Native\Desktop\Facades\AutoUpdater;
 
 /**
  * Checks the project's GitHub releases for a newer version than the one running.
@@ -78,6 +79,30 @@ class UpdateChecker
         $latest = $this->latestRelease();
 
         return $latest !== null && version_compare($latest['version'], $this->currentVersion(), '>');
+    }
+
+    /**
+     * Whether this copy of the app installs new releases by itself: an installed copy that was built with the
+     * updater (see `updater` in config/nativephp.php). The desktop shell never updates an app run from source.
+     */
+    public function installsUpdates(): bool
+    {
+        return (bool) config('nativephp.updater.enabled')
+            && (bool) config('nativephp-internal.running')
+            && app()->isProduction();
+    }
+
+    /**
+     * Have the desktop shell look for the new release now. It downloads it in the background and installs it when
+     * the user quits. On its own the shell only looks when the app starts, and the app is often left open for days.
+     */
+    public function downloadInBackground(): void
+    {
+        if (! $this->installsUpdates()) {
+            return;
+        }
+
+        rescue(fn () => AutoUpdater::checkForUpdates());
     }
 
     /**

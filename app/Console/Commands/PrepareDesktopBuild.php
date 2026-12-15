@@ -21,8 +21,9 @@ use Native\Desktop\Drivers\Electron\ElectronServiceProvider;
  *    first, so it still signs with a keychain certificate that has a hyphen in its name.)
  * 2. The entitlements turn library validation off. An ad hoc signature comes with the hardened runtime, which only
  *    lets the app load libraries signed by the same team, and ad hoc signatures have no team, so macOS refuses to
- *    load the Electron framework and the app quits at launch. Developer ID builds don't need it, but it's harmless
- *    for them and allowed when notarising.
+ *    load the Electron framework and the app quits at launch. A self-signed certificate has no team either, so a
+ *    build signed with one needs it too. Developer ID builds don't need it, but it's harmless for them and allowed
+ *    when notarising.
  *
  * NativePHP carries on with the build when this command fails, so the release workflow checks the signature of what
  * was built (.github/scripts/check-macos-signature.sh).

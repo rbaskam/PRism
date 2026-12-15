@@ -4,6 +4,7 @@ use App\Providers\AppServiceProvider;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\File;
 use Native\Desktop\Builder\Builder;
+use Native\Desktop\Drivers\Electron\Facades\Updater;
 
 it('leaves the app key out of the built app, so the desktop shell has no key to sign its events with', function () {
     $env = tempnam(sys_get_temp_dir(), 'env');
@@ -30,4 +31,28 @@ it('encrypts with its own installation key in an installed copy, which comes wit
         ->and(Crypt::decryptString(Crypt::encryptString('ghp_test')))->toBe('ghp_test');
 
     File::deleteDirectory($storage);
+});
+
+it('builds an app that looks for its updates in the GitHub releases of the repository it is released from', function () {
+    config([
+        'prism.repository' => 'acme/prism',
+        'nativephp.updater.providers.github.owner' => null,
+        'nativephp.updater.providers.github.repo' => null,
+    ]);
+
+    (new AppServiceProvider(app()))->register();
+
+    expect(Updater::builderOptions())->toMatchArray(['provider' => 'github', 'owner' => 'acme', 'repo' => 'prism', 'private' => false]);
+});
+
+it('keeps the repository a build names for its updates', function () {
+    config([
+        'prism.repository' => 'acme/prism',
+        'nativephp.updater.providers.github.owner' => 'octocat',
+        'nativephp.updater.providers.github.repo' => 'prism-builds',
+    ]);
+
+    (new AppServiceProvider(app()))->register();
+
+    expect(Updater::builderOptions())->toMatchArray(['owner' => 'octocat', 'repo' => 'prism-builds']);
 });

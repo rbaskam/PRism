@@ -167,7 +167,8 @@ If you review code in several repositories, or you're a tech lead whose team is 
 ### Updates and what's new
 
 - PRism checks its GitHub releases for new versions every six hours, or when you click **Check for updates** in Settings → About, and shows **Update available** in the sidebar.
-- **Download** picks the right installer for your computer. Install it over the old version; your data and settings are kept.
+- **PRism installs new versions by itself**, on Windows and on macOS. It downloads the update in the background and installs it when you quit, so you have the new version the next time you open PRism. Versions up to 0.29.0 can't do this: install the next one yourself, and it takes over from there.
+- **You can also install a new version yourself.** **Download** in Settings → About picks the right installer for your computer. Install it over the old version; your data and settings are kept.
 - A **What's new** note appears after you update, and Settings → About has the full changelog and a link to report an issue.
 
 ## Privacy and security
@@ -180,6 +181,7 @@ PRism is designed so that you stay in control of your code and your GitHub accou
 - **Code changes stay isolated.** Fix with Claude works only in separate git worktrees in PRism's own storage, never in your own checkout, and its changes are pushed only after you've reviewed and approved the diff.
 - **Secrets are encrypted.** Your GitHub token and Claude credentials are stored encrypted in the app's local database, with an encryption key unique to your installation. The app lock PIN is stored as a one-way hash. When PRism pushes, git gets your token from the environment, never from the command line.
 - **You control the cost.** AI reviews only run when you start them, unless you turn on automatic reviews, and you can set a maximum spend per review in Settings → Claude.
+- **Updates come only from this repository.** PRism downloads new versions from its GitHub releases, over HTTPS, and checks each download against the checksum published with that release. On macOS it installs an update only when it is signed with the same certificate as the copy you're running.
 
 ## Install
 
@@ -195,10 +197,10 @@ Download the latest installer from [Releases](https://github.com/rbaskam/PRism/r
   - try to open PRism once, then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**, or
   - run `xattr -dr com.apple.quarantine /Applications/PRism.app` in Terminal.
 
-  Until you do, Spotlight shows PRism with a 🚫 symbol. The downloaded `.dmg` itself always shows macOS's generic disk image icon.
+  Until you do, Spotlight shows PRism with a 🚫 symbol. The downloaded `.dmg` itself always shows macOS's generic disk image icon. You only do this for a version you download yourself: the updates PRism installs by itself open straight away.
 - **Windows:** run the installer. If SmartScreen warns about an unknown publisher, choose **More info → Run anyway**.
 
-PRism checks GitHub for new releases. When one is available it shows **Update available** in the sidebar. Install the new version over the old one; your data and settings are kept.
+PRism checks GitHub for new releases. When one is available it shows **Update available** in the sidebar, downloads it and installs it when you quit. Your data and settings are kept.
 
 ### What you need
 
@@ -355,9 +357,67 @@ The installers are written to `nativephp/electron/dist/`. The build runs `npm ru
 
 ### Signing the macOS app
 
-Without a certificate, the build signs the macOS app ad hoc. That is how the released installers are made: macOS opens the app once you confirm the first launch, as described under [Install](#install).
+Without a certificate, the build signs the macOS app ad hoc. macOS opens such an app once you confirm the first launch, as described under [Install](#install), but the app can't [install its own updates](#apps-that-install-their-own-updates). A certificate changes that, and there are two kinds:
 
-A build signed with a Developer ID and notarised opens without the "could not verify" warning. This needs an [Apple Developer Program](https://developer.apple.com/programs/) membership. The build signs with your certificate when you ask it to, in one of three ways:
+- **A self-signed certificate** is free, and you make it yourself. The app can then install its own updates. The first launch still needs confirming. That is how the released installers are signed.
+- **A Developer ID**, with notarisation, also opens without the "could not verify" warning. It needs an [Apple Developer Program](https://developer.apple.com/programs/) membership.
+
+#### A self-signed certificate
+
+Make the certificate once and sign every release with it. macOS installs an update only when it is signed with the same certificate as the copy that is running, so a release signed with a new certificate is not installed by the copies people already have: they install that one release by hand, and updates carry on from there. The same happens when a self-signed certificate is replaced by a Developer ID.
+
+On a Mac, in a folder outside the project (the build packs the whole project folder into the app):
+
+```bash
+cd "$(mktemp -d)"
+cat > openssl.cnf <<'EOF'
+[ req ]
+distinguished_name = dn
+x509_extensions = codesign
+prompt = no
+[ dn ]
+CN = PRism
+[ codesign ]
+basicConstraints = critical, CA:false
+keyUsage = critical, digitalSignature
+extendedKeyUsage = critical, codeSigning
+subjectKeyIdentifier = hash
+EOF
+/usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config openssl.cnf -keyout key.pem -out certificate.pem
+```
+
+- `CN` is the certificate's name. Anyone can read it in the app's signature, so use the app's name, not your own.
+- `-days 3650` makes it valid for ten years. Once it expires the build can't sign with it, and the next release needs a new certificate.
+- `/usr/bin/openssl` is the one that comes with macOS. Use it: macOS can't open a `.p12` file made by OpenSSL 3 (Homebrew's, for one), and the build then stops, saying the password is wrong.
+
+Pack the certificate and its key into a `.p12` file. Run this command by itself, not pasted together with the next ones: it asks twice for a new password to protect the file, and would take the lines that follow for it.
+
+```bash
+/usr/bin/openssl pkcs12 -export -inkey key.pem -in certificate.pem -name "PRism" -out certificate.p12
+```
+
+Check the file before you use it. When the two passwords differ, or the command is interrupted, it leaves an empty `certificate.p12` behind. This asks for the password again and answers `MAC verified OK`:
+
+```bash
+/usr/bin/openssl pkcs12 -in certificate.p12 -noout
+```
+
+Then give the certificate to the Release workflow as two repository secrets, the `.p12` file base64 encoded and its password. The second command asks for the password:
+
+```bash
+test -s certificate.p12 && base64 -i certificate.p12 | gh secret set CSC_LINK --repo <owner>/<repository>
+gh secret set CSC_KEY_PASSWORD --repo <owner>/<repository>
+```
+
+GitHub stores an empty secret without complaining, and the workflow reads an empty `CSC_LINK` as no certificate, so it stops the macOS build when the password is there and the certificate is not.
+
+Keep `certificate.p12` and its password somewhere safe, such as a password manager, and delete the folder. GitHub never shows a secret again, and a lost certificate can only be replaced by a new one. Never put the file in the project folder or commit it.
+
+macOS only signs with a self-signed certificate on a Mac that was told to trust it for code signing. The Release workflow does that on its build machine before it builds, for that machine only. People who install the app never need to trust the certificate.
+
+#### A Developer ID
+
+The build signs with your certificate when you ask it to, in one of three ways:
 
 - `CSC_IDENTITY_AUTO_DISCOVERY=true` in front of the build command uses the **Developer ID Application** certificate in your Keychain.
 - `CSC_NAME` chooses a Keychain certificate by its name, without the "Developer ID Application:" prefix.
@@ -375,11 +435,24 @@ Set these environment variables as well to notarise the app:
 
 Create the certificate in Xcode (Settings → Accounts → Manage Certificates → **+** → Developer ID Application) or on the [certificates page](https://developer.apple.com/account/resources/certificates/add).
 
-When you ask for a certificate and the build finds none it can use (it has expired, say, or none has the name you gave), the build still finishes, but leaves the app unsigned. On a Mac with Apple Silicon, macOS reports a downloaded copy of such an app as damaged. So check what was built before you share it:
+When you ask for a certificate and the build finds none it can use (it has expired, say, none has the name you gave, or it is a self-signed one your Mac doesn't trust for code signing), the build still finishes, but leaves the app unsigned. On a Mac with Apple Silicon, macOS reports a downloaded copy of such an app as damaged. So check what was built before you share it:
 
 ```bash
 bash .github/scripts/check-macos-signature.sh nativephp/electron/dist/mac/*.app nativephp/electron/dist/mac-arm64/*.app
 ```
+
+### Apps that install their own updates
+
+An app built with `NATIVEPHP_UPDATER_ENABLED=true` in `.env` installs new releases by itself. When it starts, and when its six-hourly check finds a new version, it reads the latest release of the repository in `PRISM_REPOSITORY` (default `rbaskam/PRism`), downloads the new version in the background and installs it when the user quits.
+
+The setting is off by default, because it doesn't work in every build. The Release workflow turns it on where it does:
+
+- **Windows:** always.
+- **macOS:** only when the app is signed with a certificate (see [Signing the macOS app](#signing-the-macos-app)), which the workflow takes from the `CSC_LINK` secret. macOS installs an update only when it is signed with the same certificate as the app that is running, and a self-signed certificate is enough for that. An ad hoc signature is different in every build, so an ad hoc signed app with the setting on downloads each update and then refuses to install it. So leave it off for a macOS build without a certificate.
+
+A build with the setting on writes `latest.yml` (Windows) or `latest-mac.yml` (macOS) beside the installers. Running copies find the update through that file, so every release needs it, together with the `.exe` (Windows), the `.zip` files (macOS) and the `.blockmap` files. The Release workflow attaches them all, and stops before publishing when a build that should have them doesn't.
+
+Leave the setting off for a copy you build for yourself with your own changes: with it on, the copy replaces itself with the next official release.
 
 ## Contributing
 
@@ -393,12 +466,12 @@ AI coding agents get the same rules from [AGENTS.md](AGENTS.md) and the skills i
 - **Merging into `main`** runs CI again. When it passes, the [Release](.github/workflows/release.yml) workflow builds a release, if `## [Unreleased]` in the changelog has entries:
   1. Works out the next version: `### Removed` or `BREAKING` bumps major, `### Added`/`### Changed`/`### Deprecated` bump minor, anything else bumps patch.
   2. Moves those entries into a new version section, commits `chore(release): vX.Y.Z` and tags `vX.Y.Z`.
-  3. Runs `php artisan native:build` on GitHub's macOS and Windows machines. This is the same command as building locally, so the installers are identical.
-  4. Checks that the macOS apps are signed in a way macOS accepts. If they aren't, the release stays a draft.
+  3. Runs `php artisan native:build` on GitHub's macOS and Windows machines. This is the same command as building locally, so the installers are identical. The one difference is that the workflow builds [apps that install their own updates](#apps-that-install-their-own-updates): the Windows app always, the macOS app when the repository has a signing certificate.
+  4. Checks that the macOS apps are signed in a way macOS accepts, and that an app built to install updates comes with the files for it. If not, the release stays a draft.
   5. Publishes the GitHub release with the installers attached.
 - **Once a day** the [Download stats](.github/workflows/download-stats.yml) workflow records how many times each file of each release has been downloaded, on the [`download-stats`](https://github.com/rbaskam/PRism/tree/download-stats) branch. GitHub only reports a running total, so this is what shows how downloads change over time.
 
-To rebuild the installers for an existing version, run the **Release** workflow manually (Actions → Release → Run workflow) and enter the version, for example `0.28.1`. The macOS installers of versions before 0.28.1 can't be rebuilt this way: those versions don't have the signature check the workflow runs.
+To rebuild the installers for an existing version, run the **Release** workflow manually (Actions → Release → Run workflow) and enter the version, for example `0.28.1`. The macOS installers of versions before 0.28.1 can't be rebuilt this way: those versions don't have the signature check the workflow runs. A version from before PRism could install its own updates (0.29.0 and earlier) is rebuilt as it was released, without that.
 
 ### One-time repository setup
 
@@ -417,13 +490,12 @@ If you'd rather release from your own machines, `php artisan native:publish` bui
 
 ```bash
 NATIVEPHP_UPDATER_ENABLED=true
-NATIVEPHP_UPDATER_PROVIDER=github
-GITHUB_OWNER=rbaskam
-GITHUB_REPO=PRism
 GITHUB_TOKEN=github_pat_…              # fine-grained token for this repository with Contents: read and write
 ```
 
-NativePHP removes every `GITHUB_*` key from the `.env` it bundles into the app, so the token never ships. Then:
+NativePHP removes every `GITHUB_*` key from the `.env` it bundles into the app, so the token never ships.
+
+`native:publish` only works with `NATIVEPHP_UPDATER_ENABLED=true`, which also makes the app [install its own updates](#apps-that-install-their-own-updates). That is right on Windows, and on a Mac that signs with the same certificate as the releases before it. On a Mac without it, leave the setting off, build with `php artisan native:build mac all` and attach the files yourself: `gh release upload "v$version" nativephp/electron/dist/*.dmg nativephp/electron/dist/*.zip nativephp/electron/dist/*.blockmap`. Then:
 
 1. Cut the version through a pull request: on a branch, run `php artisan changelog release "$(php artisan changelog next-version)"`, commit and merge it.
 2. Set `NATIVEPHP_APP_VERSION` in `.env` to that version and run `php artisan native:publish mac` on a Mac (Apple Silicon and Intel) and `php artisan native:publish win` on Windows.
@@ -440,6 +512,7 @@ Optional settings in `.env`:
 | --- | --- |
 | `GH_OAUTH_CLIENT_ID` | Client ID of a GitHub OAuth App with device flow enabled. It adds "Sign in with GitHub" to onboarding. |
 | `PRISM_REPOSITORY` | The repository releases are read from (default `rbaskam/PRism`). |
+| `NATIVEPHP_UPDATER_ENABLED` | `true` builds an app that installs new releases by itself (default `false`). See [Apps that install their own updates](#apps-that-install-their-own-updates). |
 | `NATIVEPHP_APP_ID` | The app's bundle identifier. |
 
 ## Licence

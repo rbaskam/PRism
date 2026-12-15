@@ -32,6 +32,8 @@ const props = defineProps<{
     currentVersion: string;
     latestRelease: AppRelease | null;
     updateAvailable: boolean;
+    /** Whether this copy of the app downloads and installs new versions by itself. */
+    installsUpdates: boolean;
     checkedAt: string | null;
     repositoryUrl: string;
     /** Released versions from CHANGELOG.md, newest first. */
@@ -129,7 +131,14 @@ function checkForUpdates(): void {
             </div>
 
             <div class="space-y-6">
-                <HeadingSmall title="Updates" :description="`${page.props.name} checks its GitHub releases for new versions.`" />
+                <HeadingSmall
+                    title="Updates"
+                    :description="
+                        installsUpdates
+                            ? `${page.props.name} checks its GitHub releases for new versions and installs them when you quit.`
+                            : `${page.props.name} checks its GitHub releases for new versions.`
+                    "
+                />
 
                 <div
                     v-if="updateAvailable && latestRelease"
@@ -163,7 +172,11 @@ function checkForUpdates(): void {
                             View release
                         </Button>
                     </div>
-                    <p class="text-xs text-muted-foreground">Install the new version over this one; your data and settings are kept.</p>
+                    <p v-if="installsUpdates" class="text-xs text-muted-foreground">
+                        {{ page.props.name }} downloads this version in the background and installs it when you quit. To install it yourself, download
+                        it and install it over this one. Either way, your data and settings are kept.
+                    </p>
+                    <p v-else class="text-xs text-muted-foreground">Install the new version over this one; your data and settings are kept.</p>
                 </div>
 
                 <div v-else-if="!checkedAt" class="flex items-start gap-3 rounded-lg border p-4">

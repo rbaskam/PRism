@@ -10,7 +10,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Looks for a newer PRism release on GitHub and lets the user know once per new version.
+ * Looks for a newer PRism release on GitHub and lets the user know once per new version. A copy that installs
+ * updates by itself starts downloading it then.
  */
 class CheckForUpdates implements ShouldBeUnique, ShouldQueue
 {
@@ -32,7 +33,11 @@ class CheckForUpdates implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $notifier->send(config('app.name').' '.$latest['version'].' is available', 'Open Settings → About to download it.');
+        $updates->downloadInBackground();
+
+        $notifier->send(config('app.name').' '.$latest['version'].' is available', $updates->installsUpdates()
+            ? 'It downloads in the background and is installed when you quit '.config('app.name').'.'
+            : 'Open Settings → About to download it.');
         $settings->set(self::NOTIFIED_VERSION, $latest['version']);
     }
 }

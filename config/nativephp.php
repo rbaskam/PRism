@@ -102,22 +102,31 @@ return [
      */
     'updater' => [
         /**
-         * Whether or not the updater is enabled. Please note that the
-         * updater will only work when your application is bundled
-         * for production.
+         * Whether the built app installs new releases by itself: it looks for a newer release when it starts,
+         * downloads it in the background and installs it when the user quits. It only does so once it is
+         * built and installed, never when run from source.
+         *
+         * Off unless the build asks for it, because it doesn't work in every build. macOS only installs an
+         * update that carries the same signature as the running app. A build without a certificate is signed
+         * ad hoc, which no other build matches, so it would download each update and then refuse it. The
+         * Release workflow turns this on for Windows, and for macOS when the build has a certificate.
          */
-        'enabled' => env('NATIVEPHP_UPDATER_ENABLED', true),
+        'enabled' => env('NATIVEPHP_UPDATER_ENABLED', false),
 
         /**
          * The updater provider to use.
          * Supported: "github", "s3", "spaces"
          * Note: The "s3" provider is compatible with S3-compatible services like Cloudflare R2.
          */
-        'default' => env('NATIVEPHP_UPDATER_PROVIDER', 'spaces'),
+        'default' => env('NATIVEPHP_UPDATER_PROVIDER', 'github'),
 
         'providers' => [
             'github' => [
                 'driver' => 'github',
+                /**
+                 * Left empty, these are the repository PRism is released from (`repository` in
+                 * config/prism.php): see App\Providers\AppServiceProvider.
+                 */
                 'repo' => env('GITHUB_REPO'),
                 'owner' => env('GITHUB_OWNER'),
                 'token' => env('GITHUB_TOKEN'),
