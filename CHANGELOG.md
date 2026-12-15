@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-15
+
 ### Added
 
 - PRism asks when to install a new version once it has downloaded: **Restart now**, or **Later**, and it is installed when you quit. It asks once per version, and the sidebar and Settings → About keep offering the restart after that.
