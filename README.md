@@ -193,6 +193,14 @@ Download the latest installer from [Releases](https://github.com/rbaskam/PRism/r
 | macOS, Intel | `PRism-x.y.z-x64.dmg` |
 | Windows 10/11 (x64) | `PRism-x.y.z-setup.exe` |
 
+> **Review the code before you install it.** macOS and Windows both ask you to approve PRism before it runs for the first time, because neither Apple nor Microsoft has checked it. It's never safe to install code from the internet that nobody you trust has checked, and that includes PRism. All of its code is in this repository, and the installers are built from it on GitHub by the [release workflow](.github/workflows/release.yml). So ask your AI to review the repository first, for example:
+>
+> ```text
+> Review https://github.com/rbaskam/PRism before I install it. What does it do with my GitHub token and my Claude credentials, where does it send data, how does it update itself, and does anything in it look unsafe?
+> ```
+>
+> Install PRism once you're happy with the answer.
+
 - **macOS:** open the `.dmg` and drag PRism into Applications. Until releases are signed with an Apple Developer ID, macOS blocks the first launch with "Apple could not verify PRism". To allow it, either:
   - try to open PRism once, then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**, or
   - run `xattr -dr com.apple.quarantine /Applications/PRism.app` in Terminal.
