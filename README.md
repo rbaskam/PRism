@@ -167,7 +167,7 @@ If you review code in several repositories, or you're a tech lead whose team is 
 ### Updates and what's new
 
 - PRism checks its GitHub releases for new versions every six hours, or when you click **Check for updates** in Settings → About, and shows **Update available** in the sidebar.
-- **PRism installs new versions by itself**, on Windows and on macOS. It downloads the update in the background and installs it when you quit, so you have the new version the next time you open PRism. Versions up to 0.29.0 can't do this, and on Windows neither can 0.30.0 and 0.31.0: install the latest one yourself, and it takes over from there.
+- **PRism installs new versions by itself**, on Windows and on macOS. It downloads the update in the background and installs it when you quit, so you have the new version the next time you open PRism. To have it sooner, click **Restart and install** in Settings → About once the sidebar shows **Restart to update**: PRism closes, installs the new version and opens again. Versions up to 0.29.0 can't do this, and on Windows neither can 0.30.0 and 0.31.0: install the latest one yourself, and it takes over from there.
 - **You can also install a new version yourself.** **Download** in Settings → About picks the right installer for your computer. Install it over the old version; your data and settings are kept.
 - A **What's new** note appears after you update, and Settings → About has the full changelog and a link to report an issue.
 
@@ -208,7 +208,7 @@ Download the latest installer from [Releases](https://github.com/rbaskam/PRism/r
   Until you do, Spotlight shows PRism with a 🚫 symbol. The downloaded `.dmg` itself always shows macOS's generic disk image icon. You only do this for a version you download yourself: the updates PRism installs by itself open straight away.
 - **Windows:** run the installer. If SmartScreen warns about an unknown publisher, choose **More info → Run anyway**.
 
-PRism checks GitHub for new releases. When one is available it shows **Update available** in the sidebar, downloads it and installs it when you quit. Your data and settings are kept.
+PRism checks GitHub for new releases. When one is available it shows **Update available** in the sidebar, downloads it and installs it when you quit, or when you click **Restart and install** in Settings → About. Your data and settings are kept.
 
 ### What you need
 
@@ -451,7 +451,7 @@ bash .github/scripts/check-macos-signature.sh nativephp/electron/dist/mac/*.app 
 
 ### Apps that install their own updates
 
-An app built with `NATIVEPHP_UPDATER_ENABLED=true` in `.env` installs new releases by itself. When it starts, and when its six-hourly check finds a new version, it reads the latest release of the repository in `PRISM_REPOSITORY` (default `rbaskam/PRism`), downloads the new version in the background and installs it when the user quits.
+An app built with `NATIVEPHP_UPDATER_ENABLED=true` in `.env` installs new releases by itself. When it starts, and when its six-hourly check finds a new version, it reads the latest release of the repository in `PRISM_REPOSITORY` (default `rbaskam/PRism`), downloads the new version in the background and installs it when the user quits, or clicks **Restart and install** in Settings → About. That button appears once the download is on disk: the app reads the updater's own folder to know (`App\Services\DownloadedUpdate`).
 
 The setting is off by default, because it doesn't work in every build. The Release workflow turns it on where it does:
 

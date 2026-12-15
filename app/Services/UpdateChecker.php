@@ -17,7 +17,10 @@ class UpdateChecker
 
     public const LAST_SEEN_VERSION = 'updates.last_seen_version';
 
-    public function __construct(private readonly AppSettings $settings) {}
+    public function __construct(
+        private readonly AppSettings $settings,
+        private readonly DownloadedUpdate $downloaded,
+    ) {}
 
     public function currentVersion(): string
     {
@@ -103,6 +106,28 @@ class UpdateChecker
         }
 
         rescue(fn () => AutoUpdater::checkForUpdates());
+    }
+
+    /**
+     * The newer version this copy has finished downloading, which it installs when the app quits or restarts.
+     */
+    public function readyVersion(): ?string
+    {
+        if (! $this->installsUpdates()) {
+            return null;
+        }
+
+        $version = $this->downloaded->version();
+
+        return $version !== null && version_compare($version, $this->currentVersion(), '>') ? $version : null;
+    }
+
+    /**
+     * Have the desktop shell close the app, install the downloaded version and open the app again.
+     */
+    public function restartAndInstall(): void
+    {
+        AutoUpdater::quitAndInstall();
     }
 
     /**

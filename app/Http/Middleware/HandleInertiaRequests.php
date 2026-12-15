@@ -76,6 +76,7 @@ class HandleInertiaRequests extends Middleware
             'claude' => fn (): array => ['configured' => app(AppSettings::class)->isClaudeConfigured()],
             'appVersion' => fn (): string => app(UpdateChecker::class)->currentVersion(),
             'update' => fn (): ?array => app(UpdateChecker::class)->updateIsAvailable() ? app(UpdateChecker::class)->latestRelease() : null,
+            'updateReady' => fn (): ?string => app(UpdateChecker::class)->readyVersion(),
             'whatsNew' => fn (): ?array => $this->whatsNew(),
             'counts' => fn (): array => $this->counts(),
             'claudeActivity' => fn (): array => app(ClaudeActivity::class)->summary(),

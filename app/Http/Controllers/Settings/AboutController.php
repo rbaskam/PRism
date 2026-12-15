@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\AppSettings;
 use App\Services\Changelog;
 use App\Services\UpdateChecker;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -43,6 +44,26 @@ class AboutController extends Controller
             $updates->updateIsAvailable() => "Version {$latest['version']} is available.",
             default => "You're on the latest version ({$updates->currentVersion()}).",
         });
+    }
+
+    /**
+     * Restart the app to install the version it has downloaded, without waiting for the user to quit.
+     */
+    public function install(UpdateChecker $updates): RedirectResponse
+    {
+        $version = $updates->readyVersion();
+
+        if ($version === null) {
+            return back()->with('error', "The new version hasn't finished downloading yet. Try again in a moment.");
+        }
+
+        try {
+            $updates->restartAndInstall();
+        } catch (ConnectionException) {
+            return back()->with('error', 'Could not restart '.config('app.name').". Quit it yourself, and version {$version} is installed then.");
+        }
+
+        return back()->with('success', "Restarting to install version {$version}…");
     }
 
     /**

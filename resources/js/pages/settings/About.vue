@@ -24,7 +24,9 @@ import {
     Github,
     Loader2,
     RefreshCw,
+    RotateCw,
     Tag,
+    TriangleAlert,
 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
@@ -50,7 +52,31 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'About', href: route('settings.a
 const EXPANDED_RELEASES = 3;
 
 const checking = ref(false);
+const installing = ref(false);
 const expandedVersions = ref<Set<string>>(new Set(props.releases.slice(0, EXPANDED_RELEASES).map((release) => release.version)));
+
+/** The newer version this copy has finished downloading. It comes with every page, so it stays fresh while this one is open. */
+const readyVersion = computed(() => page.props.updateReady);
+
+/**
+ * The GitHub release for the version the update panel is about. The app can have downloaded a version before its
+ * own check of GitHub has seen that release.
+ */
+const newRelease = computed<AppRelease | null>(() => {
+    if (!props.latestRelease) {
+        return null;
+    }
+
+    if (readyVersion.value) {
+        return props.latestRelease.version === readyVersion.value ? props.latestRelease : null;
+    }
+
+    return props.updateAvailable ? props.latestRelease : null;
+});
+
+const newVersion = computed(() => readyVersion.value ?? newRelease.value?.version ?? null);
+const newReleaseUrl = computed(() => newRelease.value?.url ?? `${props.repositoryUrl}/releases/tag/v${newVersion.value}`);
+const tasksRunning = computed(() => page.props.claudeActivity.running.length);
 
 const hasUnreleasedNotes = computed(() => Boolean(props.unreleased && /^\s*[-*] \S/m.test(props.unreleased)));
 
@@ -86,6 +112,18 @@ function setExpanded(version: string, expanded: boolean): void {
     }
 
     expandedVersions.value = versions;
+}
+
+function restartAndInstall(): void {
+    router.post(
+        route('updates.install'),
+        {},
+        {
+            preserveScroll: true,
+            onStart: () => (installing.value = true),
+            onFinish: () => (installing.value = false),
+        },
+    );
 }
 
 function checkForUpdates(): void {
@@ -141,40 +179,61 @@ function checkForUpdates(): void {
                 />
 
                 <div
-                    v-if="updateAvailable && latestRelease"
+                    v-if="newVersion"
                     class="space-y-4 rounded-lg border border-emerald-300 bg-emerald-50/60 p-4 dark:border-emerald-500/30 dark:bg-emerald-500/10"
                 >
                     <div class="flex items-start gap-3">
                         <ArrowUpCircle class="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                         <div class="space-y-0.5 min-w-0 flex-1">
-                            <p class="font-medium">Version {{ latestRelease.version }} is available</p>
+                            <p class="font-medium">Version {{ newVersion }} is {{ readyVersion ? 'ready to install' : 'available' }}</p>
                             <p class="text-sm text-muted-foreground">
-                                <template v-if="latestRelease.name && latestRelease.name.replace(/^v/, '') !== latestRelease.version">
-                                    {{ latestRelease.name }} ·
+                                <template v-if="newRelease?.name && newRelease.name.replace(/^v/, '') !== newRelease.version">
+                                    {{ newRelease.name }} ·
                                 </template>
                                 You have {{ currentVersion }}
-                                <template v-if="latestRelease.published_at"> · released {{ timeAgo(latestRelease.published_at) }}</template>
+                                <template v-if="newRelease?.published_at"> · released {{ timeAgo(newRelease.published_at) }}</template>
                             </p>
                         </div>
                     </div>
 
-                    <div v-if="latestRelease.notes.trim()" class="max-h-80 overflow-y-auto rounded-md border bg-background p-4">
-                        <MarkdownText :text="latestRelease.notes" />
+                    <div v-if="newRelease?.notes.trim()" class="max-h-80 overflow-y-auto rounded-md border bg-background p-4">
+                        <MarkdownText :text="newRelease.notes" />
                     </div>
 
+                    <p
+                        v-if="readyVersion && tasksRunning > 0"
+                        class="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+                    >
+                        <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+                        <span>
+                            Claude is working on {{ tasksRunning }} {{ tasksRunning === 1 ? 'task' : 'tasks' }}. Restarting stops
+                            {{ tasksRunning === 1 ? 'it' : 'them' }}.
+                        </span>
+                    </p>
+
                     <div class="flex flex-wrap items-center gap-2">
-                        <Button @click="openExternal(latestRelease.download_url)">
+                        <Button v-if="readyVersion" :disabled="installing" @click="restartAndInstall">
+                            <Loader2 v-if="installing" class="animate-spin" />
+                            <RotateCw v-else />
+                            Restart and install
+                        </Button>
+                        <Button v-else-if="newRelease" @click="openExternal(newRelease.download_url)">
                             <Download />
                             Download
                         </Button>
-                        <Button variant="outline" @click="openExternal(latestRelease.url)">
+                        <Button variant="outline" @click="openExternal(newReleaseUrl)">
                             <ExternalLinkIcon />
                             View release
                         </Button>
                     </div>
-                    <p v-if="installsUpdates" class="text-xs text-muted-foreground">
-                        {{ page.props.name }} downloads this version in the background and installs it when you quit. To install it yourself, download
-                        it and install it over this one. Either way, your data and settings are kept.
+                    <p v-if="readyVersion" class="text-xs text-muted-foreground">
+                        {{ page.props.name }} closes, installs version {{ readyVersion }} and opens again. It is also installed when you quit. Either
+                        way, your data and settings are kept.
+                    </p>
+                    <p v-else-if="installsUpdates" class="text-xs text-muted-foreground">
+                        {{ page.props.name }} downloads this version in the background and installs it when you quit. Once it has downloaded, you can
+                        also restart from here to install it. To install it yourself, download it and install it over this one. Either way, your data
+                        and settings are kept.
                     </p>
                     <p v-else class="text-xs text-muted-foreground">Install the new version over this one; your data and settings are kept.</p>
                 </div>
