@@ -12,6 +12,11 @@ namespace App\Services;
 class DownloadedUpdate
 {
     /**
+     * A download whose file hasn't grown for this long was cut off, e.g. by quitting the app in the middle of it.
+     */
+    public const STALLED_AFTER_SECONDS = 120;
+
+    /**
      * @param  string  $settingsPath  The app-update.yml the build puts beside the app, which names the updater's folder.
      * @param  string|null  $cachePath  The folder that holds the updater's folder, or null for this computer's usual one.
      */
@@ -40,6 +45,27 @@ class DownloadedUpdate
 
         // Downloads are named after the release: PRism-1.2.3-arm64.zip, PRism-1.2.3-setup.exe.
         return preg_match('/-(\d+\.\d+\.\d+)[-.]/', $fileName, $matches) === 1 ? $matches[1] : null;
+    }
+
+    /**
+     * Whether the desktop shell is downloading a release right now. The updater writes a download to a file whose
+     * name starts with "temp-", and gives it its real name once it is complete.
+     */
+    public function isDownloading(): bool
+    {
+        $folder = $this->pendingFolder();
+
+        if ($folder === null || ! is_dir($folder)) {
+            return false;
+        }
+
+        foreach (scandir($folder) ?: [] as $fileName) {
+            if (str_starts_with($fileName, 'temp-') && filemtime($folder.'/'.$fileName) >= now()->subSeconds(self::STALLED_AFTER_SECONDS)->timestamp) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function pendingFolder(): ?string

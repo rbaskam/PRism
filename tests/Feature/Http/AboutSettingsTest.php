@@ -3,6 +3,7 @@
 use App\Services\AppSettings;
 use App\Services\UpdateChecker;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -40,16 +41,41 @@ function installedCopy(): void
 }
 
 /**
- * Click "Restart and install" in an installed copy. Outside the test environment the app checks the page's
+ * Click a button on the About page of an installed copy. Outside the test environment the app checks the page's
  * request token, so the request carries one.
+ *
+ * @param  array<string, mixed>  $data
  */
-function restartAndInstall(): TestResponse
+function submitFromAboutPage(string $method, string $routeName, array $data = []): TestResponse
 {
     return test()
         ->withHeader('X-NativePHP-Secret', 'test-native-secret')
         ->withSession(['_token' => 'page-token'])
         ->from(route('settings.about'))
-        ->post(route('updates.install'), ['_token' => 'page-token']);
+        ->{$method}(route($routeName), [...$data, '_token' => 'page-token']);
+}
+
+/**
+ * Click "Restart and install" in an installed copy.
+ */
+function restartAndInstall(): TestResponse
+{
+    return submitFromAboutPage('post', 'updates.install');
+}
+
+/**
+ * The app has found version 0.2.0 on GitHub, newer than the 0.1.0 that is running.
+ */
+function newerReleaseFound(): void
+{
+    app(AppSettings::class)->set(UpdateChecker::LATEST_RELEASE, [
+        'version' => '0.2.0',
+        'name' => 'v0.2.0',
+        'url' => 'https://example.com/releases/v0.2.0',
+        'download_url' => 'https://example.com/PRism-0.2.0.dmg',
+        'notes' => '',
+        'published_at' => '2026-10-20T10:00:00Z',
+    ]);
 }
 
 it('shows the running version, the last update check and the changelog', function () {
@@ -94,6 +120,133 @@ it('says whether this copy installs new versions by itself', function (bool $bui
     'a copy built with the updater' => [true],
     'a copy built without it' => [false],
 ]);
+
+it('says whether new versions download by themselves, and whether one is downloading now', function (bool $automatic, bool $downloading) {
+    installedCopy();
+    newerReleaseFound();
+    $this->updatesFolder = downloadedUpdate(fileName: null);
+    app(AppSettings::class)->set(AppSettings::DOWNLOAD_UPDATES_AUTOMATICALLY, $automatic);
+
+    if ($downloading) {
+        File::put($this->updatesFolder.'/cache/prism-updater/pending/temp-PRism-0.2.0-arm64.zip', 'half the release');
+    }
+
+    $response = $this->withHeader('X-NativePHP-Secret', 'test-native-secret')->get(route('settings.about'));
+
+    $response->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('downloadsAutomatically', $automatic)
+        ->where('downloading', $downloading));
+})->with([
+    'left to the app, and downloading' => [true, true],
+    'started by the user, and not downloading' => [false, false],
+]);
+
+it('downloads the new version when the user asks for it', function () {
+    installedCopy();
+    newerReleaseFound();
+    $this->updatesFolder = downloadedUpdate(fileName: null);
+    app(AppSettings::class)->set(AppSettings::DOWNLOAD_UPDATES_AUTOMATICALLY, false);
+    Http::fake(['*/api/auto-updater/check-for-updates' => Http::response()]);
+
+    $response = submitFromAboutPage('post', 'updates.download');
+
+    $response->assertRedirect(route('settings.about'))->assertSessionHas('success', 'Downloading version 0.2.0…');
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+        && str_ends_with($request->url(), '/api/auto-updater/check-for-updates'));
+});
+
+it('says the new version is ready rather than downloading it again', function () {
+    installedCopy();
+    newerReleaseFound();
+    $this->updatesFolder = downloadedUpdate('PRism-0.2.0-arm64.zip');
+    Http::fake(['*/api/auto-updater/check-for-updates' => Http::response()]);
+
+    $response = submitFromAboutPage('post', 'updates.download');
+
+    $response->assertRedirect(route('settings.about'))
+        ->assertSessionHas('success', 'Version 0.2.0 has downloaded and is ready to install.');
+    Http::assertNothingSent();
+});
+
+it('says to use the installer when the download cannot start', function () {
+    installedCopy();
+    newerReleaseFound();
+    Exceptions::fake();
+    $this->updatesFolder = downloadedUpdate(fileName: null);
+    Http::fake(['*/api/auto-updater/check-for-updates' => Http::failedConnection()]);
+
+    $response = submitFromAboutPage('post', 'updates.download');
+
+    $response->assertRedirect(route('settings.about'))
+        ->assertSessionHas('error', 'Could not start the download. Download the installer instead, and install it over this copy.');
+});
+
+it('starts downloading a version that checking for updates finds, unless the user starts downloads themselves', function (bool $automatic, string $message) {
+    installedCopy();
+    $this->updatesFolder = downloadedUpdate(fileName: null);
+    app(AppSettings::class)->set(AppSettings::DOWNLOAD_UPDATES_AUTOMATICALLY, $automatic);
+    Http::fake([
+        'api.github.com/repos/acme/prism/releases/latest' => Http::response(['tag_name' => 'v0.2.0', 'name' => 'v0.2.0', 'html_url' => 'https://example.com/releases/v0.2.0', 'assets' => []]),
+        '*/api/auto-updater/check-for-updates' => Http::response(),
+    ]);
+
+    $response = submitFromAboutPage('post', 'updates.check');
+
+    $response->assertRedirect(route('settings.about'))->assertSessionHas('success', $message);
+    expect(Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/api/auto-updater/check-for-updates')))
+        ->toHaveCount($automatic ? 1 : 0);
+})->with([
+    'downloads left to the app' => [true, 'Version 0.2.0 is available. Downloading it now…'],
+    'downloads the user starts' => [false, 'Version 0.2.0 is available.'],
+]);
+
+it('says a version that has already downloaded is ready when checking for updates finds it', function () {
+    installedCopy();
+    $this->updatesFolder = downloadedUpdate('PRism-0.2.0-arm64.zip');
+    Http::fake([
+        'api.github.com/repos/acme/prism/releases/latest' => Http::response(['tag_name' => 'v0.2.0', 'name' => 'v0.2.0', 'html_url' => 'https://example.com/releases/v0.2.0', 'assets' => []]),
+    ]);
+
+    $response = submitFromAboutPage('post', 'updates.check');
+
+    $response->assertRedirect(route('settings.about'))
+        ->assertSessionHas('success', 'Version 0.2.0 has downloaded and is ready to install.');
+});
+
+it('stops downloading new versions by itself when the user turns that off', function () {
+    installedCopy();
+    newerReleaseFound();
+    Http::fake(['*/api/auto-updater/check-for-updates' => Http::response()]);
+
+    $response = submitFromAboutPage('put', 'updates.automatic', ['automatic' => false]);
+
+    $response->assertRedirect(route('settings.about'))
+        ->assertSessionHas('success', 'New versions are no longer downloaded by themselves.');
+    expect(app(AppSettings::class)->downloadsUpdatesAutomatically())->toBeFalse();
+    Http::assertNothingSent();
+});
+
+it('downloads a version that is waiting as soon as the user turns automatic downloads on', function () {
+    installedCopy();
+    newerReleaseFound();
+    $this->updatesFolder = downloadedUpdate(fileName: null);
+    app(AppSettings::class)->set(AppSettings::DOWNLOAD_UPDATES_AUTOMATICALLY, false);
+    Http::fake(['*/api/auto-updater/check-for-updates' => Http::response()]);
+
+    $response = submitFromAboutPage('put', 'updates.automatic', ['automatic' => true]);
+
+    $response->assertRedirect(route('settings.about'))
+        ->assertSessionHas('success', 'New versions are downloaded as soon as they are found.');
+    expect(app(AppSettings::class)->downloadsUpdatesAutomatically())->toBeTrue();
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/auto-updater/check-for-updates'));
+});
+
+it('needs to be told whether new versions download by themselves', function () {
+    $response = $this->from(route('settings.about'))->put(route('updates.automatic'), ['automatic' => 'sometimes']);
+
+    $response->assertRedirect(route('settings.about'))->assertSessionHasErrors('automatic');
+    expect(app(AppSettings::class)->downloadsUpdatesAutomatically())->toBeTrue();
+});
 
 it('says on every page when a new version is downloaded and ready to install', function () {
     installedCopy();
