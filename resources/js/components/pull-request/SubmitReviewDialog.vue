@@ -12,9 +12,11 @@ import { useForm } from '@inertiajs/vue3';
 import { Check, Clock, Loader2, MessageSquare, XCircle } from 'lucide-vue-next';
 import { computed, watch, type Component } from 'vue';
 import { formatLineRange } from './diff';
+import FindingLocation from './FindingLocation.vue';
+import FindingTitle from './FindingTitle.vue';
 import SettingsHint from './SettingsHint.vue';
 import SeverityBadge from './SeverityBadge.vue';
-import { failedWithFlash, findingLocation, pageVisit, refreshConversation } from './utils';
+import { failedWithFlash, pageVisit, refreshConversation } from './utils';
 
 /**
  * Approve, request changes or comment on the pull request, optionally attaching AI findings as inline comments.
@@ -265,11 +267,9 @@ function handleKeydown(event: KeyboardEvent): void {
                                     <span class="space-y-0.5 min-w-0 flex-1">
                                         <span class="flex items-start gap-2">
                                             <SeverityBadge :severity="finding.severity" />
-                                            <span class="text-sm leading-5">{{ finding.title }}</span>
+                                            <FindingTitle :title="finding.title" class="text-sm leading-5" />
                                         </span>
-                                        <span v-if="findingLocation(finding)" class="block truncate font-mono text-xs text-muted-foreground">
-                                            {{ findingLocation(finding) }}
-                                        </span>
+                                        <FindingLocation v-if="finding.path" :finding="finding" dimmed class="text-xs text-muted-foreground" />
                                     </span>
                                 </label>
                             </li>

@@ -230,7 +230,7 @@ function save(): void {
                             rows="10"
                             spellcheck="false"
                             :maxlength="MAX_PROMPT_LENGTH"
-                            class="min-h-56 resize-y font-mono text-[13px] leading-relaxed md:text-[13px]"
+                            class="min-h-56 resize-y font-mono text-[0.8125rem] leading-relaxed md:text-[0.8125rem]"
                         />
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-xs text-muted-foreground tabular-nums">

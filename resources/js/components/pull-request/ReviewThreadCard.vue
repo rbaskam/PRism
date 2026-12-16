@@ -99,8 +99,8 @@ function resolve(): void {
             </CollapsibleTrigger>
 
             <div class="ml-auto flex shrink-0 items-center gap-1.5">
-                <Badge v-if="thread.is_outdated" variant="warning" class="px-1.5 text-[10px]">Outdated</Badge>
-                <Badge v-if="thread.is_resolved" variant="success" class="px-1.5 text-[10px]">
+                <Badge v-if="thread.is_outdated" variant="warning" class="px-1.5 text-[0.625rem]">Outdated</Badge>
+                <Badge v-if="thread.is_resolved" variant="success" class="px-1.5 text-[0.625rem]">
                     <CheckCircle2 />
                     Resolved
                 </Badge>

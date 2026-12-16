@@ -6,21 +6,26 @@ use App\Models\ReviewRun;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
-it('shows findings with unresolved and most severe first', function () {
+it('shows the open findings most severe first, then the dismissed ones, then the resolved, and counts only the open', function () {
     onboardedAccount();
     $run = ReviewRun::factory()->create();
     $low = ReviewFinding::factory()->for($run)->create(['pull_request_id' => $run->pull_request_id, 'severity' => 'low']);
     $resolvedCritical = ReviewFinding::factory()->for($run)->create(['pull_request_id' => $run->pull_request_id, 'severity' => 'critical', 'resolved_at' => now()]);
-    $high = ReviewFinding::factory()->for($run)->create(['pull_request_id' => $run->pull_request_id, 'severity' => 'high']);
+    $notBlockerCritical = ReviewFinding::factory()->for($run)->create(['pull_request_id' => $run->pull_request_id, 'severity' => 'critical', 'status' => 'not_blocker']);
+    $notUsefulHigh = ReviewFinding::factory()->for($run)->create(['pull_request_id' => $run->pull_request_id, 'severity' => 'high', 'status' => 'not_useful']);
+    $readHigh = ReviewFinding::factory()->for($run)->create(['pull_request_id' => $run->pull_request_id, 'severity' => 'high', 'status' => 'read']);
     $pullRequest = $run->pullRequest;
 
     $response = $this->get(route('pull-requests.show', $pullRequest));
 
     $response->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('pull-requests/Show')
-        ->where('findings.0.id', $high->id)
+        ->where('findings.0.id', $readHigh->id)
         ->where('findings.1.id', $low->id)
-        ->where('findings.2.id', $resolvedCritical->id)
+        ->where('findings.2.id', $notBlockerCritical->id)
+        ->where('findings.3.id', $notUsefulHigh->id)
+        ->where('findings.4.id', $resolvedCritical->id)
+        ->where('pullRequest.open_findings_count', 2)
         ->where('permissions.can_post_findings', false)
         ->missing('conversation'));
 });

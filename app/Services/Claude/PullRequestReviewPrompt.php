@@ -91,6 +91,7 @@ class PullRequestReviewPrompt
             '- Do NOT report any of these again in findings, even reworded or on a different line.',
             '- Re-check every one of them against the current diff and list each in previous_findings with still_present true if the problem remains, or false if it has been fixed.',
             '- The developer marked some as "Not useful" or "Not a blocker". Respect that decision and do not raise the same point again.',
+            '- The id of a finding is only for previous_findings. The developer never sees ids, so in summary, title and body refer to an earlier finding by its title, never by its id.',
         );
 
         return implode("\n", $lines);

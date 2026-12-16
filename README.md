@@ -70,11 +70,11 @@ If you review code in several repositories, or you're a tech lead whose team is 
 
 - **My pull requests** lists every open pull request you opened, were asked to review (directly or through one of your teams), are assigned to or have reviewed, across all the repositories you follow.
 - **Colour coded by where it stands for you:** red when it's awaiting your review, green when you approved it, amber when you requested changes, blue when you commented, and purple for your own pull requests.
-- **Summary cards with counts** for awaiting your review, approved by you (including how many have new commits since), changes requested, your pull requests and via teams. Click a card to filter by it.
-- **Filters** for status, repository, how your review was requested (directly, through any team or through one team), hiding drafts, only pull requests with AI findings, only failing checks, and recently closed (closed or merged in the last two weeks, so you can get back to their AI reviews; merged ones are marked **Merged**). Filters are remembered for each page.
+- **Counts on the status filters** for awaiting your review, approved by you, changes requested and your own pull requests. Click one to narrow the list to it. **New commits** lists the pull requests that got commits after your review.
+- **Filters** for status, repository, how your review was requested (directly, through any team or through one team), hiding drafts, only pull requests with AI findings, only failing checks, new commits since your review, and recently closed (closed or merged in the last two weeks, so you can get back to their AI reviews; merged ones are marked **Merged**). Filters are remembered for each page.
 - **Search** by title, number, author, repository, branch or label. Press `/` to jump to the search box, or `⌘K` (`Ctrl+K`) anywhere to jump straight to any pull request, repository or page.
 - **Sort** by recently updated, oldest first, newest first, largest change, most AI findings or awaiting review first, and **group by repository** with groups you can collapse.
-- **Everything at a glance on each row:** labels, draft state, CI checks, merge conflicts, lines added and removed, files changed, comments, "New commits since your review", the number of open and new AI findings, and whether an AI review is running.
+- **Everything at a glance on each row:** labels, draft state, CI checks, merge conflicts, lines added and removed, files changed, comments, "New commits since your review", the number of open and unread AI findings, and whether an AI review is running.
 - **Repositories** shows a card for each repository with its open pull requests, how many await your review and how many you've approved. Each repository has its own page listing all its open pull requests, including ones that don't involve you.
 - A notice tells you when you have review requests in repositories you don't track yet.
 - The sidebar shows how many pull requests await your review and how many notifications are unread. On macOS, the Dock icon shows the number awaiting your review.
@@ -135,7 +135,7 @@ If you review code in several repositories, or you're a tech lead whose team is 
 
 - **Fix with Claude** asks Claude to change the code. Choose the findings or review threads to address, or describe what you want, for example "Rename the helper and add a test".
 - Claude works in a separate git worktree made from your local clone, at the pull request's exact commit, and commits there. Your own checkout and branch are never touched.
-- Review the diff in the **Changes** tab, then **push** it to the pull request's branch, **open a new pull request** into that branch, or discard it. Earlier attempts are kept, and you can try again.
+- Review the diff in the **Claude's changes** tab, then **push** it to the pull request's branch, **open a new pull request** into that branch, or discard it. Earlier attempts are kept, and you can try again.
 - It's off by default. It needs your local code folder (Settings → GitHub) and the code-change settings in Settings → PR review, and pushing is a separate setting.
 
 ### Inbox and desktop notifications
@@ -239,16 +239,16 @@ PRism checks GitHub for new releases. When one is available it shows **Update av
 | 🔵 Blue | You commented |
 | 🟣 Purple | Your own pull request |
 
-Click the summary cards to filter, or combine the filters: status, repository, requested directly or via a team, hide drafts, only with AI findings, only failing checks, recently closed. Press `/` to search. **Repositories** shows the same list for one repository, including pull requests that don't involve you. PRism syncs with GitHub every five minutes; use **Sync with GitHub** in the sidebar to sync now.
+Combine the filters: status (each shows its count), repository, requested directly or via a team, hide drafts, only with AI findings, only failing checks, new commits since your review, recently closed. Press `/` to search. **Repositories** shows the same list for one repository, including pull requests that don't involve you. PRism syncs with GitHub every five minutes; use **Sync with GitHub** in the sidebar to sync now.
 
 ### 3. Review a pull request
 
 Open a pull request to see its tabs:
 
-- **AI findings.** Click **Review with AI** and Claude Code reviews the pull request using your prompt (Settings → PR review). It runs in the background, so you can keep working. For each finding, mark it **Read**, **Not useful** or **Not a blocker**, or post it to the pull request. Run the review again after new commits: Claude re-checks the earlier findings, marks fixed ones as resolved and doesn't repeat ones you've already triaged.
+- **AI findings.** Click **Review with AI** and Claude Code reviews the pull request using your prompt (Settings → PR review). It runs in the background, so you can keep working. For each finding, mark it **Read**, **Not useful** or **Not a blocker**, or post it to the pull request. One you mark **Not useful** or **Not a blocker** no longer counts as open, and moves to a **Dismissed** group under the open ones. Run the review again after new commits: Claude re-checks the earlier findings, marks fixed ones as resolved and doesn't repeat ones you've already triaged.
 - **Files changed.** The diff, with a **Viewed** checkbox per file that stays in sync with github.com. Select lines (click a line number, shift-click to extend, or drag across the code) and press `a` to **ask Claude** about them, for example "Is there a better way to write this?". Answers appear under the lines, you can ask follow-ups, and everything is saved.
 - **Questions.** Every question you've asked on this pull request, with links back to the lines.
-- **Changes.** Results of **Fix with Claude** (see below).
+- **Claude's changes.** Results of **Fix with Claude** (see below).
 - **Conversation.** Reviews, review threads and comments. Reply, let Claude draft a reply for you to edit, and resolve threads. Use **Refresh from GitHub** to fetch the latest straight away.
 - **Description** and **Review history.**
 

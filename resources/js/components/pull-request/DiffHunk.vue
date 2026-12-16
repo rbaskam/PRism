@@ -45,7 +45,7 @@ function lineClass(line: string): string {
         <button
             v-if="hiddenCount > 0"
             type="button"
-            class="w-full border-b px-3 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+            class="w-full border-b px-3 py-1 text-left text-[0.6875rem] text-muted-foreground hover:bg-muted hover:text-foreground"
             @click="expanded = !expanded"
         >
             {{ expanded ? 'Show less' : `Show ${hiddenCount} more line${hiddenCount === 1 ? '' : 's'} of context` }}

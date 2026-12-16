@@ -52,7 +52,7 @@ const mainNavItems = computed<NavItem[]>(() => [
                     >
                         <Search />
                         <span>Search…</span>
-                        <kbd class="ml-auto font-mono text-[10px]" aria-hidden="true">{{ quickSwitcherShortcut }}</kbd>
+                        <kbd class="ml-auto font-mono text-[0.625rem]" aria-hidden="true">{{ quickSwitcherShortcut }}</kbd>
                     </SidebarMenuButton>
                 </SidebarMenuItem>
             </SidebarMenu>

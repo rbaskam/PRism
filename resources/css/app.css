@@ -27,7 +27,7 @@
 
     /*
      * Tailwind 3's line heights, which are lengths. Tailwind 4 writes them as a ratio of the font size, so an element
-     * with its own font size (a text-[10px] badge in a text-xs row) would inherit a shorter line and shrink.
+     * with its own font size (a text-[0.625rem] badge in a text-xs row) would inherit a shorter line and shrink.
      */
     --text-xs--line-height: 1rem;
     --text-sm--line-height: 1.25rem;
@@ -401,6 +401,24 @@
     :focus-visible {
         outline: 2px solid hsl(var(--ring));
         outline-offset: 2px;
+    }
+
+    /*
+     * A window this wide is on a large monitor, which sits further away than a laptop screen, so the same sizes read
+     * smaller there. Sizes are written in rem, so a larger root size enlarges text, controls and spacing together:
+     * by a sixteenth from 2100px, and by an eighth from 2400px (a 27-inch monitor at 2560px). Windows up to the
+     * width of a full HD monitor keep the sizes the app was drawn at. Breakpoints are not affected.
+     */
+    @media (min-width: 2100px) {
+        html {
+            font-size: 106.25%;
+        }
+    }
+
+    @media (min-width: 2400px) {
+        html {
+            font-size: 112.5%;
+        }
     }
 
     body {

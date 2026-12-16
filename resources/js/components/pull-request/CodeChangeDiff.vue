@@ -103,7 +103,7 @@ function setAll(value: boolean): void {
                     </template>
                     <span class="font-semibold">{{ file.path }}</span>
                 </span>
-                <Badge :variant="statusStyles[file.status].badge" class="px-1.5 text-[10px]">{{ statusStyles[file.status].label }}</Badge>
+                <Badge :variant="statusStyles[file.status].badge" class="px-1.5 text-[0.625rem]">{{ statusStyles[file.status].label }}</Badge>
                 <span class="shrink-0 font-mono text-xs tabular-nums">
                     <span class="text-emerald-600 dark:text-emerald-400">+{{ file.additions }}</span>
                     <span class="ml-1 text-red-600 dark:text-red-400">−{{ file.deletions }}</span>

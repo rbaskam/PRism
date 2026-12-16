@@ -75,8 +75,8 @@ it('shows every open pull request in a repository, including ones that do not in
         ->assertSee('Upgrade Laravel')
         ->assertSee('Tidy the README')
         ->assertDontSee('Redesign settings')
-        ->assertSeeIn('button[title="Show only: awaiting your review"]', '1');
-    clickOnce($page, 'button[title="Show only: approved by you"]')
+        ->assertSeeIn('[aria-label="Filter by status"] button[title="Awaiting your review"]', '1');
+    clickOnce($page, '[aria-label="Filter by status"] button[title="Approved by you"]')
         ->assertSee('Showing 1 of 3 pull requests')
         ->assertSee('Upgrade Laravel')
         ->assertNoJavaScriptErrors();

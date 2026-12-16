@@ -17,6 +17,7 @@ import {
     timeAgo,
     waitingTime,
 } from '@/lib/pull-requests';
+import { useClock } from '@/composables/useClock';
 import { cn } from '@/lib/utils';
 import type { FindingSeverity, PullRequest } from '@/types';
 import { Link, router } from '@inertiajs/vue3';
@@ -69,6 +70,7 @@ const keyboardFocusClass =
     'has-[[data-pull-request-link]:focus-visible]:ring-2 has-[[data-pull-request-link]:focus-visible]:ring-inset has-[[data-pull-request-link]:focus-visible]:ring-ring';
 
 const numberFormat = new Intl.NumberFormat();
+const now = useClock();
 
 const style = computed(() => attentionStyles[props.pullRequest.attention]);
 const checks = computed(() => checksLabel(props.pullRequest.checks_state));
@@ -96,7 +98,7 @@ const checksIconClass = computed(() => {
 });
 const reviewDecision = computed(() => ownReviewDecision(props.pullRequest));
 /** How long the pull request has waited for the user's review, e.g. "3 days"; empty when that isn't known. */
-const waited = computed(() => (props.pullRequest.attention === 'awaiting' ? waitingTime(props.pullRequest.awaiting_review_since) : ''));
+const waited = computed(() => (props.pullRequest.attention === 'awaiting' ? waitingTime(props.pullRequest.awaiting_review_since, now.value) : ''));
 const waitingTitle = computed(() =>
     waited.value ? `Your review was asked for on ${formatDateTime(props.pullRequest.awaiting_review_since)}` : undefined,
 );
@@ -123,6 +125,7 @@ const authorInitials = computed(
             .slice(0, 2)
             .toUpperCase() || '?',
 );
+const updatedAgo = computed(() => timeAgo(props.pullRequest.updated_at, now.value));
 const updatedAtTitle = computed(() =>
     props.pullRequest.updated_at ? `Updated ${new Date(props.pullRequest.updated_at).toLocaleString()}` : undefined,
 );
@@ -182,9 +185,7 @@ const hasStatusBadges = computed(
                 'group flex cursor-pointer flex-col gap-x-4 gap-y-2 border-l-[3px] py-3 pr-4 pl-3 transition-colors focus-within:bg-accent/50 hover:bg-accent/50 sm:flex-row sm:pl-4',
                 keyboardFocusClass,
                 style.border,
-                selected
-                    ? 'bg-primary/5 hover:bg-primary/10'
-                    : pullRequest.attention === 'awaiting' && !pullRequest.snoozed_until && 'bg-red-500/3 dark:bg-red-500/6',
+                selected && 'bg-primary/5 hover:bg-primary/10',
             )
         "
         :data-selected="selectable ? selected : undefined"
@@ -198,7 +199,7 @@ const hasStatusBadges = computed(
                 :aria-label="`Select #${pullRequest.number} ${pullRequest.title}`"
                 @update:checked="(checked: boolean | 'indeterminate') => emit('update:selected', checked === true)"
             />
-            <Avatar class="mt-0.5 h-8 w-8 text-[10px]">
+            <Avatar class="mt-0.5 h-8 w-8 text-[0.625rem]">
                 <AvatarImage v-if="pullRequest.author_avatar_url" :src="pullRequest.author_avatar_url" :alt="pullRequest.author_login ?? ''" />
                 <AvatarFallback>{{ authorInitials }}</AvatarFallback>
             </Avatar>
@@ -212,7 +213,7 @@ const hasStatusBadges = computed(
                     <template v-if="pullRequest.head_ref">
                         <span aria-hidden="true" class="hidden md:inline">·</span>
                         <span
-                            class="hidden min-w-0 items-center gap-1 font-mono text-[11px] md:flex"
+                            class="hidden min-w-0 items-center gap-1 font-mono text-[0.6875rem] md:flex"
                             :title="`${pullRequest.head_ref} → ${pullRequest.base_ref ?? ''}`"
                         >
                             <span class="truncate">{{ pullRequest.head_ref }}</span>
@@ -232,12 +233,12 @@ const hasStatusBadges = computed(
                     >
                         {{ pullRequest.title }}
                     </Link>
-                    <Badge v-if="closedState" :variant="closedState.badge" class="px-1.5 py-0 text-[11px]">{{ closedState.label }}</Badge>
-                    <Badge v-if="pullRequest.is_draft" variant="outline" class="px-1.5 py-0 text-[11px] text-muted-foreground">Draft</Badge>
+                    <Badge v-if="closedState" :variant="closedState.badge" class="px-1.5 py-0 text-[0.6875rem]">{{ closedState.label }}</Badge>
+                    <Badge v-if="pullRequest.is_draft" variant="outline" class="px-1.5 py-0 text-[0.6875rem] text-muted-foreground">Draft</Badge>
                     <span
                         v-for="label in visibleLabels"
                         :key="label.name"
-                        class="inline-flex max-w-40 items-center gap-1 rounded-full border px-1.5 text-[11px] leading-[18px] text-muted-foreground"
+                        class="inline-flex max-w-40 items-center gap-1 rounded-full border px-1.5 text-[0.6875rem] leading-[1.125rem] text-muted-foreground"
                         :style="label.color ? { borderColor: `${label.color}80` } : undefined"
                     >
                         <span
@@ -248,7 +249,7 @@ const hasStatusBadges = computed(
                     </span>
                     <span
                         v-if="hiddenLabels.length > 0"
-                        class="text-[11px] text-muted-foreground"
+                        class="text-[0.6875rem] text-muted-foreground"
                         :title="hiddenLabels.map((label) => label.name).join(', ')"
                     >
                         +{{ hiddenLabels.length }}
@@ -325,28 +326,27 @@ const hasStatusBadges = computed(
                         <GitCommitHorizontal />
                         New commits since your review
                     </Badge>
-                    <!-- What Claude found stays together when the line wraps: the total, then how many of each severity. -->
-                    <span v-if="openFindings > 0" class="inline-flex flex-wrap items-center gap-1">
+                    <!--
+                        What Claude found stays together when the line wraps. The total is plain text, because the
+                        severities beside it add up to it: they are the part that is filled.
+                    -->
+                    <span v-if="openFindings > 0" class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
                         <Badge
-                            variant="muted"
-                            class="bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300"
+                            variant="plain"
+                            class="font-medium text-violet-700 dark:text-violet-300"
                             :title="`${openFindings} open AI finding${openFindings === 1 ? '' : 's'}${unreadFindings > 0 ? `, ${unreadFindings} unread` : ''}`"
+                            data-open-findings
                         >
                             <Sparkles />
                             {{ openFindings }} AI finding{{ openFindings === 1 ? '' : 's' }}
-                            <span
-                                v-if="unreadFindings > 0"
-                                class="ml-0.5 rounded-sm bg-violet-600 px-1 text-[10px] leading-4 font-semibold text-white"
-                            >
-                                {{ unreadFindings }} new
-                            </span>
+                            <template v-if="unreadFindings > 0">· {{ unreadFindings }} unread</template>
                         </Badge>
                         <span v-if="findingSeverities.length > 0" class="inline-flex items-center gap-1" data-finding-severities>
                             <Badge
                                 v-for="entry in findingSeverities"
                                 :key="entry.severity"
                                 :variant="entry.style.badge"
-                                class="px-1.5 text-[10px] tracking-wide uppercase"
+                                class="px-1.5 text-[0.625rem] tracking-wide uppercase"
                                 :title="`${entry.count} open ${entry.style.label.toLowerCase()} finding${entry.count === 1 ? '' : 's'}`"
                             >
                                 <span class="tabular-nums">{{ entry.count }}</span>
@@ -383,7 +383,7 @@ const hasStatusBadges = computed(
                     <ExternalLinkIcon class="size-3.5" />
                     <span class="sr-only">Open on GitHub</span>
                 </ExternalLink>
-                <time :datetime="pullRequest.updated_at ?? undefined" :title="updatedAtTitle">{{ timeAgo(pullRequest.updated_at) }}</time>
+                <time :datetime="pullRequest.updated_at ?? undefined" :title="updatedAtTitle">{{ updatedAgo }}</time>
             </div>
 
             <div class="flex h-5 items-center gap-2.5 tabular-nums">
@@ -404,7 +404,7 @@ const hasStatusBadges = computed(
                 </span>
             </div>
 
-            <div v-if="checks || isConflicting" class="flex min-h-[22px] items-center gap-1.5 sm:pt-0.5">
+            <div v-if="checks || isConflicting" class="flex min-h-[1.375rem] items-center gap-1.5 sm:pt-0.5">
                 <Badge v-if="checks" :variant="checks.badge === 'danger' ? 'danger' : 'plain'">
                     <component :is="checksIcon" :class="checksIconClass" />
                     {{ checks.label }}

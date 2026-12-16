@@ -130,7 +130,7 @@ function retry(): void {
                 <div v-for="review in conversation.reviews" :key="review.node_id" class="px-4 py-3">
                     <CommentItem :comment="review">
                         <template #badge>
-                            <Badge :variant="reviewStateStyles[review.state].badge" class="px-1.5 py-0 text-[10px]">
+                            <Badge :variant="reviewStateStyles[review.state].badge" class="px-1.5 py-0 text-[0.625rem]">
                                 {{ reviewStateStyles[review.state].label }}
                             </Badge>
                         </template>

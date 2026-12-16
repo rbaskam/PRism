@@ -170,10 +170,10 @@ function destroy(): void {
             </button>
 
             <div class="ml-auto flex shrink-0 items-center gap-1.5">
-                <Badge v-if="thread.entries.length > 1" variant="outline" class="px-1.5 text-[10px]">
+                <Badge v-if="thread.entries.length > 1" variant="outline" class="px-1.5 text-[0.625rem]">
                     {{ thread.entries.length - 1 }} follow-up{{ thread.entries.length === 2 ? '' : 's' }}
                 </Badge>
-                <Badge :variant="statusLabel.badge" class="px-1.5 text-[10px]">
+                <Badge :variant="statusLabel.badge" class="px-1.5 text-[0.625rem]">
                     <Loader2 v-if="thread.isActive" class="animate-spin" />
                     {{ statusLabel.label }}
                 </Badge>
@@ -215,11 +215,16 @@ function destroy(): void {
             </div>
             <div v-for="question in thread.entries" :key="question.id" class="space-y-2.5 px-4 py-3">
                 <div class="flex flex-wrap items-start gap-x-2 gap-y-1">
-                    <span class="mt-0.5 rounded bg-muted px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase"
+                    <span class="mt-0.5 rounded bg-muted px-1.5 py-px text-[0.625rem] font-semibold tracking-wide text-muted-foreground uppercase"
                         >You</span
                     >
                     <p class="min-w-0 flex-1 text-sm font-medium whitespace-pre-wrap">{{ question.prompt }}</p>
-                    <Badge v-if="isOnEarlierCommit(question)" variant="warning" class="px-1.5 text-[10px]" title="The code may have changed since">
+                    <Badge
+                        v-if="isOnEarlierCommit(question)"
+                        variant="warning"
+                        class="px-1.5 text-[0.625rem]"
+                        title="The code may have changed since"
+                    >
                         <GitCommitHorizontal />
                         asked on an earlier commit
                     </Badge>
@@ -280,7 +285,7 @@ function destroy(): void {
                         <pre class="max-h-96 overflow-auto bg-muted/20 p-3 font-mono text-xs leading-5">{{ question.suggested_code }}</pre>
                     </div>
 
-                    <p class="flex flex-wrap gap-x-3 text-[11px] text-muted-foreground">
+                    <p class="flex flex-wrap gap-x-3 text-[0.6875rem] text-muted-foreground">
                         <span v-if="question.model" class="font-mono">{{ question.model }}</span>
                         <span v-if="question.cost_usd != null" class="tabular-nums">{{ formatCost(question.cost_usd) }}</span>
                         <span v-if="question.duration_ms != null" class="tabular-nums">{{ formatDuration(question.duration_ms) }}</span>

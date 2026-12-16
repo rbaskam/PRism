@@ -8,10 +8,12 @@ import { cn } from '@/lib/utils';
 import type { FindingStatus, ReviewFinding } from '@/types';
 import { Check, ChevronRight, ExternalLink as ExternalLinkIcon, FlagOff, RotateCcw, Send, ThumbsDown, Wand2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
+import FindingLocation from './FindingLocation.vue';
+import FindingTitle from './FindingTitle.vue';
 import MarkdownText from './MarkdownText.vue';
 import SettingsHint from './SettingsHint.vue';
 import SeverityBadge from './SeverityBadge.vue';
-import { findingLocation } from './utils';
+import { isDismissedFinding } from './utils';
 
 const props = defineProps<{
     finding: ReviewFinding;
@@ -32,9 +34,9 @@ const emit = defineEmits<{
 const row = ref<HTMLElement | null>(null);
 const expanded = ref(false);
 
-const location = computed(() => findingLocation(props.finding));
-const isNew = computed(() => props.finding.status === 'new' && !props.finding.is_resolved);
-const isDimmed = computed(() => props.finding.is_resolved || props.finding.status === 'not_useful' || props.finding.status === 'not_blocker');
+/** Nobody has decided on it yet. This is the "new" status, shown as "Unread": "new" is what a review calls its own findings. */
+const isUnread = computed(() => props.finding.status === 'new' && !props.finding.is_resolved);
+const isDimmed = computed(() => props.finding.is_resolved || isDismissedFinding(props.finding));
 const canPost = computed(() => props.canPostFindings && !props.finding.is_posted);
 
 const statusActions: { status: Exclude<FindingStatus, 'new'>; label: string; shortcut: string; icon: typeof Check }[] = [
@@ -43,7 +45,7 @@ const statusActions: { status: Exclude<FindingStatus, 'new'>; label: string; sho
     { status: 'not_blocker', label: 'Not a blocker', shortcut: 'b', icon: FlagOff },
 ];
 
-/** Clicking the status a finding already has puts it back to "new". */
+/** Clicking the status a finding already has makes it unread again. */
 function toggleStatus(status: Exclude<FindingStatus, 'new'>): void {
     emit('status', props.finding.status === status ? 'new' : status);
 }
@@ -129,7 +131,7 @@ function handleKeydown(event: KeyboardEvent): void {
         :class="
             cn(
                 'group relative cursor-pointer border-b border-l-2 border-l-transparent outline-hidden transition-colors last:border-b-0 hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-                isNew && 'border-l-sky-500',
+                isUnread && 'border-l-violet-500',
                 selected && 'bg-primary/5',
             )
         "
@@ -158,28 +160,34 @@ function handleKeydown(event: KeyboardEvent): void {
             <div class="space-y-1 min-w-0 flex-1">
                 <div class="flex items-start gap-2">
                     <SeverityBadge :severity="finding.severity" />
-                    <span
+                    <FindingTitle
+                        :title="finding.title"
                         :class="
                             cn(
                                 'min-w-0 text-sm leading-5',
-                                isNew ? 'font-semibold' : 'font-medium',
+                                isUnread ? 'font-semibold' : 'font-medium',
                                 isDimmed && 'text-muted-foreground',
                                 finding.is_resolved && 'line-through decoration-muted-foreground/50',
                             )
                         "
-                    >
-                        {{ finding.title }}
-                    </span>
+                    />
                 </div>
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span>{{ finding.category_label }}</span>
-                    <span v-if="location" class="max-w-full truncate font-mono text-foreground/70" :title="location">{{ location }}</span>
+                    <FindingLocation v-if="finding.path" :finding="finding" :dimmed="isDimmed" />
                     <span v-else class="italic">General</span>
-                    <Badge v-if="isNew" variant="info" class="px-1.5 py-0 text-[10px]">New</Badge>
-                    <Badge v-else-if="finding.status !== 'new'" variant="muted" class="px-1.5 py-0 text-[10px]">
+                    <!-- Violet, like everything else that is fresh from Claude. Blue is a severity here (Low). -->
+                    <Badge
+                        v-if="isUnread"
+                        variant="muted"
+                        class="bg-violet-100 px-1.5 py-0 text-[0.625rem] text-violet-800 dark:bg-violet-500/15 dark:text-violet-300"
+                    >
+                        {{ findingStatusLabels.new }}
+                    </Badge>
+                    <Badge v-else-if="finding.status !== 'new'" variant="muted" class="px-1.5 py-0 text-[0.625rem]">
                         {{ findingStatusLabels[finding.status] }}
                     </Badge>
-                    <Badge v-if="finding.is_resolved" variant="success" class="px-1.5 py-0 text-[10px]">Resolved in latest run</Badge>
+                    <Badge v-if="finding.is_resolved" variant="success" class="px-1.5 py-0 text-[0.625rem]">Resolved in latest run</Badge>
                     <ExternalLink
                         v-if="finding.is_posted"
                         :href="finding.github_comment_url"
@@ -205,7 +213,7 @@ function handleKeydown(event: KeyboardEvent): void {
                         )
                     "
                     :aria-pressed="finding.status === action.status"
-                    :title="finding.status === action.status ? `${action.label} — click to reset to new` : `${action.label} (${action.shortcut})`"
+                    :title="finding.status === action.status ? `${action.label} — click to mark unread` : `${action.label} (${action.shortcut})`"
                     @click="toggleStatus(action.status)"
                 >
                     <component :is="action.icon" />
@@ -254,7 +262,9 @@ function handleKeydown(event: KeyboardEvent): void {
                 >
                     <component :is="action.icon" />
                     {{ action.label }}
-                    <kbd class="ml-0.5 hidden rounded border px-1 font-mono text-[10px] text-muted-foreground lg:inline">{{ action.shortcut }}</kbd>
+                    <kbd class="ml-0.5 hidden rounded border px-1 font-mono text-[0.625rem] text-muted-foreground lg:inline">{{
+                        action.shortcut
+                    }}</kbd>
                 </Button>
                 <Button
                     v-if="finding.status !== 'new'"
@@ -265,7 +275,8 @@ function handleKeydown(event: KeyboardEvent): void {
                     @click="setStatus('new')"
                 >
                     <RotateCcw />
-                    Reset to new
+                    Mark unread
+                    <kbd class="ml-0.5 hidden rounded border px-1 font-mono text-[0.625rem] text-muted-foreground lg:inline">n</kbd>
                 </Button>
 
                 <div class="ml-auto flex items-center gap-2">

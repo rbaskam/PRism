@@ -107,7 +107,7 @@ async function openAlert(alert: AppAlert): Promise<void> {
             <Bell class="size-5!" />
             <span
                 v-if="unread > 0"
-                class="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] leading-none font-semibold text-white"
+                class="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[0.625rem] leading-none font-semibold text-white"
             >
                 {{ unread > 99 ? '99+' : unread }}
             </span>

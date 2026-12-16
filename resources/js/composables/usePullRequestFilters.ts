@@ -16,6 +16,8 @@ export interface PullRequestFilterState {
     hideDrafts: boolean;
     onlyWithFindings: boolean;
     onlyFailingChecks: boolean;
+    /** Only pull requests that got commits after the user's review. */
+    onlyNewCommits: boolean;
     /** Also show pull requests closed or merged in the last two weeks (e.g. to get back to their AI reviews). */
     showClosed: boolean;
     /** Also show pull requests the user snoozed. */
@@ -24,14 +26,12 @@ export interface PullRequestFilterState {
     groupByRepository: boolean;
 }
 
-/** The summary cards above the list; each one maps onto a filter. */
-export type PullRequestStatKey = 'awaiting' | 'approved' | 'changes_requested' | 'authored' | 'via_teams';
-
-export type PullRequestStats = Record<PullRequestStatKey, number> & {
-    /** Approved pull requests that received commits after the approval. */
-    approved_with_new_commits: number;
+/** The counts shown on the filter chips above a list. */
+export interface PullRequestStats {
     by_attention: Record<ReviewAttention, number>;
-};
+    /** Pull requests that got commits after the user's review. */
+    with_new_commits: number;
+}
 
 export const sortOptions: { value: PullRequestSort; label: string }[] = [
     { value: 'updated', label: 'Recently updated' },
@@ -63,6 +63,7 @@ export function defaultPullRequestFilters(): PullRequestFilterState {
         hideDrafts: false,
         onlyWithFindings: false,
         onlyFailingChecks: false,
+        onlyNewCommits: false,
         showClosed: false,
         showSnoozed: false,
         sort: 'updated',
@@ -146,6 +147,10 @@ export function pullRequestMatchesFilters(pullRequest: PullRequest, filters: Pul
         return false;
     }
 
+    if (filters.onlyNewCommits && !pullRequest.has_commits_since_my_review) {
+        return false;
+    }
+
     return matchesRequested(pullRequest, filters.requested) && matchesSearch(pullRequest, filters.search);
 }
 
@@ -203,15 +208,8 @@ export function summarisePullRequests(pullRequests: PullRequest[]): PullRequestS
     }
 
     return {
-        awaiting: byAttention.awaiting,
-        approved: byAttention.approved,
-        changes_requested: byAttention.changes_requested,
-        authored: byAttention.authored,
-        via_teams: pullRequests.filter((pullRequest) => pullRequest.requested_via_teams.length > 0).length,
-        approved_with_new_commits: pullRequests.filter(
-            (pullRequest) => pullRequest.attention === 'approved' && pullRequest.has_commits_since_my_review,
-        ).length,
         by_attention: byAttention,
+        with_new_commits: pullRequests.filter((pullRequest) => pullRequest.has_commits_since_my_review).length,
     };
 }
 
@@ -225,6 +223,7 @@ export function countActiveFilters(filters: PullRequestFilterState): number {
         filters.hideDrafts,
         filters.onlyWithFindings,
         filters.onlyFailingChecks,
+        filters.onlyNewCommits,
         filters.showClosed,
         filters.showSnoozed,
     ].filter(Boolean).length;

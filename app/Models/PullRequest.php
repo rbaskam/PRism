@@ -431,7 +431,7 @@ class PullRequest extends Model
     {
         $open = fn (Builder $query): Builder => $query
             ->whereNull('resolved_at')
-            ->whereIn('status', [FindingStatus::New, FindingStatus::Read]);
+            ->whereIn('status', FindingStatus::open());
 
         $query->withCount([
             'findings as open_findings_count' => $open,

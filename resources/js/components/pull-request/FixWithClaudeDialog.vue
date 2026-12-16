@@ -11,8 +11,10 @@ import type { CodeChangeTarget, PullRequest, PullRequestConversation, PullReques
 import { useForm } from '@inertiajs/vue3';
 import { GitBranch, GitPullRequestArrow, Info, Loader2, ShieldCheck, Wand2 } from 'lucide-vue-next';
 import { computed, watch } from 'vue';
+import FindingLocation from './FindingLocation.vue';
+import FindingTitle from './FindingTitle.vue';
 import SeverityBadge from './SeverityBadge.vue';
-import { failedWithFlash, findingLocation, pageVisit, type CodeChangeDraft } from './utils';
+import { failedWithFlash, pageVisit, type CodeChangeDraft } from './utils';
 
 type Target = CodeChangeTarget;
 
@@ -224,11 +226,9 @@ function handleKeydown(event: KeyboardEvent): void {
                                 <span class="space-y-0.5 min-w-0 flex-1">
                                     <span class="flex items-start gap-2">
                                         <SeverityBadge :severity="finding.severity" />
-                                        <span class="text-sm leading-5">{{ finding.title }}</span>
+                                        <FindingTitle :title="finding.title" class="text-sm leading-5" />
                                     </span>
-                                    <span v-if="findingLocation(finding)" class="block truncate font-mono text-xs text-muted-foreground">
-                                        {{ findingLocation(finding) }}
-                                    </span>
+                                    <FindingLocation v-if="finding.path" :finding="finding" dimmed class="text-xs text-muted-foreground" />
                                 </span>
                             </label>
                         </li>

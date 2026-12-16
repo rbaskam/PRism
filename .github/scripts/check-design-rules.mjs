@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Checks the frontend against PRism's design rules (see "Themes" and "Design conventions" in AGENTS.md), so every
- * colour follows the light/dark mode and the accent the user picked.
+ * colour follows the light/dark mode and the accent the user picked, and every text follows the size of the window.
  *
  *   node .github/scripts/check-design-rules.mjs        (or: npm run lint:design)
  *
@@ -19,6 +19,8 @@
  *      focus. focus:outline-hidden on an element only focused from code (tabindex="-1") is fine.
  *   7. Text on an accent fill dimmed with an opacity (text-primary-foreground/70). With the coloured accents only the
  *      full colour keeps 4.5:1 against the fill, and the contrast check can't see an opacity.
+ *   8. A text size or line height in px (text-[10px], leading-[18px]). A very wide window has a larger root font size
+ *      (see app.css), and only sizes in rem grow with it: write text-[0.625rem] and leading-[1.125rem].
  *
  * A class marked important (bg-white!) is checked like any other.
  *
@@ -90,6 +92,10 @@ const rules = [
     {
         message: 'Dimmed text on an accent fill: use text-primary-foreground at full strength, which is all that stays readable with every accent',
         test: (classes) => matches(classes, new RegExp(String.raw`(?:^|\s)${VARIANTS}text-(?:sidebar-)?primary-foreground\/\d+!?(?=\s|$)`)),
+    },
+    {
+        message: 'Text size or line height in px: write it in rem (text-[0.625rem] for 10px), so it grows with the rest in a very wide window',
+        test: (classes) => matches(classes, new RegExp(String.raw`(?:^|\s)${VARIANTS}(?:text|leading)-\[\d*\.?\d+px\]!?(?=\s|$)`)),
     },
 ];
 

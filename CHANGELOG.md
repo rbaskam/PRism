@@ -10,6 +10,30 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Changed
+
+- **My pull requests** and each repository's page now start with the list. The five summary cards above it are no longer shown: the status filters under the search box carry the same counts and narrow the list the same way, and a status that no pull request has is left out. What the page lists is explained in a tooltip beside **Last synced**, not in a paragraph above the list.
+- A **New commits** filter lists the pull requests that got commits after your review. It appears when there are any.
+- In a list of pull requests, the number of open AI findings is plain text beside the severities and says how many are unread. A row that awaits your review keeps its red edge and badge, without the red background.
+- The sidebar shows a pull request's title on two lines, so titles that start the same way can be told apart.
+- On a pull request, an AI review that is out of date says so above its summary, with a button to run it again. **Re-run AI review** in the header is the filled button only while a review is due: before the first one, or after new commits.
+- Review summaries and everything else Claude writes keep a readable line length, however wide the window is.
+- The header of a pull request says **Your review was requested** once, with the team it came through and how long ago, in place of a red "you via @team" chip.
+- In the AI findings of a pull request:
+  - A finding you marked **Not useful** or **Not a blocker** no longer counts as open. It moves under the open findings into a **Dismissed** group, where it can still be read and brought back.
+  - A filter that would list nothing is hidden, and the severity filters sit apart from the status filters.
+  - A finding nobody has decided on is **Unread** (it was "New"), in violet, so it no longer looks like a Low severity.
+  - Code between backticks in a title is shown as code.
+  - A file path that is too long keeps its file name and line, and shortens its folders.
+- The **Changes** tab of a pull request is now **Claude's changes**, so it isn't mistaken for **Files changed**.
+- In a very wide window, such as a full-screen window on a large external monitor, PRism is drawn a little larger, so it reads as well from a monitor's distance as on a laptop. Text, buttons and spacing grow together: by about 6% from 2100 pixels wide and 12% from 2400. A window up to 1920 pixels wide looks as before.
+
+### Fixed
+
+- A pull request could show one number of open AI findings in a list and another on its own page, when some had been dismissed. Both now count the findings that are neither resolved nor dismissed.
+- A review summary could point at an earlier finding by a number that appears nowhere in PRism. Claude is now told to name it by its title.
+- Times such as "5 minutes ago" stood still between refreshes, so the sidebar and the page could disagree. They now move on together, and catch up as soon as the window is shown again.
+
 ## [0.33.0] - 2026-12-15
 
 ### Added

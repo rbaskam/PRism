@@ -7,6 +7,7 @@ import type { ReviewFinding } from '@/types';
 import { useForm } from '@inertiajs/vue3';
 import { Loader2, MapPin, Send } from 'lucide-vue-next';
 import { computed, watch } from 'vue';
+import FindingTitle from './FindingTitle.vue';
 import SeverityBadge from './SeverityBadge.vue';
 import { failedWithFlash, findingLocation, pageVisit, refreshConversation } from './utils';
 
@@ -74,7 +75,7 @@ function handleKeydown(event: KeyboardEvent): void {
             <form v-if="finding" class="grid gap-3" @submit.prevent="submit">
                 <div class="flex flex-wrap items-center gap-2 text-sm">
                     <SeverityBadge :severity="finding.severity" />
-                    <span class="font-medium">{{ finding.title }}</span>
+                    <FindingTitle :title="finding.title" class="font-medium" />
                 </div>
 
                 <p class="flex items-start gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">

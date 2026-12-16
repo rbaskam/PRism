@@ -562,15 +562,15 @@ watch(
                 <MessageSquarePlus class="mt-px size-3.5 shrink-0" />
                 <span>
                     Click a line number (shift-click for a range) or select code, then press
-                    <kbd class="rounded border px-1 font-mono text-[10px] text-foreground">c</kbd> to comment on it<span
+                    <kbd class="rounded border px-1 font-mono text-[0.625rem] text-foreground">c</kbd> to comment on it<span
                         v-if="permissions.can_run_review"
                     >
-                        or <kbd class="rounded border px-1 font-mono text-[10px] text-foreground">a</kbd> to ask Claude about it</span
-                    >. In a focused diff, <kbd class="rounded border px-1 font-mono text-[10px] text-foreground">↑</kbd>
-                    <kbd class="rounded border px-1 font-mono text-[10px] text-foreground">↓</kbd> select lines.
-                    <kbd class="rounded border px-1 font-mono text-[10px] text-foreground">j</kbd>
-                    <kbd class="rounded border px-1 font-mono text-[10px] text-foreground">k</kbd> move between files and
-                    <kbd class="rounded border px-1 font-mono text-[10px] text-foreground">v</kbd> marks one viewed.
+                        or <kbd class="rounded border px-1 font-mono text-[0.625rem] text-foreground">a</kbd> to ask Claude about it</span
+                    >. In a focused diff, <kbd class="rounded border px-1 font-mono text-[0.625rem] text-foreground">↑</kbd>
+                    <kbd class="rounded border px-1 font-mono text-[0.625rem] text-foreground">↓</kbd> select lines.
+                    <kbd class="rounded border px-1 font-mono text-[0.625rem] text-foreground">j</kbd>
+                    <kbd class="rounded border px-1 font-mono text-[0.625rem] text-foreground">k</kbd> move between files and
+                    <kbd class="rounded border px-1 font-mono text-[0.625rem] text-foreground">v</kbd> marks one viewed.
                 </span>
             </p>
 

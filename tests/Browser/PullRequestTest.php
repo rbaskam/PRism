@@ -142,7 +142,8 @@ it('shows the pull request with its conversation loaded from GitHub', function (
         ->assertSee('Add rate limiting')
         ->assertSee('Awaiting your review')
         ->assertSee('backend')
-        ->assertSee('Review requested from')
+        ->assertSeeIn('header [data-review-waiting]', 'Your review was requested')
+        ->assertSee("Claude's changes")
         ->click('internal:role=tab[name="Conversation"i]')
         ->waitForText('Should the limit be configurable?')
         ->assertSee('hubot')
@@ -172,7 +173,41 @@ it('says how long ago your review was asked for', function () {
     $pullRequest = PullRequest::firstWhere('number', 103);
 
     visit("/pull-requests/{$pullRequest->id}")
-        ->assertSeeIn('header [data-review-waiting]', 'you were asked 3 days ago')
+        ->assertSeeIn('header [data-review-waiting]', 'Your review was requested 3 days ago')
+        ->assertNoJavaScriptErrors();
+});
+
+it('says once that your review was asked for, through which team, and who else was asked', function () {
+    $team = FakeGithub::requestedFromTeam('acme', 'reviewers');
+    $hubot = FakeGithub::requestedFrom('hubot');
+    $this->github->withTeam('acme', 'reviewers')->withPullRequests('acme/api', [
+        FakeGithub::pullRequest(104, 'Paginate the audit log', [
+            'reviewRequests' => ['nodes' => [...$team['reviewRequests']['nodes'], ...$hubot['reviewRequests']['nodes']]],
+            'reviewRequestedEvents' => ['nodes' => [...$team['reviewRequestedEvents']['nodes'], ...$hubot['reviewRequestedEvents']['nodes']]],
+        ]),
+    ]);
+    syncFromGithub();
+    $pullRequest = PullRequest::firstWhere('number', 104);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertSeeIn('[data-review-requests]', 'Your review was requested through @acme/reviewers')
+        ->assertSeeIn('[data-review-requests]', 'Also requested from')
+        ->assertSeeIn('[data-review-requests]', '@hubot')
+        ->assertDontSeeIn('[data-review-requests]', 'you via')
+        ->assertNoJavaScriptErrors();
+});
+
+it('lists who was asked to review a pull request that is not waiting for you', function () {
+    $this->github->withPullRequests('acme/api', [
+        FakeGithub::pullRequest(105, 'Cache the feed', [...FakeGithub::requestedFrom('hubot'), 'author' => ['login' => 'octocat', 'avatarUrl' => null]]),
+    ]);
+    syncFromGithub();
+    $pullRequest = PullRequest::firstWhere('number', 105);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertSeeIn('[data-review-requests]', 'Review requested from')
+        ->assertSeeIn('[data-review-requests]', '@hubot')
+        ->assertNotPresent('[data-review-waiting]')
         ->assertNoJavaScriptErrors();
 });
 
@@ -227,8 +262,8 @@ it('approves the pull request on GitHub and takes it out of your queue', functio
         ->and($this->github->sent('POST', '/repos/acme/api/pulls/101/reviews')[0]['event'])->toBe('APPROVE');
 
     $page->navigate('/')
-        ->assertSeeIn('button[title="Show only: awaiting your review"]', '0')
-        ->assertSeeIn('button[title="Show only: approved by you"]', '1')
+        ->assertSeeIn('[aria-label="Filter by status"] button[title="Approved by you"]', '1')
+        ->assertNotPresent('[aria-label="Filter by status"] button[title="Awaiting your review"]')
         ->assertNoJavaScriptErrors();
 });
 
@@ -443,12 +478,115 @@ it('keeps a small badge the height of the line of small text it sits in', functi
         ->assertSee('Limit is applied before authentication')
         ->assertScript(<<<'JS'
             function () {
-                const badge = [...document.querySelectorAll('[data-finding-row] span')].find((span) => span.textContent.trim() === 'New');
+                const badge = [...document.querySelectorAll('[data-finding-row] span')].find((span) => span.textContent.trim() === 'Unread');
 
                 // A 16px line and a 1px border above and below, whatever the badge's own font size.
                 return Math.round(badge.getBoundingClientRect().height * 100) / 100;
             }
             JS, 18)
+        ->assertNoJavaScriptErrors();
+});
+
+it('counts a finding you dismissed as no longer open, and keeps it in sight under the open ones', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $run = ReviewRun::factory()->for($pullRequest)->create(['head_sha' => 'headsha']);
+    ReviewFinding::factory()->for($run)->create(['title' => 'Window is never reset', 'severity' => FindingSeverity::Medium, 'status' => FindingStatus::Read]);
+    ReviewFinding::factory()->for($run)->create(['title' => 'Header name is hard-coded', 'severity' => FindingSeverity::Critical, 'status' => FindingStatus::NotBlocker]);
+    $unread = ReviewFinding::factory()->for($run)->create(['title' => 'Limit is applied before authentication', 'severity' => FindingSeverity::High]);
+    $titles = '[...document.querySelectorAll("[data-finding-row] [data-finding-title]")].map((title) => title.textContent.trim())';
+    $chips = fn (string $kind): string => "[...document.querySelectorAll('[data-{$kind}-filter]')].map((chip) => chip.textContent.replace(/\\s+/g, ' ').trim())";
+
+    $page = visit("/pull-requests/{$pullRequest->id}")
+        ->assertSee('Limit is applied before authentication')
+        ->assertSeeIn('internal:role=tab[name="AI findings"i]', '(2 open)')
+        ->assertScript($chips('status'), ['Open 2', 'Unread 1', 'Read 1', 'Not a blocker 1'])
+        ->assertScript($chips('severity'), ['High 1', 'Medium 1'])
+        ->assertScript($titles, ['Limit is applied before authentication', 'Window is never reset', 'Header name is hard-coded'])
+        ->assertSeeIn('[data-dismissed-findings]', 'Dismissed 1');
+
+    trackRequests($page);
+    clickOnce($page, '[data-finding-row]:has-text("Limit is applied before authentication") button[title^="Not useful"]');
+    waitForRequests($page);
+
+    $page->assertSeeIn('internal:role=tab[name="AI findings"i]', '(1 open)')
+        ->assertSeeIn('[data-dismissed-findings]', 'Dismissed 2')
+        ->assertScript($chips('status'), ['Open 1', 'Read 1', 'Not useful 1', 'Not a blocker 1'])
+        ->assertNotPresent('[data-severity-filter]')
+        ->assertScript($titles, ['Window is never reset', 'Header name is hard-coded', 'Limit is applied before authentication']);
+    expect($unread->fresh()->status)->toBe(FindingStatus::NotUseful);
+
+    clickOnce($page, '[data-status-filter="not_blocker"]')
+        ->assertScript($titles, ['Header name is hard-coded'])
+        ->assertNotPresent('[data-dismissed-findings]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('says so when every finding is dismissed, and still lists them', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewFinding::factory()->for(ReviewRun::factory()->for($pullRequest)->create())->create([
+        'title' => 'Header name is hard-coded',
+        'status' => FindingStatus::NotUseful,
+    ]);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertSeeIn('internal:role=tab[name="AI findings"i]', '(0 open)')
+        ->assertSee('No open findings')
+        ->assertSee('Everything Claude found has been resolved or dismissed.')
+        ->assertSeeIn('[data-dismissed-findings]', 'Dismissed 1')
+        ->assertSee('Header name is hard-coded')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows code in a finding title as code, never as HTML, and keeps the file name when the path is long', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewFinding::factory()->for(ReviewRun::factory()->for($pullRequest)->create())->create([
+        'title' => 'Escape `<b>client</b>` before `RateLimit::handle()` logs it',
+        'path' => 'app/Http/Middleware/RateLimit.php',
+        'line' => 12,
+    ]);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertSee('before')
+        ->assertScript('[...document.querySelectorAll("[data-finding-row] [data-finding-title] code")].map((code) => code.textContent)', ['<b>client</b>', 'RateLimit::handle()'])
+        ->assertScript('document.querySelector("[data-finding-row] [data-finding-title]").textContent.trim()', 'Escape <b>client</b> before RateLimit::handle() logs it')
+        ->assertNotPresent('[data-finding-row] b')
+        ->assertScript('[...document.querySelectorAll("[data-finding-row] [data-finding-location] > span")].map((part) => part.textContent)', ['app/Http/Middleware', '/RateLimit.php:12'])
+        ->assertAttribute('[data-finding-row] [data-finding-location]', 'title', 'app/Http/Middleware/RateLimit.php:12')
+        ->assertNoJavaScriptErrors();
+});
+
+it('says a review is out of date before its summary, and runs it again from there', function () {
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewRun::factory()->for($pullRequest)->create(['head_sha' => 'oldsha', 'summary' => 'The limit works for signed-in clients.']);
+
+    $page = visit("/pull-requests/{$pullRequest->id}")
+        ->assertSeeIn('[data-review-out-of-date]', 'New commits were pushed after this review. Re-run it to check them.')
+        ->assertScript(<<<'JS'
+            function () {
+                const notice = document.querySelector('[data-review-out-of-date]');
+                const summary = [...document.querySelectorAll('p')].find((paragraph) => paragraph.textContent.includes('The limit works for signed-in clients.'));
+
+                return Boolean(notice.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING);
+            }
+            JS, true)
+        ->assertAttributeContains('header [data-run-review]', 'class', 'bg-primary');
+
+    clickOnce($page, '[data-review-out-of-date] [data-run-review]')
+        ->assertSee('Re-run the AI review?')
+        ->assertNoJavaScriptErrors();
+});
+
+it('leaves re-running a review that is up to date as a quiet button', function () {
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewRun::factory()->for($pullRequest)->create(['head_sha' => 'headsha', 'summary' => 'The limit works for signed-in clients.']);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertSee('The limit works for signed-in clients.')
+        ->assertNotPresent('[data-review-out-of-date]')
+        ->assertSeeIn('header [data-run-review]', 'Re-run AI review')
+        ->assertAttributeDoesntContain('header [data-run-review]', 'class', 'bg-primary')
         ->assertNoJavaScriptErrors();
 });
 

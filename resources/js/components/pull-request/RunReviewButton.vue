@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button';
+import { Button, type ButtonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { RepositorySummary } from '@/types';
 import { Link } from '@inertiajs/vue3';
 import { Bot, Info, Loader2, Sparkles } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, ref, type HTMLAttributes } from 'vue';
 import { failedWithFlash, startReviewRun } from './utils';
 
 /**
  * "Review with AI": shows the prompt Claude will run with before queueing the review.
+ *
+ * It is the filled, main button where a review is the next thing to do: nothing has been reviewed yet, or commits
+ * were pushed after the last review. Beside a review that is up to date it is passed `variant="outline"`, so it
+ * doesn't compete with reading the findings and approving.
  */
 const props = withDefaults(
     defineProps<{
@@ -19,11 +23,16 @@ const props = withDefaults(
         hasRuns: boolean;
         isRunning: boolean;
         size?: 'default' | 'sm';
+        variant?: ButtonVariants['variant'];
+        /** Classes for the button itself, e.g. to match a coloured notice it sits in. */
+        buttonClass?: HTMLAttributes['class'];
         /** The pull request's repository, to link to its own review prompt when it has one. */
         repository?: RepositorySummary;
     }>(),
     {
         size: 'sm',
+        variant: 'default',
+        buttonClass: undefined,
         repository: undefined,
     },
 );
@@ -58,7 +67,7 @@ function confirm(): void {
         <Tooltip v-if="!canRunReview">
             <TooltipTrigger as-child>
                 <span tabindex="0" class="inline-flex">
-                    <Button :size="size" disabled>
+                    <Button :size="size" :variant="variant" :class="buttonClass" disabled>
                         <Sparkles />
                         {{ label }}
                     </Button>
@@ -71,12 +80,12 @@ function confirm(): void {
             </TooltipContent>
         </Tooltip>
 
-        <Button v-else-if="isRunning" :size="size" disabled>
+        <Button v-else-if="isRunning" :size="size" :variant="variant" :class="buttonClass" disabled>
             <Loader2 class="animate-spin" />
             Reviewing…
         </Button>
 
-        <Button v-else :size="size" @click="open = true">
+        <Button v-else :size="size" :variant="variant" :class="buttonClass" data-run-review @click="open = true">
             <Sparkles />
             {{ label }}
         </Button>

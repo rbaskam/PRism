@@ -88,7 +88,7 @@ function isTopSegment(columnIndex: number, seriesIndex: number): boolean {
 
             <div class="mt-1 flex gap-2">
                 <div
-                    class="flex h-36 w-11 shrink-0 flex-col justify-between text-right text-[10px] leading-none text-muted-foreground tabular-nums"
+                    class="flex h-36 w-11 shrink-0 flex-col justify-between text-right text-[0.625rem] leading-none text-muted-foreground tabular-nums"
                     aria-hidden="true"
                 >
                     <span>{{ format(top) }}</span>
@@ -136,7 +136,7 @@ function isTopSegment(columnIndex: number, seriesIndex: number): boolean {
                         <span v-for="(bucket, columnIndex) in buckets" :key="bucket.start.getTime()" class="min-w-0 flex-1">
                             <span
                                 v-if="hasTick(columnIndex)"
-                                class="relative left-1/2 inline-block -translate-x-1/2 text-[10px] leading-4 whitespace-nowrap text-muted-foreground"
+                                class="relative left-1/2 inline-block -translate-x-1/2 text-[0.625rem] leading-4 whitespace-nowrap text-muted-foreground"
                             >
                                 {{ bucket.tick }}
                             </span>

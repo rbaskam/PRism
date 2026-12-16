@@ -2,6 +2,7 @@ import type {
     AiTaskStatus,
     CodeChangeStatus,
     CodeChangeTarget,
+    PullRequest,
     PullRequestPermissions,
     ReviewFinding,
     ReviewRun,
@@ -108,6 +109,47 @@ export function findingLocation(finding: Pick<ReviewFinding, 'path' | 'line'>): 
     }
 
     return finding.line ? `${finding.path}:${finding.line}` : finding.path;
+}
+
+/**
+ * A finding's location in two parts, so a long path can lose the middle of its folders and keep what tells findings
+ * apart: `{ directory: 'app/Models', file: '/User.php:42' }`. A file at the top of the repository has no directory.
+ */
+export function findingLocationParts(finding: Pick<ReviewFinding, 'path' | 'line'>): { directory: string; file: string } | null {
+    const location = findingLocation(finding);
+
+    if (!location || !finding.path) {
+        return null;
+    }
+
+    const lastSlash = finding.path.lastIndexOf('/');
+
+    return lastSlash <= 0 ? { directory: '', file: location } : { directory: location.slice(0, lastSlash), file: location.slice(lastSlash) };
+}
+
+/** The user decided a finding doesn't need doing: "Not useful" or "Not a blocker". */
+export function isDismissedFinding(finding: Pick<ReviewFinding, 'status'>): boolean {
+    return finding.status === 'not_useful' || finding.status === 'not_blocker';
+}
+
+/**
+ * Whether a finding still needs attention: the code still has the problem and the user hasn't dismissed it. The lists
+ * of pull requests count findings the same way, so a pull request shows one number of open findings everywhere.
+ */
+export function isOpenFinding(finding: Pick<ReviewFinding, 'status' | 'is_resolved'>): boolean {
+    return !finding.is_resolved && !isDismissedFinding(finding);
+}
+
+/** The last review that finished: the one whose summary and findings are on the page. */
+export function latestCompletedReviewRun(reviewRuns: ReviewRun[]): ReviewRun | null {
+    return reviewRuns.find((run) => run.status === 'completed') ?? null;
+}
+
+/** Whether commits were pushed after the last review that finished, so it no longer covers the pull request. */
+export function isReviewOutOfDate(pullRequest: Pick<PullRequest, 'head_sha'>, reviewRuns: ReviewRun[]): boolean {
+    const reviewedSha = latestCompletedReviewRun(reviewRuns)?.head_sha;
+
+    return reviewedSha != null && pullRequest.head_sha != null && reviewedSha !== pullRequest.head_sha;
 }
 
 export function shortSha(sha: string | null | undefined): string {

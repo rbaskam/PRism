@@ -53,7 +53,7 @@ const groups = computed(() =>
                     <span class="shrink-0 text-xs text-muted-foreground">
                         {{ group.threads.length }} thread{{ group.threads.length === 1 ? '' : 's' }}
                     </span>
-                    <Badge v-if="!group.isInPullRequest" variant="muted" class="px-1.5 text-[10px]">no longer in this pull request</Badge>
+                    <Badge v-if="!group.isInPullRequest" variant="muted" class="px-1.5 text-[0.625rem]">no longer in this pull request</Badge>
                 </div>
                 <div class="space-y-2">
                     <CodeQuestionThread

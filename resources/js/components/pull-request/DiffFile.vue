@@ -41,7 +41,8 @@ import ReviewThreadCard from './ReviewThreadCard.vue';
 
 /** Diffs longer than this start collapsed behind a "Load diff" button. */
 const LARGE_DIFF_LINES = 400;
-const ROW_HEIGHT = 20;
+/** The height of one diff line (leading-5), in rem so the placeholder below grows with the text in a large window. */
+const ROW_HEIGHT_REM = 1.25;
 
 /**
  * One changed file: a sticky header with its Viewed checkbox, and its diff with GitHub review threads and questions
@@ -341,11 +342,11 @@ function toggleViewed(value: boolean): void {
             </button>
 
             <div class="flex shrink-0 items-center gap-2">
-                <Badge v-if="changedSinceViewed" variant="warning" class="px-1.5 text-[10px]">Changed since viewed</Badge>
+                <Badge v-if="changedSinceViewed" variant="warning" class="px-1.5 text-[0.625rem]">Changed since viewed</Badge>
                 <Badge
                     v-if="reviewThreads.length"
                     variant="outline"
-                    class="px-1.5 text-[10px]"
+                    class="px-1.5 text-[0.625rem]"
                     :title="`${reviewThreads.length} review thread${reviewThreads.length === 1 ? '' : 's'} on GitHub`"
                 >
                     <MessageSquare />
@@ -354,7 +355,7 @@ function toggleViewed(value: boolean): void {
                 <Badge
                     v-if="pendingComments.length"
                     variant="outline"
-                    class="border-primary/50 px-1.5 text-[10px]"
+                    class="border-primary/50 px-1.5 text-[0.625rem]"
                     :title="`${pendingComments.length} pending comment${pendingComments.length === 1 ? '' : 's'} in your review`"
                 >
                     <Clock />
@@ -363,7 +364,7 @@ function toggleViewed(value: boolean): void {
                 <Badge
                     v-if="findings.length"
                     variant="outline"
-                    class="px-1.5 text-[10px]"
+                    class="px-1.5 text-[0.625rem]"
                     :title="`${findings.length} AI finding${findings.length === 1 ? '' : 's'}`"
                 >
                     <Sparkles class="text-violet-500" />
@@ -372,13 +373,13 @@ function toggleViewed(value: boolean): void {
                 <Badge
                     v-if="threads.length"
                     variant="outline"
-                    class="px-1.5 text-[10px]"
+                    class="px-1.5 text-[0.625rem]"
                     :title="`${threads.length} question${threads.length === 1 ? '' : 's'} for Claude`"
                 >
                     <MessageSquareCode class="text-violet-500" />
                     {{ threads.length }}
                 </Badge>
-                <Badge :variant="statusStyles[file.status].badge" class="hidden px-1.5 text-[10px] xl:inline-flex">{{
+                <Badge :variant="statusStyles[file.status].badge" class="hidden px-1.5 text-[0.625rem] xl:inline-flex">{{
                     statusStyles[file.status].label
                 }}</Badge>
                 <span class="hidden font-mono text-xs tabular-nums xl:inline">
@@ -449,7 +450,7 @@ function toggleViewed(value: boolean): void {
                 <Button variant="outline" size="sm" @click="emit('load-diff')">Load diff</Button>
             </div>
 
-            <div v-else-if="!isRendered" class="bg-muted/10" :style="{ height: `${Math.min(lineCount, 2000) * ROW_HEIGHT}px` }" />
+            <div v-else-if="!isRendered" class="bg-muted/10" :style="{ height: `${Math.min(lineCount, 2000) * ROW_HEIGHT_REM}rem` }" />
 
             <template v-else>
                 <p
@@ -505,7 +506,7 @@ function toggleViewed(value: boolean): void {
                                 >
                                     <MessageSquarePlus />
                                     Comment
-                                    <kbd class="rounded border px-1 font-mono text-[10px]">c</kbd>
+                                    <kbd class="rounded border px-1 font-mono text-[0.625rem]">c</kbd>
                                 </Button>
                                 <Button
                                     size="sm"
@@ -515,7 +516,7 @@ function toggleViewed(value: boolean): void {
                                 >
                                     <Sparkles />
                                     Ask Claude
-                                    <kbd class="rounded border border-primary-foreground/30 px-1 font-mono text-[10px]">a</kbd>
+                                    <kbd class="rounded border border-primary-foreground/30 px-1 font-mono text-[0.625rem]">a</kbd>
                                 </Button>
                                 <span class="text-xs text-muted-foreground">
                                     {{ formatLineRange(selectionDetails.startLine, selectionDetails.endLine) }} selected
