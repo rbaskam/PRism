@@ -10,6 +10,8 @@ import type { HTMLAttributes } from 'vue';
 const props = defineProps<{
     html: string;
     class?: HTMLAttributes['class'];
+    /** Keep running text to a readable line length in a wide space. Code blocks and tables still use the full width. */
+    limitLineLength?: boolean;
 }>();
 
 const { openExternal } = useExternalLink();
@@ -35,7 +37,12 @@ function handleClick(event: MouseEvent): void {
 </script>
 
 <template>
-    <div :class="cn('github-markdown', props.class)" @click="handleClick" @auxclick="handleClick" v-html="props.html" />
+    <div
+        :class="cn('github-markdown', limitLineLength && 'github-markdown-measured', props.class)"
+        @click="handleClick"
+        @auxclick="handleClick"
+        v-html="props.html"
+    />
 </template>
 
 <style scoped>
@@ -47,6 +54,18 @@ function handleClick(event: MouseEvent): void {
 
 .github-markdown > :deep(*:first-child) {
     margin-top: 0 !important;
+}
+
+/*
+ * About 100 characters a line: short enough to find the start of the next line, and still most of the width of a
+ * card. It is in rem, so it holds as many characters when a very wide window is drawn larger. Only running text is
+ * held to it. Code blocks and tables keep the full width, since they scroll sideways when they don't fit.
+ */
+.github-markdown-measured > :deep(p),
+.github-markdown-measured > :deep(ul),
+.github-markdown-measured > :deep(ol),
+.github-markdown-measured > :deep(blockquote) {
+    max-width: 42rem;
 }
 
 .github-markdown > :deep(*:last-child) {

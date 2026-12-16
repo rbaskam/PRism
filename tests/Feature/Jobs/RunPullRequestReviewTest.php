@@ -121,6 +121,24 @@ it('tells Claude about earlier findings and the user decisions on them', functio
     });
 });
 
+it('tells Claude to name earlier findings by their title, since the user never sees their ids', function () {
+    GithubAccount::factory()->create();
+    connectClaude();
+    $earlier = ReviewFinding::factory()->create(['title' => 'Race condition in sync']);
+    $run = ReviewRun::factory()->queued()->create(['pull_request_id' => $earlier->pull_request_id]);
+    Process::fake(['*' => Process::result(claudeOutput(['summary' => 's', 'verdict' => 'approve', 'findings' => [], 'previous_findings' => []]))]);
+
+    RunPullRequestReview::dispatchSync($run);
+
+    Process::assertRan(function (PendingProcess $process) use ($earlier): bool {
+        $systemPrompt = $process->command[array_search('--append-system-prompt', $process->command) + 1];
+
+        // The id is still sent, because Claude reports each earlier finding back by it.
+        return str_contains($systemPrompt, "\"id\": {$earlier->id}")
+            && str_contains($systemPrompt, 'refer to an earlier finding by its title, never by its id');
+    });
+});
+
 it('stops Claude as soon as the user cancels the review', function () {
     GithubAccount::factory()->create();
     connectClaude();

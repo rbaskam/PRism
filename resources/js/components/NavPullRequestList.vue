@@ -10,6 +10,7 @@ const lastOffsets = new Map<string, Map<number, number>>();
 <script setup lang="ts">
 import UnseenFindingsDot from '@/components/pull-requests/UnseenFindingsDot.vue';
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { useClock } from '@/composables/useClock';
 import { closedStateLabel, pullRequestStateIcon, shortTimeAgo, timeAgo } from '@/lib/pull-requests';
 import type { RecentPullRequest } from '@/types';
 import { Link, usePage } from '@inertiajs/vue3';
@@ -32,6 +33,8 @@ const props = defineProps<{
 
 const page = usePage();
 const list = useTemplateRef<HTMLElement>('list');
+/** The "added" times move on as time passes, in step with the times on the page beside them. */
+const now = useClock();
 
 /**
  * When the order changes (a pull request is opened, or a new one arrives), each row slides from where it was to where
@@ -124,7 +127,11 @@ function stateLabel(pullRequest: RecentPullRequest): string | null {
                                     aria-hidden="true"
                                 />
                                 <span class="flex min-w-0 flex-1 flex-col">
-                                    <span class="truncate">{{ pullRequest.title }}</span>
+                                    <!--
+                                        Two lines, so titles that start the same way can still be told apart. The menu
+                                        button keeps its last child on one line, which this has to undo to wrap.
+                                    -->
+                                    <span class="line-clamp-2 wrap-break-word whitespace-normal">{{ pullRequest.title }}</span>
                                     <span class="flex min-w-0 gap-1 text-xs font-normal text-muted-foreground">
                                         <span class="shrink-0 tabular-nums">#{{ pullRequest.number }}</span>
                                         <span v-if="stateLabel(pullRequest)" class="shrink-0">· {{ stateLabel(pullRequest) }}</span>
@@ -134,8 +141,8 @@ function stateLabel(pullRequest: RecentPullRequest): string | null {
                                             :datetime="pullRequest.added_at"
                                             class="ml-auto shrink-0 pl-1 tabular-nums"
                                         >
-                                            {{ shortTimeAgo(pullRequest.added_at) }}
-                                            <span class="sr-only">(added {{ timeAgo(pullRequest.added_at) }})</span>
+                                            {{ shortTimeAgo(pullRequest.added_at, now) }}
+                                            <span class="sr-only">(added {{ timeAgo(pullRequest.added_at, now) }})</span>
                                         </time>
                                     </span>
                                 </span>

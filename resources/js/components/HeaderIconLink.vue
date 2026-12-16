@@ -40,7 +40,7 @@ const description = computed(() => (props.count > 0 ? `${props.label}, ${props.c
                 v-if="count > 0"
                 data-header-count
                 aria-hidden="true"
-                class="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] leading-none font-semibold text-white"
+                class="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[0.625rem] leading-none font-semibold text-white"
             >
                 {{ count > 99 ? '99+' : count }}
             </span>

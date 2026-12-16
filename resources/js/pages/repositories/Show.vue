@@ -5,12 +5,12 @@ import PullRequestList from '@/components/pull-requests/PullRequestList.vue';
 import RepositoryReviewPromptDialog from '@/components/RepositoryReviewPromptDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
+import { useClock } from '@/composables/useClock';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { timeAgo } from '@/lib/pull-requests';
 import { cn } from '@/lib/utils';
 import type { BreadcrumbItem, PullRequest, Repository, RepositoryReviewPrompt } from '@/types';
 import { Head, usePoll } from '@inertiajs/vue3';
-import { useNow } from '@vueuse/core';
 import { Clock, FolderGit2, FolderOpen, GitBranch, GitPullRequest, Github, Globe, Lock, ScrollText } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
@@ -37,10 +37,10 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
 // lock itself with this page open.
 usePoll(60000, { only: ['repository', 'pullRequests', 'teams'] });
 
-/** Re-renders the "synced" label as time passes. */
-const now = useNow({ interval: 30000 });
+/** The "synced" label moves on as time passes, in step with the times in the list under it. */
+const now = useClock();
 
-const syncedLabel = computed<string | null>(() => (props.repository.synced_at && now.value ? timeAgo(props.repository.synced_at) : null));
+const syncedLabel = computed<string | null>(() => (props.repository.synced_at ? timeAgo(props.repository.synced_at, now.value) : null));
 
 const outlineButton = cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-8');
 </script>
@@ -77,7 +77,7 @@ const outlineButton = cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-
                             <GitPullRequest class="size-3.5" />
                             {{ openCount }} open pull {{ openCount === 1 ? 'request' : 'requests' }}
                         </span>
-                        <span v-if="repository.default_branch" class="flex items-center gap-1 font-mono text-[11px]">
+                        <span v-if="repository.default_branch" class="flex items-center gap-1 font-mono text-[0.6875rem]">
                             <GitBranch class="size-3.5" />
                             {{ repository.default_branch }}
                         </span>
@@ -87,7 +87,7 @@ const outlineButton = cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-
                             :title="`Local checkout: ${repository.local_path}`"
                         >
                             <FolderOpen class="size-3.5 shrink-0" />
-                            <span class="max-w-72 truncate font-mono text-[11px]">{{ repository.local_path }}</span>
+                            <span class="max-w-72 truncate font-mono text-[0.6875rem]">{{ repository.local_path }}</span>
                         </span>
                     </div>
                 </div>

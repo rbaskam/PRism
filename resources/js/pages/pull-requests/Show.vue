@@ -11,7 +11,13 @@ import PullRequestHeader from '@/components/pull-request/PullRequestHeader.vue';
 import QuestionsPanel from '@/components/pull-request/QuestionsPanel.vue';
 import ReviewRunHistory from '@/components/pull-request/ReviewRunHistory.vue';
 import SubmitReviewDialog from '@/components/pull-request/SubmitReviewDialog.vue';
-import { codeChangeStatusStyles, type CodeChangeDraft } from '@/components/pull-request/utils';
+import {
+    codeChangeStatusStyles,
+    isOpenFinding,
+    isReviewOutOfDate,
+    latestCompletedReviewRun,
+    type CodeChangeDraft,
+} from '@/components/pull-request/utils';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -109,8 +115,11 @@ watch(
     { immediate: true },
 );
 
-const openFindingsCount = computed(() => props.findings.filter((finding) => !finding.is_resolved).length);
+/** Counted the way the lists of pull requests count them: a finding the user dismissed is no longer open. */
+const openFindingsCount = computed(() => props.findings.filter(isOpenFinding).length);
 const isReviewRunning = computed(() => props.reviewRuns.some((run) => run.is_active));
+/** Reviewing is the next thing to do: nothing has been reviewed yet, or commits were pushed after the last review. */
+const isReviewNeeded = computed(() => latestCompletedReviewRun(props.reviewRuns) === null || isReviewOutOfDate(props.pullRequest, props.reviewRuns));
 const isAnsweringQuestion = computed(() => props.codeQuestions.some((question) => question.is_active));
 const isChangingCode = computed(() => props.codeChanges.some((change) => change.is_active));
 const hasActiveWork = computed(
@@ -220,6 +229,7 @@ function openPostDialog(finding: ReviewFinding): void {
                 :review-prompt="reviewPrompt"
                 :has-runs="reviewRuns.length > 0"
                 :is-review-running="isReviewRunning"
+                :is-review-needed="isReviewNeeded"
                 :is-changing-code="isChangingCode"
                 @review="openReviewDialog"
                 @fix="openFixDialog()"
@@ -285,7 +295,7 @@ function openPostDialog(finding: ReviewFinding): void {
                         <TabsTrigger value="changes">
                             <Loader2 v-if="isChangingCode" class="size-3.5 animate-spin text-violet-500" />
                             <Wand2 v-else class="size-3.5" />
-                            Changes
+                            Claude's changes
                             <span class="text-muted-foreground tabular-nums">({{ codeChanges.length }})</span>
                             <span
                                 v-if="latestCodeChange?.status === 'ready'"

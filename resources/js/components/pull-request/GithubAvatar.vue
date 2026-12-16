@@ -12,7 +12,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <Avatar :class="cn('size-6 text-[10px]', props.class)">
+    <Avatar :class="cn('size-6 text-[0.625rem]', props.class)">
         <AvatarImage v-if="url" :src="url" :alt="login ?? ''" />
         <AvatarFallback class="font-medium">{{ getInitials(login ?? '?') }}</AvatarFallback>
     </Avatar>

@@ -67,8 +67,12 @@ export const severityStyles: Record<FindingSeverity, { label: string; badge: 'de
     low: { label: 'Low', badge: 'info' },
 };
 
+/**
+ * A finding nobody has decided on yet is "unread", the opposite of "read". "New" is kept for the findings a review
+ * reported for the first time, which is a different count.
+ */
 export const findingStatusLabels: Record<FindingStatus, string> = {
-    new: 'New',
+    new: 'Unread',
     read: 'Read',
     not_useful: 'Not useful',
     not_blocker: 'Not a blocker',
@@ -123,13 +127,16 @@ const units: [Intl.RelativeTimeFormatUnit, number][] = [
     ['minute', 60],
 ];
 
-/** "3 hours ago", "yesterday", "just now" */
-export function timeAgo(iso: string | null | undefined): string {
+/**
+ * "3 hours ago", "yesterday", "just now". Pass the time from useClock() as `now` for a label that stays on screen, so
+ * it moves on as time passes.
+ */
+export function timeAgo(iso: string | null | undefined, now: number = Date.now()): string {
     if (!iso) {
         return '';
     }
 
-    const seconds = (new Date(iso).getTime() - Date.now()) / 1000;
+    const seconds = (new Date(iso).getTime() - now) / 1000;
 
     for (const [unit, size] of units) {
         if (Math.abs(seconds) >= size) {
@@ -152,12 +159,12 @@ const waitingUnits: [string, number][] = [
  * "3 days", "5 hours", "20 minutes": how long something has waited since then, in whole units. Weeks and months are
  * only used from two of them, so 10 days isn't shortened to "1 week". Empty for under a minute, or with no time.
  */
-export function waitingTime(iso: string | null | undefined): string {
+export function waitingTime(iso: string | null | undefined, now: number = Date.now()): string {
     if (!iso) {
         return '';
     }
 
-    const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+    const minutes = Math.floor((now - new Date(iso).getTime()) / 60000);
 
     for (const [unit, size] of waitingUnits) {
         const count = Math.floor(minutes / size);
@@ -217,12 +224,12 @@ export function formatLongDuration(milliseconds: number | null | undefined): str
 }
 
 /** "now", "5m", "2h", "3d": a time ago short enough for a sidebar row. */
-export function shortTimeAgo(iso: string | null | undefined): string {
+export function shortTimeAgo(iso: string | null | undefined, now: number = Date.now()): string {
     if (!iso) {
         return '';
     }
 
-    const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+    const minutes = Math.floor((now - new Date(iso).getTime()) / 60000);
 
     if (minutes < 1) {
         return 'now';

@@ -3,7 +3,6 @@ import BulkReviewDialog from '@/components/pull-requests/BulkReviewDialog.vue';
 import EmptyState from '@/components/pull-requests/EmptyState.vue';
 import PullRequestFilters from '@/components/pull-requests/PullRequestFilters.vue';
 import PullRequestRow from '@/components/pull-requests/PullRequestRow.vue';
-import PullRequestStats from '@/components/pull-requests/PullRequestStats.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -19,7 +18,6 @@ import {
     summarisePullRequests,
     usePullRequestFilters,
     type PullRequestSort,
-    type PullRequestStatKey,
 } from '@/composables/usePullRequestFilters';
 import type { PullRequest, SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/vue3';
@@ -139,6 +137,7 @@ const activeFilters = computed<ActiveFilter[]>(() => {
         ['hideDrafts', 'Drafts hidden'],
         ['onlyWithFindings', 'With AI findings'],
         ['onlyFailingChecks', 'Failing checks'],
+        ['onlyNewCommits', 'New commits since your review'],
         ['showClosed', 'Including recently closed'],
         ['showSnoozed', 'Including snoozed'],
     ] as const;
@@ -151,37 +150,6 @@ const activeFilters = computed<ActiveFilter[]>(() => {
 
     return active;
 });
-
-const activeStats = computed<PullRequestStatKey[]>(() => {
-    const active: PullRequestStatKey[] = [];
-
-    if (filters.value.attention.length === 1) {
-        const [attention] = filters.value.attention;
-
-        if (attention === 'awaiting' || attention === 'approved' || attention === 'changes_requested' || attention === 'authored') {
-            active.push(attention);
-        }
-    }
-
-    if (filters.value.requested === 'team') {
-        active.push('via_teams');
-    }
-
-    return active;
-});
-
-/** Clicking a summary card applies its filter, or removes it again when it is already applied. */
-function selectStat(key: PullRequestStatKey): void {
-    const isActive = activeStats.value.includes(key);
-
-    if (key === 'via_teams') {
-        updateFilter('requested', isActive ? 'any' : 'team');
-
-        return;
-    }
-
-    updateFilter('attention', isActive ? [] : [key]);
-}
 
 interface RepositoryGroup {
     id: number;
@@ -385,8 +353,6 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
         </template>
 
         <template v-else>
-            <PullRequestStats :stats="stats" :active="activeStats" @select="selectStat" />
-
             <PullRequestFilters v-model="filters" :stats="stats" :teams="teams" :repositories="repositories" :snoozed-count="snoozedCount" />
 
             <div class="flex flex-col gap-2">
@@ -511,10 +477,10 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                             @update:open="(isOpen: boolean) => setGroupOpen(group.id, isOpen)"
                         >
                             <div class="flex items-center gap-2 bg-muted/40 py-2 pr-4 pl-2">
-                                <!-- Lined up with the checkboxes of the rows below (their 3px border and 16px padding). -->
+                                <!-- Lined up with the checkboxes of the rows below (their 3px border and 1rem of padding). -->
                                 <Checkbox
                                     v-if="isSelecting"
-                                    class="ml-[11px]"
+                                    class="ml-[calc(0.5rem+3px)]"
                                     :checked="selectionState(group.pullRequests)"
                                     :aria-label="`Select every pull request in ${group.fullName}`"
                                     @update:checked="toggleAll(group.pullRequests)"
@@ -564,7 +530,7 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
                 <!-- Stays in view at the bottom of the window while the list scrolls under it. -->
                 <div
                     v-if="isSelecting && visiblePullRequests.length > 0"
-                    class="sticky bottom-4 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card py-2 pr-2 pl-[19px] shadow-lg"
+                    class="sticky bottom-4 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card py-2 pr-2 pl-[calc(1rem+3px)] shadow-lg"
                     role="region"
                     aria-label="Selected pull requests"
                     data-selection-bar

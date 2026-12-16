@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\LoadPullRequestFiles;
 use App\Actions\RefreshPullRequest;
 use App\Enums\CodeChangeStatus;
+use App\Enums\FindingStatus;
 use App\Http\Resources\CodeChangeResource;
 use App\Http\Resources\CodeQuestionResource;
 use App\Http\Resources\PendingReviewCommentResource;
@@ -38,12 +39,15 @@ class PullRequestController extends Controller
             $pullRequest->markFindingsSeen();
         }
 
+        // Counted the way the lists of pull requests count them, so a pull request has one number of open findings.
         $pullRequest->load(['repository', 'latestReviewRun'])->loadCount([
-            'findings as open_findings_count' => fn ($query) => $query->whereNull('resolved_at'),
+            'findings as open_findings_count' => fn ($query) => $query->whereNull('resolved_at')->whereIn('status', FindingStatus::open()),
         ]);
 
+        // What is left to do comes first: the open findings, then the ones the developer dismissed, then the resolved.
         $findings = $pullRequest->findings()->get()->sortBy([
             fn (ReviewFinding $a, ReviewFinding $b): int => ($a->resolved_at !== null) <=> ($b->resolved_at !== null),
+            fn (ReviewFinding $a, ReviewFinding $b): int => $a->status->isDismissed() <=> $b->status->isDismissed(),
             fn (ReviewFinding $a, ReviewFinding $b): int => $a->severity->rank() <=> $b->severity->rank(),
             fn (ReviewFinding $a, ReviewFinding $b): int => $a->id <=> $b->id,
         ])->values();

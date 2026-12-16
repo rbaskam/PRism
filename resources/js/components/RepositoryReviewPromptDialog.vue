@@ -125,7 +125,7 @@ function handleKeydown(event: KeyboardEvent): void {
                         :maxlength="reviewPrompt.max_length"
                         :aria-invalid="Boolean(error)"
                         aria-describedby="repository-review-prompt-length"
-                        class="min-h-56 resize-y font-mono text-[13px] leading-relaxed md:text-[13px]"
+                        class="min-h-56 resize-y font-mono text-[0.8125rem] leading-relaxed md:text-[0.8125rem]"
                         @keydown="handleKeydown"
                     />
                     <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

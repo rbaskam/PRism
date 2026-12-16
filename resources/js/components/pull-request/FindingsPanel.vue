@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { severityStyles } from '@/lib/pull-requests';
+import { findingStatusLabels, severityStyles } from '@/lib/pull-requests';
 import { filterChipClass } from '@/lib/utils';
 import type { FindingSeverity, FindingStatus, PullRequest, PullRequestPermissions, ReviewFinding, ReviewRun, TypicalReviewDuration } from '@/types';
 import { Link, router } from '@inertiajs/vue3';
-import { Check, FlagOff, Keyboard, Loader2, RotateCcw, SearchX, Sparkles, ThumbsDown, Wand2, X } from 'lucide-vue-next';
+import { Check, CircleCheck, FlagOff, Keyboard, Loader2, RotateCcw, SearchX, Sparkles, ThumbsDown, Wand2, X } from 'lucide-vue-next';
 import { computed, reactive, ref, watch } from 'vue';
 import FindingItem from './FindingItem.vue';
 import ReviewRunStatus from './ReviewRunStatus.vue';
 import RunReviewButton from './RunReviewButton.vue';
-import { pageVisit } from './utils';
+import { isDismissedFinding, isOpenFinding, pageVisit } from './utils';
 
 /**
  * The AI findings for a pull request: the latest run's status, filters, bulk triage and the findings list.
+ *
+ * A finding is open while the code still has the problem and the user hasn't dismissed it ("Not useful" or "Not a
+ * blocker"). That is what the tab, the "Open" filter and the lists of pull requests all count. The dismissed ones
+ * stay in sight under the open ones, so dismissing a finding doesn't make it vanish.
  */
 const props = defineProps<{
     pullRequest: PullRequest;
@@ -35,8 +39,8 @@ type StatusFilter = 'open' | FindingStatus | 'resolved' | 'posted';
 type SeverityFilter = 'all' | FindingSeverity;
 
 const statusFilters: { value: StatusFilter; label: string; matches: (finding: ReviewFinding) => boolean }[] = [
-    { value: 'open', label: 'All open', matches: (finding) => !finding.is_resolved },
-    { value: 'new', label: 'New', matches: (finding) => !finding.is_resolved && finding.status === 'new' },
+    { value: 'open', label: 'Open', matches: isOpenFinding },
+    { value: 'new', label: findingStatusLabels.new, matches: (finding) => !finding.is_resolved && finding.status === 'new' },
     { value: 'read', label: 'Read', matches: (finding) => !finding.is_resolved && finding.status === 'read' },
     { value: 'not_useful', label: 'Not useful', matches: (finding) => !finding.is_resolved && finding.status === 'not_useful' },
     { value: 'not_blocker', label: 'Not a blocker', matches: (finding) => !finding.is_resolved && finding.status === 'not_blocker' },
@@ -50,7 +54,7 @@ const bulkActions: { status: FindingStatus; label: string; icon: typeof Check }[
     { status: 'read', label: 'Mark read', icon: Check },
     { status: 'not_useful', label: 'Not useful', icon: ThumbsDown },
     { status: 'not_blocker', label: 'Not a blocker', icon: FlagOff },
-    { status: 'new', label: 'Reset to new', icon: RotateCcw },
+    { status: 'new', label: 'Mark unread', icon: RotateCcw },
 ];
 
 const statusFilter = ref<StatusFilter>('open');
@@ -70,6 +74,14 @@ const statusCounts = computed(
         >,
 );
 
+/**
+ * A filter that would list nothing is left out, so the ones on screen are worth clicking. "Open" always stays, since
+ * it is where the list starts, and so does the one in use.
+ */
+const visibleStatusFilters = computed(() =>
+    statusFilters.filter((filter) => filter.value === 'open' || filter.value === statusFilter.value || statusCounts.value[filter.value] > 0),
+);
+
 const statusMatches = computed(() => props.findings.filter(activeStatusFilter.value.matches));
 
 const severityCounts = computed(
@@ -79,27 +91,52 @@ const severityCounts = computed(
         ) as Record<FindingSeverity, number>,
 );
 
-const visibleFindings = computed(() =>
-    severityFilter.value === 'all' ? statusMatches.value : statusMatches.value.filter((finding) => finding.severity === severityFilter.value),
+const visibleSeverities = computed(() => severities.filter((severity) => severityCounts.value[severity] > 0 || severityFilter.value === severity));
+/** Picking a severity only helps when the list holds more than one of them. */
+const showSeverityFilter = computed(() => severityFilter.value !== 'all' || visibleSeverities.value.length > 1);
+
+function matchesSeverity(finding: ReviewFinding): boolean {
+    return severityFilter.value === 'all' || finding.severity === severityFilter.value;
+}
+
+const visibleFindings = computed(() => statusMatches.value.filter(matchesSeverity));
+
+/**
+ * The findings the user dismissed, listed under the open ones: still there to read or to bring back, without being
+ * counted as open or mixed in with what is left to do. The other filters list exactly what they name.
+ */
+const dismissedFindings = computed(() =>
+    statusFilter.value === 'open'
+        ? props.findings.filter((finding) => !finding.is_resolved && isDismissedFinding(finding) && matchesSeverity(finding))
+        : [],
 );
+
+const listedFindings = computed(() => [...visibleFindings.value, ...dismissedFindings.value]);
+const isDefaultView = computed(() => statusFilter.value === 'open' && severityFilter.value === 'all');
 
 const latestRun = computed(() => props.reviewRuns[0] ?? null);
 const isReviewRunning = computed(() => latestRun.value?.is_active === true);
 /** Only a review that finished can have found nothing: one that failed or was cancelled didn't look. */
 const hasCompletedRun = computed(() => props.reviewRuns.some((run) => run.status === 'completed'));
 
-const selectedVisibleIds = computed(() => selectedIds.value.filter((id) => visibleFindings.value.some((finding) => finding.id === id)));
+const selectedVisibleIds = computed(() => selectedIds.value.filter((id) => listedFindings.value.some((finding) => finding.id === id)));
 
+/**
+ * "Select all" picks the findings the filter lists. The dismissed ones under the open findings are left to be picked
+ * one by one, so marking everything as read doesn't quietly bring back what the user already dismissed.
+ */
 const selectAllState = computed<boolean | 'indeterminate'>(() => {
     if (selectedVisibleIds.value.length === 0) {
         return false;
     }
 
-    return selectedVisibleIds.value.length === visibleFindings.value.length ? true : 'indeterminate';
+    return visibleFindings.value.length > 0 && visibleFindings.value.every((finding) => selectedIds.value.includes(finding.id))
+        ? true
+        : 'indeterminate';
 });
 
 /** Drop selected findings that are no longer on screen, so bulk actions only touch what the user sees. */
-watch([visibleFindings], () => {
+watch([listedFindings], () => {
     if (selectedIds.value.length !== selectedVisibleIds.value.length) {
         selectedIds.value = selectedVisibleIds.value;
     }
@@ -114,7 +151,8 @@ function setSelected(id: number, selected: boolean): void {
 }
 
 function toggleSelectAll(): void {
-    selectedIds.value = selectAllState.value === true ? [] : visibleFindings.value.map((finding) => finding.id);
+    selectedIds.value =
+        selectAllState.value === true ? [] : [...new Set([...selectedVisibleIds.value, ...visibleFindings.value.map((finding) => finding.id)])];
 }
 
 function updateStatus(finding: ReviewFinding, status: FindingStatus): void {
@@ -151,25 +189,30 @@ function resetFilters(): void {
             :pull-request="pullRequest"
             :review-runs="reviewRuns"
             :can-run-review="permissions.can_run_review"
+            :review-prompt="reviewPrompt"
             :typical-review-duration="typicalReviewDuration"
         />
 
         <template v-if="findings.length > 0">
-            <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <!-- Status on the left and severity on the right, so the two rows of chips don't read as one. -->
+            <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
                 <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
                     <button
-                        v-for="filter in statusFilters"
+                        v-for="filter in visibleStatusFilters"
                         :key="filter.value"
                         type="button"
                         :class="filterChipClass(statusFilter === filter.value)"
                         :aria-pressed="statusFilter === filter.value"
+                        :data-status-filter="filter.value"
                         @click="statusFilter = filter.value"
                     >
                         {{ filter.label }}
-                        <span class="tabular-nums opacity-70">{{ statusCounts[filter.value] }}</span>
+                        <span class="tabular-nums" :class="{ 'text-muted-foreground': statusFilter !== filter.value }">
+                            {{ statusCounts[filter.value] }}
+                        </span>
                     </button>
                 </div>
-                <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by severity">
+                <div v-if="showSeverityFilter" class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by severity">
                     <button
                         type="button"
                         :class="filterChipClass(severityFilter === 'all')"
@@ -179,16 +222,18 @@ function resetFilters(): void {
                         Any severity
                     </button>
                     <button
-                        v-for="severity in severities"
+                        v-for="severity in visibleSeverities"
                         :key="severity"
                         type="button"
                         :class="filterChipClass(severityFilter === severity)"
                         :aria-pressed="severityFilter === severity"
-                        :disabled="severityCounts[severity] === 0 && severityFilter !== severity"
+                        :data-severity-filter="severity"
                         @click="severityFilter = severityFilter === severity ? 'all' : severity"
                     >
                         {{ severityStyles[severity].label }}
-                        <span class="tabular-nums opacity-70">{{ severityCounts[severity] }}</span>
+                        <span class="tabular-nums" :class="{ 'text-muted-foreground': severityFilter !== severity }">
+                            {{ severityCounts[severity] }}
+                        </span>
                     </button>
                 </div>
             </div>
@@ -199,7 +244,7 @@ function resetFilters(): void {
                         class="size-4"
                         :checked="selectAllState"
                         :disabled="visibleFindings.length === 0"
-                        aria-label="Select all visible findings"
+                        :aria-label="dismissedFindings.length > 0 ? 'Select all open findings' : 'Select all visible findings'"
                         @update:checked="toggleSelectAll"
                     />
 
@@ -254,7 +299,7 @@ function resetFilters(): void {
                     Focus a finding, then: <kbd class="font-mono text-foreground">j</kbd>/<kbd class="font-mono text-foreground">k</kbd> move ·
                     <kbd class="font-mono text-foreground">Enter</kbd> expand · <kbd class="font-mono text-foreground">r</kbd> read ·
                     <kbd class="font-mono text-foreground">u</kbd> not useful · <kbd class="font-mono text-foreground">b</kbd> not a blocker ·
-                    <kbd class="font-mono text-foreground">n</kbd> back to new · <kbd class="font-mono text-foreground">x</kbd> select ·
+                    <kbd class="font-mono text-foreground">n</kbd> mark unread · <kbd class="font-mono text-foreground">x</kbd> select ·
                     <kbd class="font-mono text-foreground">p</kbd> post to PR<template v-if="permissions.can_change_code">
                         · <kbd class="font-mono text-foreground">f</kbd> fix with Claude</template
                     >
@@ -274,13 +319,42 @@ function resetFilters(): void {
                     @fix="emit('fix', [finding.id])"
                 />
 
-                <div v-if="visibleFindings.length === 0" class="flex flex-col items-center gap-2 px-6 py-10 text-center">
-                    <SearchX class="size-6 text-muted-foreground/60" />
-                    <p class="text-sm text-muted-foreground">No findings match these filters.</p>
-                    <Button v-if="statusFilter !== 'open' || severityFilter !== 'all'" variant="outline" size="sm" @click="resetFilters">
-                        Show all open findings
-                    </Button>
+                <div
+                    v-if="visibleFindings.length === 0"
+                    class="flex flex-col items-center gap-2 px-6 py-10 text-center"
+                    :class="{ 'border-b': dismissedFindings.length > 0 }"
+                >
+                    <template v-if="isDefaultView">
+                        <CircleCheck class="size-6 text-muted-foreground/60" />
+                        <p class="text-sm font-medium">No open findings</p>
+                        <p class="max-w-md text-sm text-muted-foreground">Everything Claude found has been resolved or dismissed.</p>
+                    </template>
+                    <template v-else>
+                        <SearchX class="size-6 text-muted-foreground/60" />
+                        <p class="text-sm text-muted-foreground">No findings match these filters.</p>
+                        <Button variant="outline" size="sm" @click="resetFilters">Show all open findings</Button>
+                    </template>
                 </div>
+
+                <template v-if="dismissedFindings.length > 0">
+                    <p class="border-b bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground" data-dismissed-findings>
+                        <span class="font-medium text-foreground">Dismissed {{ dismissedFindings.length }}</span>
+                        · Not counted as open
+                    </p>
+                    <FindingItem
+                        v-for="finding in dismissedFindings"
+                        :key="finding.id"
+                        :finding="finding"
+                        :selected="isSelected(finding.id)"
+                        :busy="pendingIds.has(finding.id) || bulkProcessing"
+                        :can-post-findings="permissions.can_post_findings"
+                        :can-change-code="permissions.can_change_code"
+                        @update:selected="(selected: boolean) => setSelected(finding.id, selected)"
+                        @status="(status: FindingStatus) => updateStatus(finding, status)"
+                        @post="emit('post', finding)"
+                        @fix="emit('fix', [finding.id])"
+                    />
+                </template>
             </div>
         </template>
 

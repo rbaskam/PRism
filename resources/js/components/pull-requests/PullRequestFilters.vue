@@ -11,7 +11,7 @@ import { attentionStyles } from '@/lib/pull-requests';
 import { cn, filterChipClass } from '@/lib/utils';
 import type { ReviewAttention } from '@/types';
 import { onKeyStroke } from '@vueuse/core';
-import { AlarmClock, Archive, CircleX, EyeOff, Search, Sparkles, X } from 'lucide-vue-next';
+import { AlarmClock, Archive, CircleX, EyeOff, GitCommitHorizontal, Search, Sparkles, X } from 'lucide-vue-next';
 import { computed, useTemplateRef } from 'vue';
 
 const props = withDefaults(
@@ -54,6 +54,14 @@ const teamOptions = computed<string[]>(() => {
 
     return [...teams].sort((a, b) => a.localeCompare(b));
 });
+
+/**
+ * A status no pull request has is left out, so the chips that are there are the ones worth clicking. One that is
+ * filtering the list stays until it is turned off, even when it no longer matches anything.
+ */
+const statusOptions = computed(() =>
+    attentionFilterOptions.filter((option) => props.stats.by_attention[option.value] > 0 || filters.value.attention.includes(option.value)),
+);
 
 const toggles = [
     { key: 'hideDrafts', label: 'Hide drafts', icon: EyeOff, title: undefined },
@@ -127,7 +135,7 @@ function onSearchEscape(event: KeyboardEvent): void {
                 </button>
                 <kbd
                     v-else
-                    class="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] leading-4 text-muted-foreground sm:block"
+                    class="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[0.625rem] leading-4 text-muted-foreground sm:block"
                     title="Press / to search"
                 >
                     /
@@ -161,9 +169,9 @@ function onSearchEscape(event: KeyboardEvent): void {
         </div>
 
         <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
+            <div v-if="statusOptions.length > 0" class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
                 <button
-                    v-for="option in attentionFilterOptions"
+                    v-for="option in statusOptions"
                     :key="option.value"
                     type="button"
                     :aria-pressed="filters.attention.includes(option.value)"
@@ -192,6 +200,20 @@ function onSearchEscape(event: KeyboardEvent): void {
                 >
                     <component :is="toggle.icon" />
                     {{ toggle.label }}
+                </button>
+                <button
+                    v-if="stats.with_new_commits > 0 || filters.onlyNewCommits"
+                    type="button"
+                    :aria-pressed="filters.onlyNewCommits"
+                    :class="filterChipClass(filters.onlyNewCommits)"
+                    title="Only pull requests that got commits after your review"
+                    @click="update('onlyNewCommits', !filters.onlyNewCommits)"
+                >
+                    <GitCommitHorizontal />
+                    New commits
+                    <span class="tabular-nums" :class="{ 'text-muted-foreground': !filters.onlyNewCommits }">
+                        {{ stats.with_new_commits }}
+                    </span>
                 </button>
                 <button
                     v-if="snoozedCount > 0 || filters.showSnoozed"

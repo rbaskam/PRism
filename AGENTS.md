@@ -94,7 +94,7 @@ This applies to every file, test, fixture and doc, every commit message, pull re
 
 ## Design conventions: keep the app consistent
 
-- `npm run lint:design` (`.github/scripts/check-design-rules.mjs`, run in CI) checks the colour and focus rules below and in "Themes": no neutral palette, black or white on app chrome, `text-white` only on a meaningful fill, no `bg-foreground`/`text-background` selected states, `dark:` variants for pale tints and dark text, and no `outline-hidden` or `outline-none` without another focus style. A deliberate exception goes in its `ALLOWED` list with the reason.
+- `npm run lint:design` (`.github/scripts/check-design-rules.mjs`, run in CI) checks the colour, focus and text size rules below and in "Themes": no neutral palette, black or white on app chrome, `text-white` only on a meaningful fill, no `bg-foreground`/`text-background` selected states, `dark:` variants for pale tints and dark text, no `outline-hidden` or `outline-none` without another focus style, and no text size or line height in px. A deliberate exception goes in its `ALLOWED` list with the reason.
 - Tailwind 4 is set up in `resources/css/app.css`; there is no `tailwind.config.js`. The app was drawn with Tailwind 3, so `app.css` sets a few Tailwind 4 defaults back, each with a comment saying why:
   - The fixed colours (`red-500`, `amber-50`, …) are Tailwind 3's palette, in `resources/css/palette.css`.
   - `space-y-*` and `divide-y` put the gap or the line above every child after the first.
@@ -107,6 +107,11 @@ This applies to every file, test, fixture and doc, every commit message, pull re
   - A title beside an action group gets a real basis (`grow basis-96`), so the actions wrap below it instead of squeezing it.
   - A row that can't wrap scrolls sideways and fades at the edge that hides content (see the pull request tabs).
   - Breakpoints are based on the window, not the content area. Pick `xl:` rather than `sm:` when hiding secondary details beside the sidebar.
+- A very wide window is drawn larger, because a large monitor sits further away than a laptop screen. `app.css` raises the root font size by a sixteenth from 2100px wide and by an eighth from 2400px. Windows up to 1920px wide keep the drawn sizes.
+  - Write every size in rem so it grows with the rest. Tailwind's own scale (`text-xs`, `p-4`, `size-4`, `max-w-6xl`) already is. An arbitrary size is `text-[0.625rem]`, never `text-[10px]`.
+  - Pixels are for lines that should stay thin: borders, rings, dividers and 2px or 3px accents.
+  - A size worked out in script is in rem too (see the placeholder in `DiffFile.vue`).
+  - Check a layout change at 2560px wide as well as at 960px.
 - Selected and active states take the accent: `bg-primary`/`text-primary-foreground` for a filled state, or `border-primary ring-1 ring-primary bg-primary/5` for a selected card. Never use `bg-foreground`/`text-background` or a fixed colour for "selected".
 - Filter chips use `filterChipClass()` from `resources/js/lib/utils.ts`. Don't style a new chip by hand.
 - Use the shared pieces before writing new markup:

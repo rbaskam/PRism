@@ -26,7 +26,7 @@ it('connects GitHub, tracks a repository and lands on its pull requests', functi
     clickOnce($page, 'Skip for now — connect Claude later in Settings')
         ->waitForText('Add rate limiting')
         ->assertPathIs('/')
-        ->assertSeeIn('button[title="Show only: awaiting your review"]', '1')
+        ->assertSeeIn('[aria-label="Filter by status"] button[title="Awaiting your review"]', '1')
         ->assertNoJavaScriptErrors();
 
     expect(GithubAccount::current()->login)->toBe('octocat')

@@ -16,6 +16,6 @@ defineProps<{
     <div class="flex min-w-0 flex-col gap-1.5 rounded-lg border bg-card px-3 py-2.5 text-card-foreground shadow-xs" data-stat>
         <dt class="text-xs leading-tight font-medium text-muted-foreground">{{ label }}</dt>
         <dd class="text-2xl leading-none font-semibold tabular-nums" :class="{ 'text-muted-foreground/50': isEmpty }">{{ value }}</dd>
-        <dd v-if="hint" class="text-[11px] leading-tight text-muted-foreground">{{ hint }}</dd>
+        <dd v-if="hint" class="text-[0.6875rem] leading-tight text-muted-foreground">{{ hint }}</dd>
     </div>
 </template>

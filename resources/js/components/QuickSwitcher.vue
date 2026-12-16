@@ -355,7 +355,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
                                         <span class="shrink-0">{{ item.pullRequest.author_login ?? 'unknown' }}</span>
                                         <template v-if="item.pullRequest.head_ref">
                                             <span aria-hidden="true">·</span>
-                                            <span class="truncate font-mono text-[11px]">{{ item.pullRequest.head_ref }}</span>
+                                            <span class="truncate font-mono text-[0.6875rem]">{{ item.pullRequest.head_ref }}</span>
                                         </template>
                                     </span>
                                 </span>
@@ -396,12 +396,12 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2 text-xs text-muted-foreground" aria-hidden="true">
                 <span class="flex items-center gap-1">
-                    <kbd class="rounded border bg-muted px-1 font-mono text-[10px]">↑</kbd>
-                    <kbd class="rounded border bg-muted px-1 font-mono text-[10px]">↓</kbd>
+                    <kbd class="rounded border bg-muted px-1 font-mono text-[0.625rem]">↑</kbd>
+                    <kbd class="rounded border bg-muted px-1 font-mono text-[0.625rem]">↓</kbd>
                     to move
                 </span>
-                <span class="flex items-center gap-1"><kbd class="rounded border bg-muted px-1 font-mono text-[10px]">↵</kbd> to open</span>
-                <span class="flex items-center gap-1"><kbd class="rounded border bg-muted px-1 font-mono text-[10px]">esc</kbd> to close</span>
+                <span class="flex items-center gap-1"><kbd class="rounded border bg-muted px-1 font-mono text-[0.625rem]">↵</kbd> to open</span>
+                <span class="flex items-center gap-1"><kbd class="rounded border bg-muted px-1 font-mono text-[0.625rem]">esc</kbd> to close</span>
             </div>
         </DialogContent>
     </Dialog>

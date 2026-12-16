@@ -67,11 +67,10 @@ it('shows the pull requests from GitHub that involve you, with a count for each 
         ->assertSee('New onboarding flow')
         ->assertSee('Bump dependencies')
         ->assertDontSee('Tidy the README')
-        ->assertSeeIn('button[title="Show only: awaiting your review"]', '3')
-        ->assertSeeIn('button[title="Show only: approved by you"]', '1')
-        ->assertSeeIn('button[title="Show only: changes requested"]', '1')
-        ->assertSeeIn('button[title="Show only: your pull requests"]', '1')
-        ->assertSeeIn('button[title="Show only: via teams"]', '1')
+        ->assertSeeIn('[aria-label="Filter by status"] button[title="Awaiting your review"]', '3')
+        ->assertSeeIn('[aria-label="Filter by status"] button[title="Approved by you"]', '1')
+        ->assertSeeIn('[aria-label="Filter by status"] button[title="You requested changes"]', '1')
+        ->assertSeeIn('[aria-label="Filter by status"] button[title="Your pull request"]', '1')
         ->assertSeeIn('[data-sidebar="menu-badge"]', '3')
         ->assertNoJavaScriptErrors();
 });
@@ -94,7 +93,7 @@ it('keeps a pull request a teammate reviewed for your team in the list when you 
 
     $page->assertSee('Cache the feed')
         ->assertSee('via @acme/reviewers · reviewed by a teammate')
-        ->assertSeeIn('button[title="Show only: awaiting your review"]', '0')
+        ->assertNotPresent('[aria-label="Filter by status"] button[title="Awaiting your review"]')
         ->assertNoJavaScriptErrors();
 });
 
@@ -111,7 +110,7 @@ it('counts a pull request whose approval GitHub dismissed as awaiting your revie
     $page->assertSee('Paginate the audit log')
         ->assertSee('Your review was dismissed')
         ->assertSee('New commits since your review')
-        ->assertSeeIn('button[title="Show only: awaiting your review"]', '1')
+        ->assertSeeIn('[aria-label="Filter by status"] button[title="Awaiting your review"]', '1')
         ->assertSeeIn('[data-sidebar="menu-badge"]', '1')
         ->assertNoJavaScriptErrors();
 });
@@ -138,7 +137,7 @@ it('lists pull requests assigned to you, mentioning you or that you commented on
         ->assertSeeIn('[aria-label="Filter by status"] button[title="Assigned to you"]', '1')
         ->assertSeeIn('[aria-label="Filter by status"] button[title="Mentioned you"]', '1')
         ->assertSeeIn('[aria-label="Filter by status"] button[title="You commented"]', '1')
-        ->assertSeeIn('[aria-label="Filter by status"] button[title="Awaiting your review"]', '0');
+        ->assertNotPresent('[aria-label="Filter by status"] button[title="Awaiting your review"]');
     clickOnce($page, '[aria-label="Filter by status"] button[title="Mentioned you"]')
         ->assertSee('Add an audit trail')
         ->assertDontSee('Tidy the logs')
@@ -211,15 +210,15 @@ it('syncs with GitHub when you come back to the app, e.g. after approving a pull
             });
         }
         JS))->toBe('2');
-    $page->assertSeeIn('button[title="Show only: approved by you"]', '2')
+    $page->assertSeeIn('[aria-label="Filter by status"] button[title="Approved by you"]', '2')
         ->assertNoJavaScriptErrors();
 });
 
-it('narrows the list to one kind when you click its count, and back again', function () {
+it('narrows the list to one status when you click it, and back again', function () {
     githubWithPullRequestsForOctocat();
     syncFromGithub();
 
-    $page = clickOnce(visit('/'), 'button[title="Show only: awaiting your review"]');
+    $page = clickOnce(visit('/'), '[aria-label="Filter by status"] button[title="Awaiting your review"]');
 
     $page->assertSee('Showing 3 of 6 pull requests')
         ->assertSee('Add rate limiting')
@@ -228,7 +227,7 @@ it('narrows the list to one kind when you click its count, and back again', func
         ->assertDontSee('Upgrade Laravel')
         ->assertDontSee('Redesign settings');
 
-    clickOnce($page, 'button[title="Click to remove this filter"]')
+    clickOnce($page, '[aria-label="Filter by status"] button[title="Awaiting your review"]')
         ->assertSee('Showing 6 of 6 pull requests')
         ->assertNoJavaScriptErrors();
 });
@@ -276,6 +275,105 @@ it('filters by status and hides drafts or shows only failing checks', function (
     clickOnce($page, 'Failing checks')
         ->assertSee('New onboarding flow')
         ->assertSee('Showing 1 of 6 pull requests')
+        ->assertNoJavaScriptErrors();
+});
+
+it('offers only the statuses that have pull requests, and keeps the one in use', function () {
+    $github = (new FakeGithub)
+        ->withPullRequests('acme/api', [
+            FakeGithub::pullRequest(101, 'Add rate limiting', FakeGithub::requestedFrom('octocat')),
+            FakeGithub::pullRequest(103, 'Upgrade Laravel', FakeGithub::reviewedBy('octocat', 'APPROVED')),
+        ])
+        ->fake();
+    syncFromGithub();
+
+    $page = visit('/')->assertSee('Add rate limiting')
+        ->assertScript(
+            '[...document.querySelectorAll(\'[aria-label="Filter by status"] button\')].map((chip) => chip.title)',
+            ['Awaiting your review', 'Approved by you'],
+        );
+    clickOnce($page, '[aria-label="Filter by status"] button[title="Awaiting your review"]')
+        ->assertSee('Showing 1 of 2 pull requests');
+
+    // The review is approved on GitHub, so nothing awaits any more: the filter in use stays, to be turned off.
+    $github->withPullRequests('acme/api', [
+        FakeGithub::pullRequest(101, 'Add rate limiting', FakeGithub::reviewedBy('octocat', 'APPROVED')),
+        FakeGithub::pullRequest(103, 'Upgrade Laravel', FakeGithub::reviewedBy('octocat', 'APPROVED')),
+    ]);
+    syncFromGithub();
+
+    $page->refresh()
+        ->assertSee('No pull requests match your filters')
+        ->assertSeeIn('[aria-label="Filter by status"] button[title="Awaiting your review"]', '0');
+    clickOnce($page, '[aria-label="Filter by status"] button[title="Awaiting your review"]')
+        ->assertSee('Showing 2 of 2 pull requests')
+        ->assertNotPresent('[aria-label="Filter by status"] button[title="Awaiting your review"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('narrows the list to the pull requests that got commits after your review', function () {
+    (new FakeGithub)
+        ->withPullRequests('acme/api', [
+            FakeGithub::pullRequest(101, 'Add rate limiting', FakeGithub::requestedFrom('octocat')),
+            FakeGithub::pullRequest(103, 'Upgrade Laravel', FakeGithub::reviewedBy('octocat', 'APPROVED', 'oldsha')),
+            FakeGithub::pullRequest(105, 'Cache the feed', FakeGithub::reviewedBy('octocat', 'APPROVED')),
+        ])
+        ->fake();
+    syncFromGithub();
+    $newCommits = 'button[title="Only pull requests that got commits after your review"]';
+
+    $page = visit('/')->assertSee('Cache the feed')
+        ->assertSeeIn($newCommits, 'New commits 1');
+
+    clickOnce($page, $newCommits)
+        ->assertSee('Showing 1 of 3 pull requests')
+        ->assertSee('Upgrade Laravel')
+        ->assertDontSee('Cache the feed')
+        ->assertDontSee('Add rate limiting')
+        ->assertSeeIn('[aria-label="Active filters"]', 'New commits since your review');
+    clickOnce($page, $newCommits)
+        ->assertSee('Showing 3 of 3 pull requests')
+        ->assertNoJavaScriptErrors();
+});
+
+it('leaves the new commits filter out when no pull request got commits after your review', function () {
+    githubWithPullRequestsForOctocat();
+    syncFromGithub();
+
+    visit('/')->assertSee('Upgrade Laravel')
+        ->assertNotPresent('button[title="Only pull requests that got commits after your review"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('explains what the page lists in a tooltip, and leaves the room to the list', function () {
+    githubWithPullRequestsForOctocat();
+    syncFromGithub();
+
+    $page = visit('/')->assertSee('Add rate limiting')
+        ->assertDontSee('Open pull requests across your 2 tracked repositories');
+
+    $page->hover('[data-page-help]')
+        ->waitForText('Open pull requests across your 2 tracked repositories')
+        ->assertNoJavaScriptErrors();
+});
+
+it('moves the times in the list and the sidebar on together as time passes', function () {
+    (new FakeGithub)
+        ->withPullRequests('acme/api', [
+            FakeGithub::pullRequest(101, 'Add rate limiting', FakeGithub::requestedFrom('octocat', now()->subHours(2)->toIso8601ZuluString())),
+        ])
+        ->fake();
+    syncFromGithub();
+
+    $page = visit('/')
+        ->assertSeeIn('[data-pull-request-row]', 'Awaiting your review for 2 hours')
+        ->assertSeeIn('[data-recently-added-pull-requests] a[title^="Add rate limiting"]', '2h');
+
+    // Three hours pass with the window hidden. Its clock catches up when the window is shown again.
+    $page->script('function () { const now = Date.now; Date.now = () => now() + 3 * 60 * 60 * 1000; document.dispatchEvent(new Event("visibilitychange")); }');
+
+    $page->assertSeeIn('[data-pull-request-row]', 'Awaiting your review for 5 hours')
+        ->assertSeeIn('[data-recently-added-pull-requests] a[title^="Add rate limiting"]', '5h')
         ->assertNoJavaScriptErrors();
 });
 
@@ -356,7 +454,7 @@ it('pulls new review requests from GitHub when you click Sync', function () {
     clickOnce($page, 'Sync with GitHub');
 
     $page->waitForText('Add rate limiting')
-        ->assertSeeIn('button[title="Show only: awaiting your review"]', '1')
+        ->assertSeeIn('[aria-label="Filter by status"] button[title="Awaiting your review"]', '1')
         ->assertNoJavaScriptErrors();
 });
 
@@ -389,7 +487,7 @@ it('snoozes a pull request out of the list and its counts, and brings it back', 
     clickOnce($page, 'internal:role=menuitem[name="For 1 week"i]')
         ->waitForText('Snoozed for a week.')
         ->assertDontSee('Add rate limiting')
-        ->assertSeeIn('button[title="Show only: awaiting your review"]', '2')
+        ->assertSeeIn('[aria-label="Filter by status"] button[title="Awaiting your review"]', '2')
         ->assertSeeIn('[data-sidebar="menu-badge"]', '2');
     clickOnce($page, 'button[aria-pressed]:has-text("Snoozed")')
         ->assertSee('Add rate limiting')
@@ -635,6 +733,7 @@ it('says on the list, the repository and the pull request that Claude is reviewi
         ->assertSeeIn('[data-ai-reviews-running]', 'AI review running · 1 queued')
         ->assertSeeIn('[data-pull-request-row]:has-text("Fix login redirect")', 'AI reviewing…')
         ->assertSeeIn('[data-pull-request-row]:has-text("New onboarding flow")', 'AI review queued')
+        ->assertSeeIn('[data-open-findings]', '3 AI findings · 3 unread')
         ->assertScript(
             '[...document.querySelectorAll("[data-finding-severities] > *")].map((badge) => badge.textContent.replace(/\\s+/g, " ").trim())',
             ['1 Critical', '2 High'],

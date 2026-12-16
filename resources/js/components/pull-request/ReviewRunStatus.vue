@@ -3,6 +3,7 @@ import RunnerSlots from '@/components/RunnerSlots.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useClaudeActivity } from '@/composables/useClaudeActivity';
+import { useClock } from '@/composables/useClock';
 import { formatDuration, formatLongDuration, ordinal, timeAgo } from '@/lib/pull-requests';
 import type { PullRequest, ReviewRun, TypicalReviewDuration } from '@/types';
 import { useNow } from '@vueuse/core';
@@ -11,7 +12,18 @@ import { computed, ref } from 'vue';
 import ElapsedTime from './ElapsedTime.vue';
 import FindingCounts from './FindingCounts.vue';
 import MarkdownText from './MarkdownText.vue';
-import { cancelReviewRun, formatCost, formatDateTime, runStartedAt, shortSha, startReviewRun, verdictStyles } from './utils';
+import RunReviewButton from './RunReviewButton.vue';
+import {
+    cancelReviewRun,
+    formatCost,
+    formatDateTime,
+    isReviewOutOfDate,
+    latestCompletedReviewRun,
+    runStartedAt,
+    shortSha,
+    startReviewRun,
+    verdictStyles,
+} from './utils';
 
 /**
  * Where the AI review stands: queued (with its place in line) or running (with a live timer, how long reviews usually
@@ -22,6 +34,8 @@ const props = withDefaults(
         pullRequest: PullRequest;
         reviewRuns: ReviewRun[];
         canRunReview: boolean;
+        /** The prompt a new review would run with, shown before it starts. */
+        reviewPrompt: string;
         /** How long reviews usually take; null until enough have finished to say. */
         typicalReviewDuration?: TypicalReviewDuration | null;
     }>(),
@@ -29,16 +43,15 @@ const props = withDefaults(
 );
 
 const latestRun = computed<ReviewRun | null>(() => props.reviewRuns[0] ?? null);
-const latestCompletedRun = computed<ReviewRun | null>(() => props.reviewRuns.find((run) => run.status === 'completed') ?? null);
+const latestCompletedRun = computed<ReviewRun | null>(() => latestCompletedReviewRun(props.reviewRuns));
 
-const headMovedSinceReview = computed(
-    () =>
-        latestCompletedRun.value?.head_sha != null &&
-        props.pullRequest.head_sha != null &&
-        latestCompletedRun.value.head_sha !== props.pullRequest.head_sha,
-);
+const headMovedSinceReview = computed(() => isReviewOutOfDate(props.pullRequest, props.reviewRuns));
+/** A newer review is already waiting or running, so there is nothing to start. */
+const isReviewOnItsWay = computed(() => latestRun.value?.is_active === true);
 
 const { freeRunners, busyLabel, reviewQueuePosition } = useClaudeActivity();
+/** The "5 minutes ago" labels move on as time passes, in step with the header and the sidebar. */
+const clock = useClock();
 
 /**
  * Reviews share the runners with questions, reply drafts and code changes, so the review's place in line counts those
@@ -182,7 +195,7 @@ function cancel(run: ReviewRun): void {
                 <p class="font-medium">
                     The AI review failed
                     <span class="font-normal opacity-75" :title="formatDateTime(latestRun.finished_at ?? latestRun.created_at)">
-                        {{ timeAgo(latestRun.finished_at ?? latestRun.created_at) }}
+                        {{ timeAgo(latestRun.finished_at ?? latestRun.created_at, clock) }}
                     </span>
                 </p>
                 <p v-if="latestRun.error" class="max-h-40 overflow-auto font-mono text-xs wrap-break-word whitespace-pre-wrap">
@@ -212,7 +225,7 @@ function cancel(run: ReviewRun): void {
             <p class="font-medium text-foreground">
                 AI review cancelled
                 <span class="font-normal text-muted-foreground" :title="formatDateTime(latestRun.finished_at ?? latestRun.created_at)">
-                    {{ timeAgo(latestRun.finished_at ?? latestRun.created_at) }}
+                    {{ timeAgo(latestRun.finished_at ?? latestRun.created_at, clock) }}
                 </span>
             </p>
         </div>
@@ -232,9 +245,36 @@ function cancel(run: ReviewRun): void {
                         {{ shortSha(latestCompletedRun.head_sha) }}
                     </span>
                     <span v-if="latestCompletedRun.finished_at" :title="formatDateTime(latestCompletedRun.finished_at)">
-                        {{ timeAgo(latestCompletedRun.finished_at) }}
+                        {{ timeAgo(latestCompletedRun.finished_at, clock) }}
                     </span>
                 </div>
+            </div>
+
+            <!--
+                Said before the summary, not after it: what follows describes an older commit, which is worth knowing
+                before reading it. The way to bring it up to date sits in the same line.
+            -->
+            <div
+                v-if="headMovedSinceReview"
+                class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"
+                data-review-out-of-date
+            >
+                <AlertTriangle class="size-4 shrink-0" />
+                <p class="min-w-0 grow basis-64">
+                    New commits were pushed after this review.
+                    <template v-if="!isReviewOnItsWay">Re-run it to check them.</template>
+                </p>
+                <RunReviewButton
+                    v-if="canRunReview && !isReviewOnItsWay"
+                    :pull-request-id="pullRequest.id"
+                    :review-prompt="reviewPrompt"
+                    :can-run-review="canRunReview"
+                    has-runs
+                    :is-running="false"
+                    :repository="pullRequest.repository"
+                    variant="outline"
+                    button-class="h-7 border-amber-300 bg-transparent px-2.5 text-xs hover:bg-amber-100 hover:text-amber-950 dark:border-amber-500/40 dark:hover:bg-amber-500/20 dark:hover:text-amber-100 [&_svg]:size-3.5"
+                />
             </div>
 
             <MarkdownText v-if="latestCompletedRun.summary" :text="latestCompletedRun.summary" class="px-4 py-3" />
@@ -245,14 +285,6 @@ function cancel(run: ReviewRun): void {
                 <span v-if="latestCompletedRun.duration_ms != null" class="tabular-nums">{{ formatDuration(latestCompletedRun.duration_ms) }}</span>
                 <span v-if="latestCompletedRun.model" class="font-mono">{{ latestCompletedRun.model }}</span>
             </div>
-
-            <p
-                v-if="headMovedSinceReview"
-                class="flex items-center gap-2 border-t bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"
-            >
-                <AlertTriangle class="size-3.5 shrink-0" />
-                New commits were pushed after this review. Re-run it to check them.
-            </p>
         </section>
     </div>
 </template>

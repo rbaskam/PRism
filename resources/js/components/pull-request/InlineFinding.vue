@@ -6,13 +6,14 @@ import type { FindingStatus, ReviewFinding } from '@/types';
 import { router } from '@inertiajs/vue3';
 import { Check, ChevronRight, FlagOff, Sparkles, ThumbsDown } from 'lucide-vue-next';
 import { ref } from 'vue';
+import FindingTitle from './FindingTitle.vue';
 import MarkdownText from './MarkdownText.vue';
 import SeverityBadge from './SeverityBadge.vue';
 import { pageVisit } from './utils';
 
 /**
  * An AI finding shown under the line it is about in Files changed, so it can be read and triaged next to the code.
- * New findings start open; ones already triaged start collapsed.
+ * Unread findings start open; ones already triaged start collapsed.
  */
 const props = defineProps<{
     finding: ReviewFinding;
@@ -27,7 +28,7 @@ const statusActions: { status: Exclude<FindingStatus, 'new'>; label: string; ico
     { status: 'not_blocker', label: 'Not a blocker', icon: FlagOff },
 ];
 
-/** Clicking the status a finding already has puts it back to "new", as in the AI findings tab. */
+/** Clicking the status a finding already has makes it unread again, as in the AI findings tab. */
 function toggleStatus(status: Exclude<FindingStatus, 'new'>): void {
     busy.value = true;
 
@@ -52,13 +53,13 @@ function toggleStatus(status: Exclude<FindingStatus, 'new'>): void {
                     <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-90': open }" />
                     <Sparkles class="size-3.5 shrink-0 text-violet-500" />
                     <SeverityBadge :severity="finding.severity" />
-                    <span class="min-w-0 truncate text-sm font-medium">{{ finding.title }}</span>
+                    <FindingTitle :title="finding.title" class="min-w-0 truncate text-sm font-medium" />
                 </button>
             </CollapsibleTrigger>
 
             <div class="ml-auto flex shrink-0 items-center gap-1">
                 <span class="mr-1 text-xs text-muted-foreground">{{ finding.category_label }}</span>
-                <Badge v-if="finding.status !== 'new'" variant="muted" class="px-1.5 text-[10px]">{{ finding.status_label }}</Badge>
+                <Badge v-if="finding.status !== 'new'" variant="muted" class="px-1.5 text-[0.625rem]">{{ finding.status_label }}</Badge>
                 <Button
                     v-for="action in statusActions"
                     :key="action.status"

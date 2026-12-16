@@ -4,6 +4,7 @@ import SnoozeMenu from '@/components/pull-requests/SnoozeMenu.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useClock } from '@/composables/useClock';
 import { attentionStyles, checksLabel, closedStateLabel, formatSnoozedUntil, ownReviewDecision, timeAgo } from '@/lib/pull-requests';
 import type { PullRequest, PullRequestPermissions, SharedData, SubmitReviewEvent } from '@/types';
 import { usePage } from '@inertiajs/vue3';
@@ -32,6 +33,8 @@ const props = defineProps<{
     reviewPrompt: string;
     hasRuns: boolean;
     isReviewRunning: boolean;
+    /** Nothing has been reviewed yet, or commits were pushed after the last review: reviewing is the next thing to do. */
+    isReviewNeeded: boolean;
     /** Claude is changing or pushing code for this pull request ("Fix with Claude"). */
     isChangingCode: boolean;
 }>();
@@ -42,6 +45,8 @@ const emit = defineEmits<{
 }>();
 
 const page = usePage<SharedData>();
+/** The times in the header move on as time passes, in step with the ones in the sidebar. */
+const now = useClock();
 
 const attention = computed(() => attentionStyles[props.pullRequest.attention]);
 const reviewDecision = computed(() => ownReviewDecision(props.pullRequest));
@@ -57,38 +62,63 @@ const myReviewLabel: Record<NonNullable<PullRequest['my_review_state']>, string>
 };
 
 const newCommitsMessage = computed(() => {
-    const since = props.pullRequest.my_review_submitted_at ? ` (${timeAgo(props.pullRequest.my_review_submitted_at)})` : '';
+    const since = props.pullRequest.my_review_submitted_at ? ` (${timeAgo(props.pullRequest.my_review_submitted_at, now.value)})` : '';
 
     return `New commits were pushed since your last review${since}. Take another look before it merges.`;
 });
 
-interface ReviewerChip {
+interface RequestedReviewer {
     key: string;
-    label: string;
+    /** "@octocat" or "@acme/backend". */
+    handle: string;
     title: string;
+    isTeam: boolean;
+    /** The request is for the user: by name, or through a team they are in. */
     isMe: boolean;
 }
 
-const requestedReviewers = computed<ReviewerChip[]>(() => {
+const requestedReviewers = computed<RequestedReviewer[]>(() => {
     const myLogin = page.props.github?.login?.toLowerCase();
     const myTeams = props.pullRequest.requested_via_teams.map((team) => team.toLowerCase());
 
     return props.pullRequest.requested_reviewers.map((reviewer) => {
         if (reviewer.type === 'user') {
-            const isMe = reviewer.login.toLowerCase() === myLogin;
+            const handle = `@${reviewer.login}`;
 
-            return { key: `user:${reviewer.login}`, label: isMe ? 'you' : `@${reviewer.login}`, title: `@${reviewer.login}`, isMe };
+            return { key: `user:${reviewer.login}`, handle, title: handle, isTeam: false, isMe: reviewer.login.toLowerCase() === myLogin };
         }
 
-        const handle = `${reviewer.organization}/${reviewer.slug}`;
-        const isMe = myTeams.includes(handle.toLowerCase());
+        const team = `${reviewer.organization}/${reviewer.slug}`;
 
-        return { key: `team:${handle}`, label: isMe ? `you via @${handle}` : `@${handle}`, title: reviewer.name, isMe };
+        return { key: `team:${team}`, handle: `@${team}`, title: reviewer.name, isTeam: true, isMe: myTeams.includes(team.toLowerCase()) };
     });
 });
 
-/** One of the open requests is for the user, by name or through a team. */
-const isAwaitingMe = computed(() => requestedReviewers.value.some((reviewer) => reviewer.isMe));
+/**
+ * The open request for the user's own review, if there is one. The badge above the title already says the pull
+ * request is waiting for them, so this adds only what the badge can't: how they were asked, and when. A request by
+ * name says more than one through a team, so the teams are named only when that is the only way they were asked.
+ */
+const myReviewRequest = computed<{ teams: RequestedReviewer[] } | null>(() => {
+    const mine = requestedReviewers.value.filter((reviewer) => reviewer.isMe);
+
+    if (mine.length === 0) {
+        return null;
+    }
+
+    return { teams: mine.some((reviewer) => !reviewer.isTeam) ? [] : mine };
+});
+
+/** " through @acme/backend 3 days ago": how the request reached the user and when, to follow "Your review was requested". */
+const myReviewRequestDetails = computed(() => {
+    const teams = myReviewRequest.value?.teams.map((team) => team.handle) ?? [];
+    const through = teams.length > 0 ? ` through ${teams.join(' and ')}` : '';
+    const since = props.pullRequest.awaiting_review_since ? ` ${timeAgo(props.pullRequest.awaiting_review_since, now.value)}` : '';
+
+    return `${through}${since}`;
+});
+
+const otherReviewers = computed(() => requestedReviewers.value.filter((reviewer) => !reviewer.isMe));
 </script>
 
 <template>
@@ -125,7 +155,7 @@ const isAwaitingMe = computed(() => requestedReviewers.value.some((reviewer) => 
                     <span
                         v-for="label in pullRequest.labels"
                         :key="label.name"
-                        class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium"
+                        class="inline-flex items-center rounded-full border px-2 py-0.5 text-[0.6875rem] leading-4 font-medium"
                         :style="{ borderColor: `#${label.color}80`, backgroundColor: `#${label.color}26` }"
                     >
                         {{ label.name }}
@@ -139,7 +169,7 @@ const isAwaitingMe = computed(() => requestedReviewers.value.some((reviewer) => 
 
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
                     <span v-if="pullRequest.author_login" class="inline-flex items-center gap-1.5">
-                        <GithubAvatar :login="pullRequest.author_login" :url="pullRequest.author_avatar_url" class="size-5 text-[9px]" />
+                        <GithubAvatar :login="pullRequest.author_login" :url="pullRequest.author_avatar_url" class="size-5 text-[0.5625rem]" />
                         <span class="font-medium text-foreground">{{ pullRequest.author_login }}</span>
                     </span>
                     <span v-if="pullRequest.head_ref" class="inline-flex min-w-0 items-center gap-1 font-mono">
@@ -156,7 +186,7 @@ const isAwaitingMe = computed(() => requestedReviewers.value.some((reviewer) => 
                         {{ pullRequest.changed_files }} file{{ pullRequest.changed_files === 1 ? '' : 's' }}
                     </span>
                     <span v-if="pullRequest.updated_at" :title="formatDateTime(pullRequest.updated_at)"
-                        >Updated {{ timeAgo(pullRequest.updated_at) }}</span
+                        >Updated {{ timeAgo(pullRequest.updated_at, now) }}</span
                     >
                 </div>
             </div>
@@ -175,38 +205,40 @@ const isAwaitingMe = computed(() => requestedReviewers.value.some((reviewer) => 
                     :has-runs="hasRuns"
                     :is-running="isReviewRunning"
                     :repository="pullRequest.repository"
+                    :variant="isReviewNeeded ? 'default' : 'outline'"
                 />
                 <FixWithClaudeButton :permissions="permissions" :is-working="isChangingCode" @click="emit('fix')" />
             </div>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t pt-3">
-            <div class="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                <template v-if="requestedReviewers.length">
-                    <span>Review requested from</span>
+            <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground" data-review-requests>
+                <span
+                    v-if="myReviewRequest"
+                    class="text-foreground"
+                    :title="pullRequest.awaiting_review_since ? formatDateTime(pullRequest.awaiting_review_since) : undefined"
+                    data-review-waiting
+                >
+                    <span class="font-medium">Your review was requested</span>{{ myReviewRequestDetails }}
+                </span>
+                <template v-if="otherReviewers.length > 0">
+                    <span v-if="myReviewRequest" aria-hidden="true">·</span>
+                    <span>{{ myReviewRequest ? 'Also requested from' : 'Review requested from' }}</span>
                     <Badge
-                        v-for="reviewer in requestedReviewers"
+                        v-for="reviewer in otherReviewers"
                         :key="reviewer.key"
-                        :variant="reviewer.isMe ? 'danger' : 'outline'"
+                        variant="outline"
                         :title="reviewer.title"
                         class="font-mono font-normal"
                     >
-                        {{ reviewer.label }}
+                        {{ reviewer.handle }}
                     </Badge>
-                    <span
-                        v-if="isAwaitingMe && pullRequest.awaiting_review_since"
-                        class="before:mx-1.5 before:content-['·']"
-                        :title="formatDateTime(pullRequest.awaiting_review_since)"
-                        data-review-waiting
-                    >
-                        you were asked {{ timeAgo(pullRequest.awaiting_review_since) }}
-                    </span>
                 </template>
-                <span v-else>No pending review requests</span>
-                <span v-if="pullRequest.my_review_state" class="before:mx-1.5 before:content-['·']">
+                <span v-if="requestedReviewers.length === 0">No pending review requests</span>
+                <span v-if="pullRequest.my_review_state" class="before:mr-1.5 before:content-['·']">
                     You {{ myReviewLabel[pullRequest.my_review_state] }}
                     <span v-if="pullRequest.my_review_submitted_at" :title="formatDateTime(pullRequest.my_review_submitted_at)">
-                        {{ timeAgo(pullRequest.my_review_submitted_at) }}
+                        {{ timeAgo(pullRequest.my_review_submitted_at, now) }}
                     </span>
                 </span>
             </div>

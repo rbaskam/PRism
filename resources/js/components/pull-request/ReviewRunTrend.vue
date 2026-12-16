@@ -127,7 +127,7 @@ function shortDate(run: ReviewRun): string {
                         :style="{ height: share(run.resolved_findings_count, mostResolved) }"
                     />
                 </div>
-                <span class="mt-1 h-4 text-[10px] leading-4 whitespace-nowrap text-muted-foreground" aria-hidden="true">
+                <span class="mt-1 h-4 text-[0.625rem] leading-4 whitespace-nowrap text-muted-foreground" aria-hidden="true">
                     {{ index === 0 || index === runs.length - 1 ? shortDate(run) : '' }}
                 </span>
             </div>

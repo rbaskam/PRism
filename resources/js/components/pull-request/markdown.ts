@@ -32,6 +32,18 @@ function renderInline(text: string): string {
         .join('');
 }
 
+/**
+ * A single line of text Claude wrote, such as a finding's title, split where it marks code with backticks, so the
+ * code can be shown as code without rendering the line as HTML: "Guard `sync()` twice" becomes "Guard ", `sync()`
+ * and " twice". Backticks without a partner stay in the text as they are.
+ */
+export function splitCodeSpans(text: string): { text: string; isCode: boolean }[] {
+    return text
+        .split(/(`[^`\n]+`)/)
+        .map((part, index) => (index % 2 === 1 ? { text: part.slice(1, -1), isCode: true } : { text: part, isCode: false }))
+        .filter((part) => part.text !== '');
+}
+
 /** Tested against the trimmed line. */
 const FENCE = /^(`{3,}|~{3,})[ \t]*([\w+#.-]*)$/;
 const HEADING = /^(#{1,6})[ \t]+(.*)$/;

@@ -164,7 +164,7 @@ function lockNow(): void {
                         <Loader2 v-if="locking" class="animate-spin" />
                         <Lock v-else />
                         Lock now
-                        <kbd class="ml-1 rounded border bg-muted px-1 font-mono text-[10px] text-muted-foreground">{{ shortcutLabel }}</kbd>
+                        <kbd class="ml-1 rounded border bg-muted px-1 font-mono text-[0.625rem] text-muted-foreground">{{ shortcutLabel }}</kbd>
                     </Button>
                 </div>
 

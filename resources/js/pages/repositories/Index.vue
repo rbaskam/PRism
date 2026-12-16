@@ -3,12 +3,13 @@ import EmptyState from '@/components/pull-requests/EmptyState.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useClock } from '@/composables/useClock';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { attentionStyles, timeAgo } from '@/lib/pull-requests';
 import { cn } from '@/lib/utils';
 import type { BreadcrumbItem, Repository } from '@/types';
 import { Head, Link, usePoll } from '@inertiajs/vue3';
-import { onKeyStroke, useNow } from '@vueuse/core';
+import { onKeyStroke } from '@vueuse/core';
 import { Clock, FolderGit2, GitBranch, Globe, Lock, Search, SearchX, Settings2, X } from 'lucide-vue-next';
 import { computed, ref, useTemplateRef } from 'vue';
 
@@ -21,11 +22,11 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Repositories', href: route('rep
 // Keep the counts and "Synced … ago" in step with the sidebar badge, which is refreshed every 30 seconds too.
 usePoll(30000, { only: ['repositories'] });
 
-/** Re-renders the "Synced … ago" labels as time passes. */
-const now = useNow({ interval: 30000 });
+/** The "Synced … ago" labels move on as time passes. */
+const now = useClock();
 
 function syncedLabel(repository: Repository): string {
-    return repository.synced_at && now.value ? `Synced ${timeAgo(repository.synced_at)}` : 'Not synced yet';
+    return repository.synced_at ? `Synced ${timeAgo(repository.synced_at, now.value)}` : 'Not synced yet';
 }
 
 const search = ref('');
@@ -142,7 +143,7 @@ function onSearchEscape(event: KeyboardEvent): void {
                     </button>
                     <kbd
                         v-else
-                        class="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] leading-4 text-muted-foreground sm:block"
+                        class="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[0.625rem] leading-4 text-muted-foreground sm:block"
                     >
                         /
                     </kbd>
@@ -203,7 +204,7 @@ function onSearchEscape(event: KeyboardEvent): void {
                         <span class="text-sm text-muted-foreground">open pull {{ openCount(repository) === 1 ? 'request' : 'requests' }}</span>
                     </div>
 
-                    <div class="flex min-h-[22px] flex-wrap items-center gap-1.5">
+                    <div class="flex min-h-[1.375rem] flex-wrap items-center gap-1.5">
                         <Badge v-if="awaitingCount(repository) > 0" variant="danger">
                             <span class="size-1.5 rounded-full" :class="attentionStyles.awaiting.dot" />
                             {{ awaitingCount(repository) }} awaiting your review
@@ -225,7 +226,7 @@ function onSearchEscape(event: KeyboardEvent): void {
                             <Clock class="size-3.5" />
                             {{ syncedLabel(repository) }}
                         </span>
-                        <span v-if="repository.default_branch" class="flex min-w-0 items-center gap-1 font-mono text-[11px]">
+                        <span v-if="repository.default_branch" class="flex min-w-0 items-center gap-1 font-mono text-[0.6875rem]">
                             <GitBranch class="size-3.5 shrink-0" />
                             <span class="truncate">{{ repository.default_branch }}</span>
                         </span>

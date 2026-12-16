@@ -69,7 +69,7 @@ function describe(change: CodeChange): string {
                         <div class="flex items-center gap-2 px-3 py-2 text-sm">
                             <CollapsibleTrigger class="flex min-w-0 flex-1 items-center gap-2 text-left">
                                 <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-90': open }" />
-                                <Badge :variant="codeChangeStatusStyles[change.status].badge" class="shrink-0 px-1.5 text-[10px]">
+                                <Badge :variant="codeChangeStatusStyles[change.status].badge" class="shrink-0 px-1.5 text-[0.625rem]">
                                     {{ codeChangeStatusStyles[change.status].label }}
                                 </Badge>
                                 <span class="min-w-0 truncate">{{ describe(change) }}</span>

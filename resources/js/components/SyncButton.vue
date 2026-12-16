@@ -122,7 +122,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
             <SidebarMenuButton :disabled="locking" :tooltip="`Lock (${lockShortcut})`" @click="lock">
                 <Lock />
                 <span>Lock</span>
-                <kbd class="ml-auto font-mono text-[10px] text-muted-foreground">{{ lockShortcut }}</kbd>
+                <kbd class="ml-auto font-mono text-[0.625rem] text-muted-foreground">{{ lockShortcut }}</kbd>
             </SidebarMenuButton>
         </SidebarMenuItem>
     </SidebarMenu>

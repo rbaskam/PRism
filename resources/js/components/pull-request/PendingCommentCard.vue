@@ -73,7 +73,7 @@ function handleKeydown(event: KeyboardEvent): void {
 <template>
     <div class="overflow-hidden rounded-lg border border-dashed border-primary/50 bg-card text-card-foreground" :data-pending-comment-id="comment.id">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2">
-            <Badge variant="outline" class="border-primary/50 px-1.5 text-[10px] text-foreground">
+            <Badge variant="outline" class="border-primary/50 px-1.5 text-[0.625rem] text-foreground">
                 <Clock />
                 Pending
             </Badge>
