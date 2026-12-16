@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-16
+
 ### Changed
 
 - **My pull requests** and each repository's page now start with the list. The five summary cards above it are no longer shown: the status filters under the search box carry the same counts and narrow the list the same way, and a status that no pull request has is left out. What the page lists is explained in a tooltip beside **Last synced**, not in a paragraph above the list.
