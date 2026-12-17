@@ -15,7 +15,7 @@ const parts = computed(() => splitCodeSpans(props.title));
 </script>
 
 <template>
-    <span data-finding-title>
+    <span class="wrap-anywhere" data-finding-title>
         <template v-for="(part, index) in parts" :key="index">
             <code v-if="part.isCode" class="rounded bg-muted px-1 py-px font-mono text-[0.9em]">{{ part.text }}</code>
             <template v-else>{{ part.text }}</template>

@@ -218,7 +218,7 @@ function destroy(): void {
                     <span class="mt-0.5 rounded bg-muted px-1.5 py-px text-[0.625rem] font-semibold tracking-wide text-muted-foreground uppercase"
                         >You</span
                     >
-                    <p class="min-w-0 flex-1 text-sm font-medium whitespace-pre-wrap">{{ question.prompt }}</p>
+                    <p class="min-w-0 flex-1 text-sm font-medium wrap-anywhere whitespace-pre-wrap">{{ question.prompt }}</p>
                     <Badge
                         v-if="isOnEarlierCommit(question)"
                         variant="warning"

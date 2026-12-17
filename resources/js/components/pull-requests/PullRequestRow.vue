@@ -206,21 +206,32 @@ const hasStatusBadges = computed(
 
             <div class="space-y-1 min-w-0 flex-1">
                 <div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                    <span v-if="showRepository && pullRequest.repository" class="truncate">{{ pullRequest.repository.full_name }}</span>
+                    <span v-if="showRepository && pullRequest.repository" class="truncate" data-repository>{{
+                        pullRequest.repository.full_name
+                    }}</span>
                     <span class="shrink-0 tabular-nums">#{{ pullRequest.number }}</span>
                     <span aria-hidden="true">·</span>
                     <span class="shrink-0 truncate">{{ pullRequest.author_login ?? 'unknown' }}</span>
-                    <template v-if="pullRequest.head_ref">
-                        <span aria-hidden="true" class="hidden md:inline">·</span>
-                        <span
-                            class="hidden min-w-0 items-center gap-1 font-mono text-[0.6875rem] md:flex"
-                            :title="`${pullRequest.head_ref} → ${pullRequest.base_ref ?? ''}`"
-                        >
-                            <span class="truncate">{{ pullRequest.head_ref }}</span>
-                            <ArrowRight class="size-3 shrink-0" />
-                            <span class="shrink-0">{{ pullRequest.base_ref }}</span>
+                    <!--
+                        The branches take the room the names before them leave: a long branch is cut short before the
+                        repository or the author is, and the branch it merges into keeps up to half of that room. With
+                        too little room left to read a name, the branches are left out.
+                    -->
+                    <span
+                        v-if="pullRequest.head_ref"
+                        class="@container hidden min-w-0 flex-1 md:block"
+                        :title="`${pullRequest.head_ref} → ${pullRequest.base_ref ?? ''}`"
+                        data-branches
+                    >
+                        <span class="hidden items-center gap-1.5 @min-[8rem]:flex">
+                            <span aria-hidden="true">·</span>
+                            <span class="flex min-w-0 items-center gap-1 font-mono text-[0.6875rem]">
+                                <span class="truncate">{{ pullRequest.head_ref }}</span>
+                                <ArrowRight class="size-3 shrink-0" />
+                                <span class="max-w-[50%] shrink-0 truncate">{{ pullRequest.base_ref }}</span>
+                            </span>
                         </span>
-                    </template>
+                    </span>
                 </div>
 
                 <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -296,10 +307,11 @@ const hasStatusBadges = computed(
                         v-for="team in pullRequest.requested_via_teams"
                         :key="team"
                         variant="plain"
+                        class="max-w-full"
                         :title="`Review requested from the @${team} team, which you are a member of`"
                     >
                         <Users />
-                        via @{{ team }}
+                        <span class="truncate">via @{{ team }}</span>
                     </Badge>
                     <!-- With no review of the user's own, whoever answered the team's request was a teammate. -->
                     <template v-if="pullRequest.attention === 'none'">
@@ -307,10 +319,11 @@ const hasStatusBadges = computed(
                             v-for="team in pullRequest.answered_team_requests"
                             :key="`answered:${team}`"
                             variant="plain"
+                            class="max-w-full"
                             :title="`Review was requested from the @${team} team, which you are a member of, and a teammate has reviewed it`"
                         >
                             <Users />
-                            via @{{ team }} · reviewed by a teammate
+                            <span class="truncate">via @{{ team }} · reviewed by a teammate</span>
                         </Badge>
                     </template>
                     <Badge v-if="pullRequest.is_assigned_to_me && pullRequest.attention !== 'assigned'" variant="plain">

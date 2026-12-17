@@ -109,9 +109,9 @@ function confirm(): void {
                             {{ promptLink.label }}
                         </Link>
                     </div>
-                    <pre class="max-h-72 overflow-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{{
-                        reviewPrompt
-                    }}</pre>
+                    <pre
+                        class="max-h-72 overflow-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap"
+                        >{{ reviewPrompt }}</pre>
                 </div>
 
                 <p v-if="hasRuns" class="flex items-start gap-2 rounded-md bg-sky-50 p-3 text-xs text-sky-900 dark:bg-sky-500/10 dark:text-sky-200">

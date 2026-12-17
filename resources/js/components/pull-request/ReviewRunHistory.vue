@@ -66,7 +66,7 @@ defineProps<{
                     </CollapsibleTrigger>
                     <CollapsibleContent>
                         <pre
-                            class="mt-2 max-h-80 overflow-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap"
+                            class="mt-2 max-h-80 overflow-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap"
                             >{{ run.prompt }}</pre>
                     </CollapsibleContent>
                 </Collapsible>

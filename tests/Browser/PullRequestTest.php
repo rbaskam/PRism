@@ -5,6 +5,7 @@ use App\Enums\ClaudeAuthMode;
 use App\Enums\FindingSeverity;
 use App\Enums\FindingStatus;
 use App\Jobs\MakeCodeChanges;
+use App\Models\CodeChange;
 use App\Models\CodeQuestion;
 use App\Models\PendingReviewComment;
 use App\Models\PullRequest;
@@ -113,6 +114,44 @@ function withConfigFileChangedInTwoPlaces(FakeGithub $github): void
             'patch' => "@@ -1,3 +1,3 @@\n line 1\n-old 2\n+line 2\n line 3\n@@ -9,4 +9,4 @@\n line 9\n line 10\n-old 11\n+line 11\n line 12",
         ]])
         ->withFileContent('config/limits.php', implode("\n", $lines)."\n");
+}
+
+/**
+ * Give pull request 101 names that are too long for one line of a dialog or a card and have nowhere to break: its
+ * title and branch, the file and title of an AI finding, a comment waiting in your review and a review thread.
+ */
+function pullRequestWithLongNames(FakeGithub $github): PullRequest
+{
+    $name = 'RateLimitExceededResponseFactoryWithRetryAfterHeaderAndProblemDetailsBodyForJsonAndHtmlClients';
+    $path = "app/Http/Middleware/RateLimiting/{$name}.php";
+
+    $github->withPullRequests('acme/api', [
+        FakeGithub::pullRequest(101, "Return {$name} when a client is over its limit", [
+            ...FakeGithub::requestedFrom('octocat'),
+            'headRefName' => 'feature/API-1234_return_a_problem_details_response_with_a_retry_after_header_when_the_limit_is_exceeded',
+            'reviewThreads' => ['nodes' => [[
+                'id' => 'PRRT_1',
+                'isResolved' => false,
+                'isOutdated' => false,
+                'path' => $path,
+                'diffSide' => 'RIGHT',
+                'line' => 2,
+                'originalLine' => 2,
+                'comments' => ['nodes' => [[...FakeGithub::comment('hubot', "Rename {$name}, please."), 'diffHunk' => '']]],
+            ]]],
+        ]),
+    ]);
+    syncFromGithub();
+
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewFinding::factory()->for(ReviewRun::factory()->for($pullRequest)->create())->create([
+        'title' => "`handle()` never reaches `{$name}`",
+        'path' => $path,
+        'line' => 24,
+    ]);
+    PendingReviewComment::factory()->for($pullRequest)->create(['path' => $path, 'line' => 2, 'body' => "Rename {$name}, please."]);
+
+    return $pullRequest;
 }
 
 beforeEach(function () {
@@ -552,6 +591,68 @@ it('shows code in a finding title as code, never as HTML, and keeps the file nam
         ->assertNotPresent('[data-finding-row] b')
         ->assertScript('[...document.querySelectorAll("[data-finding-row] [data-finding-location] > span")].map((part) => part.textContent)', ['app/Http/Middleware', '/RateLimit.php:12'])
         ->assertAttribute('[data-finding-row] [data-finding-location]', 'title', 'app/Http/Middleware/RateLimit.php:12')
+        ->assertNoJavaScriptErrors();
+});
+
+/*
+ * Names from GitHub and Claude can be longer than a dialog, a card or the window is wide, with nowhere to break. The
+ * tests below open the smallest window and check that such names wrap or are cut short where they are shown.
+ */
+it('keeps a long file path, name and branch inside the dialog', function (Closure $open) {
+    $settings = app(AppSettings::class);
+    $settings->set(AppSettings::ALLOW_POSTING_FINDINGS, true);
+    $settings->set(AppSettings::ALLOW_CODE_CHANGES, true);
+    $settings->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $pullRequest = pullRequestWithLongNames($this->github);
+    $pullRequest->repository->update(['local_path' => sys_get_temp_dir()]);
+    $page = visit("/pull-requests/{$pullRequest->id}")->resize(960, 640);
+
+    $open($page);
+
+    $page->assertScript(overflowingSideways('[role="dialog"]'), [])
+        ->assertNoJavaScriptErrors();
+})->with([
+    'that posts a finding' => [fn ($page) => clickOnce($page, '[data-finding-row] button[title="Post to pull request (p)"]')
+        ->assertSeeIn('[role="dialog"]', 'Post finding to the pull request')],
+    'that submits your review' => [fn ($page) => clickOnce($page, 'internal:role=button[name="Finish your review"i]')
+        ->assertSeeIn('[role="dialog"]', 'Attach AI findings')],
+    'that starts a fix with Claude' => [fn ($page) => clickOnce($page, 'internal:role=button[name="Fix with Claude"s]')
+        ->assertSeeIn('[role="dialog"]', 'hubot:')],
+]);
+
+it('wraps a long title and long names in findings, so the pull request never scrolls sideways', function () {
+    $pullRequest = pullRequestWithLongNames($this->github);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->resize(960, 640)
+        ->assertSeeIn('[data-finding-row]', 'never reaches')
+        ->assertScript('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
+        // The row of tabs is the one thing here that scrolls sideways when the window is narrow.
+        ->assertScript(overflowingSideways('main', [':has(> [role="tablist"])']), [])
+        ->assertNoJavaScriptErrors();
+});
+
+it('cuts a long file name short in the header of a changed file, clear of the buttons beside it', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $path = 'app/Http/Middleware/RateLimitExceededResponseFactoryWithRetryAfterHeaderAndProblemDetailsBodyForJsonAndHtmlClients.php';
+    $this->github->withFiles('acme/api', 101, [['filename' => $path, 'status' => 'added', 'patch' => "@@ -0,0 +1 @@\n+<?php // respond"]]);
+
+    visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->resize(960, 640)
+        ->waitForText('// respond')
+        ->assertScript(overflowingSideways("section[data-file-path=\"{$path}\"] header"), [])
+        ->assertAttribute("section[data-file-path=\"{$path}\"] header button[aria-expanded]", 'title', $path)
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps a long branch name inside the card of a change Claude made', function () {
+    $pullRequest = pullRequestWithLongNames($this->github);
+    CodeChange::factory()->for($pullRequest)->create();
+
+    visit("/pull-requests/{$pullRequest->id}?tab=changes")
+        ->resize(960, 640)
+        ->waitForText('commits on')
+        ->assertScript(overflowingSideways('article', ['.diff-table']), [])
         ->assertNoJavaScriptErrors();
 });
 

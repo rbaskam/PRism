@@ -162,7 +162,7 @@ const otherReviewers = computed(() => requestedReviewers.value.filter((reviewer)
                     </span>
                 </div>
 
-                <h1 class="text-xl leading-snug font-semibold tracking-tight">
+                <h1 class="text-xl leading-snug font-semibold tracking-tight wrap-anywhere">
                     {{ pullRequest.title }}
                     <span class="font-normal text-muted-foreground">#{{ pullRequest.number }}</span>
                 </h1>
@@ -173,9 +173,13 @@ const otherReviewers = computed(() => requestedReviewers.value.filter((reviewer)
                         <span class="font-medium text-foreground">{{ pullRequest.author_login }}</span>
                     </span>
                     <span v-if="pullRequest.head_ref" class="inline-flex min-w-0 items-center gap-1 font-mono">
-                        <span class="truncate rounded bg-muted px-1.5 py-0.5 text-foreground">{{ pullRequest.head_ref }}</span>
+                        <span class="truncate rounded bg-muted px-1.5 py-0.5 text-foreground" :title="pullRequest.head_ref">{{
+                            pullRequest.head_ref
+                        }}</span>
                         <ArrowRight class="size-3 shrink-0" />
-                        <span class="truncate rounded bg-muted px-1.5 py-0.5 text-foreground">{{ pullRequest.base_ref }}</span>
+                        <span class="truncate rounded bg-muted px-1.5 py-0.5 text-foreground" :title="pullRequest.base_ref ?? undefined">{{
+                            pullRequest.base_ref
+                        }}</span>
                     </span>
                     <span class="inline-flex items-center gap-1.5 font-mono tabular-nums">
                         <span class="text-emerald-600 dark:text-emerald-400">+{{ pullRequest.additions.toLocaleString() }}</span>
@@ -229,9 +233,9 @@ const otherReviewers = computed(() => requestedReviewers.value.filter((reviewer)
                         :key="reviewer.key"
                         variant="outline"
                         :title="reviewer.title"
-                        class="font-mono font-normal"
+                        class="max-w-full font-mono font-normal"
                     >
-                        {{ reviewer.handle }}
+                        <span class="truncate">{{ reviewer.handle }}</span>
                     </Badge>
                 </template>
                 <span v-if="requestedReviewers.length === 0">No pending review requests</span>

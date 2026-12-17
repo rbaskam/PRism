@@ -221,7 +221,7 @@ function handleKeydown(event: KeyboardEvent): void {
                                 <span class="block truncate font-mono text-xs text-muted-foreground"
                                     >{{ comment.path }} · {{ formatLineRange(comment.start_line ?? comment.line, comment.line) }}</span
                                 >
-                                <span class="line-clamp-2 block text-sm">{{ comment.body }}</span>
+                                <span class="line-clamp-2 block text-sm wrap-anywhere">{{ comment.body }}</span>
                             </span>
                         </li>
                     </ul>
@@ -267,7 +267,7 @@ function handleKeydown(event: KeyboardEvent): void {
                                     <span class="space-y-0.5 min-w-0 flex-1">
                                         <span class="flex items-start gap-2">
                                             <SeverityBadge :severity="finding.severity" />
-                                            <FindingTitle :title="finding.title" class="text-sm leading-5" />
+                                            <FindingTitle :title="finding.title" class="min-w-0 text-sm leading-5" />
                                         </span>
                                         <FindingLocation v-if="finding.path" :finding="finding" dimmed class="text-xs text-muted-foreground" />
                                     </span>

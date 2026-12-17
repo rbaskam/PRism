@@ -30,7 +30,7 @@ defineProps<{
                 <span v-else class="text-muted-foreground" :title="formatDateTime(comment.created_at)">{{ timeAgo(comment.created_at) }}</span>
             </div>
             <GithubMarkdown v-if="comment.body_html" :html="comment.body_html" />
-            <p v-else-if="comment.body" class="text-sm whitespace-pre-wrap">{{ comment.body }}</p>
+            <p v-else-if="comment.body" class="text-sm wrap-anywhere whitespace-pre-wrap">{{ comment.body }}</p>
         </div>
     </article>
 </template>
