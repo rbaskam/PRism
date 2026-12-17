@@ -183,6 +183,33 @@ it('shows whether reviewers approved your pull requests or asked for changes', f
         ->assertNoJavaScriptErrors();
 });
 
+it('cuts long branch names short before the repository and the author, and leaves the branches out when there is no room to read them', function () {
+    trackedRepository('acme/customer-notification-preferences-service');
+    (new FakeGithub)
+        ->withPullRequests('acme/customer-notification-preferences-service', [
+            FakeGithub::pullRequest(301, 'Send a weekly digest of unread notifications', [
+                ...FakeGithub::requestedFrom('octocat'),
+                'headRefName' => 'feature/API-1234_send_a_weekly_digest_of_unread_notifications_to_customers_who_have_not_signed_in_lately',
+                'baseRefName' => 'release/2026.12_notification_preferences_and_weekly_digest_emails',
+                'author' => ['login' => 'a-teammate-with-a-long-name', 'avatarUrl' => null],
+            ]),
+        ])
+        ->fake();
+    syncFromGithub();
+    $branchesAre = 'getComputedStyle(document.querySelector("[data-pull-request-row] [data-branches] > span")).display';
+
+    visit('/')
+        ->resize(1512, 949)
+        ->assertSeeIn('[data-pull-request-row] [data-repository]', 'acme/customer-notification-preferences-service')
+        ->assertScript($branchesAre, 'flex')
+        ->assertScript('(() => { const name = document.querySelector("[data-pull-request-row] [data-repository]"); return name.scrollWidth <= name.clientWidth; })()')
+        ->assertScript(overflowingSideways('[data-pull-request-row]'), [])
+        ->resize(960, 640)
+        ->assertScript($branchesAre, 'none')
+        ->assertScript(overflowingSideways('[data-pull-request-row]'), [])
+        ->assertNoJavaScriptErrors();
+});
+
 it('syncs with GitHub when you come back to the app, e.g. after approving a pull request there', function () {
     $github = githubWithPullRequestsForOctocat();
     syncFromGithub();

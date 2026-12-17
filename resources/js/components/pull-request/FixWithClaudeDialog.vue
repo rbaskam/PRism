@@ -226,7 +226,7 @@ function handleKeydown(event: KeyboardEvent): void {
                                 <span class="space-y-0.5 min-w-0 flex-1">
                                     <span class="flex items-start gap-2">
                                         <SeverityBadge :severity="finding.severity" />
-                                        <FindingTitle :title="finding.title" class="text-sm leading-5" />
+                                        <FindingTitle :title="finding.title" class="min-w-0 text-sm leading-5" />
                                     </span>
                                     <FindingLocation v-if="finding.path" :finding="finding" dimmed class="text-xs text-muted-foreground" />
                                 </span>
@@ -259,7 +259,7 @@ function handleKeydown(event: KeyboardEvent): void {
                                     <span class="block truncate font-mono text-xs text-muted-foreground">
                                         {{ thread.path }}{{ thread.line ? `:${thread.line}` : '' }}
                                     </span>
-                                    <span v-if="thread.comments[0]" class="block text-sm leading-5">
+                                    <span v-if="thread.comments[0]" class="block text-sm leading-5 wrap-anywhere">
                                         <span class="font-medium">{{ thread.comments[0].author_login }}:</span>
                                         {{ threadExcerpt(thread.comments[0].body) }}
                                     </span>
@@ -317,12 +317,13 @@ function handleKeydown(event: KeyboardEvent): void {
                                 class="text-xs text-muted-foreground"
                             >
                                 Adds commits to
-                                <code class="rounded bg-muted px-1 font-mono"
+                                <code class="rounded bg-muted px-1 font-mono break-all"
                                     >{{ pullRequest.is_cross_repository ? `${pullRequest.head_repository}:` : '' }}{{ pullRequest.head_ref }}</code
                                 >.
                             </span>
                             <span v-else :id="`fix-target-${target}-description`" class="text-xs text-muted-foreground">
-                                Into <code class="rounded bg-muted px-1 font-mono">{{ pullRequest.head_ref }}</code>, so the author can review it.
+                                Into <code class="rounded bg-muted px-1 font-mono break-all">{{ pullRequest.head_ref }}</code>, so the author can
+                                review it.
                             </span>
                         </button>
                     </div>

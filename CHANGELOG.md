@@ -10,6 +10,17 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Fixed
+
+- **Post finding to the pull request** no longer spills out of its dialog when the finding is in a file with a long path. The comment box and the buttons ended up partly outside the dialog. The path now wraps onto the next line.
+- Other long names with nowhere to break now wrap, or are cut short with "…", where they used to run out of their box:
+  - A pull request's title, which could make the whole page scroll sideways.
+  - The title of an AI finding, in the list of findings, when you submit a review and in **Fix with Claude**.
+  - A branch name in **Fix with Claude** and on a change Claude made, where the **Push to** button could run off the card.
+  - A file name in the header of a changed file, which ran under the buttons beside it.
+  - A long word in a question for Claude, in the instructions for a fix, in a comment waiting in your review and in a suggested fix.
+- In a list of pull requests, long branch names no longer run over the time on the right. They are cut short before the repository and the author are, and are left out when there is too little room to read them.
+
 ## [0.34.0] - 2026-12-16
 
 ### Changed
