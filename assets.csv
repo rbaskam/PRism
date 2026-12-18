@@ -292,3 +292,7 @@ date,release,asset,downloads
 2026-12-17,v0.34.0,PRism-0.34.0-x64.dmg.blockmap,1
 2026-12-17,v0.34.0,PRism-0.34.0-x64.zip,1
 2026-12-17,v0.34.0,PRism-0.34.0-x64.zip.blockmap,1
+2026-12-18,v0.34.0,latest-mac.yml,4
+2026-12-18,v0.34.0,PRism-0.34.0-arm64.dmg,2
+2026-12-18,v0.34.0,PRism-0.34.0-arm64.zip,3
+2026-12-18,v0.34.0,PRism-0.34.0-arm64.zip.blockmap,2
