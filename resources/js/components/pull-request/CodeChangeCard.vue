@@ -87,21 +87,23 @@ function discard(): void {
                 <Loader2 v-if="change.is_active" class="animate-spin" />
                 {{ status.label }}
             </Badge>
-            <span class="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                <component :is="isNewPullRequest ? GitPullRequestArrow : GitBranch" class="size-3.5" />
-                <template v-if="isNewPullRequest">
+            <span class="flex min-w-0 items-start gap-1 text-xs text-muted-foreground">
+                <component :is="isNewPullRequest ? GitPullRequestArrow : GitBranch" class="mt-px size-3.5 shrink-0" />
+                <span v-if="isNewPullRequest" class="min-w-0 wrap-anywhere">
                     new pull request into <code class="font-mono text-foreground">{{ headRef }}</code>
-                </template>
-                <template v-else>
+                </span>
+                <span v-else class="min-w-0 wrap-anywhere">
                     commits on <code class="font-mono text-foreground">{{ destination }}</code>
-                </template>
+                </span>
             </span>
             <span class="ml-auto text-xs text-muted-foreground" :title="formatDateTime(change.created_at)">{{ timeAgo(change.created_at) }}</span>
         </header>
 
         <div class="space-y-4 px-4 py-3">
             <div v-if="change.instructions || change.finding_ids.length" class="space-y-1 text-sm">
-                <p v-if="change.instructions" class="border-l-2 pl-3 whitespace-pre-wrap text-muted-foreground">{{ change.instructions }}</p>
+                <p v-if="change.instructions" class="border-l-2 pl-3 wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+                    {{ change.instructions }}
+                </p>
                 <p v-if="change.finding_ids.length" class="text-xs text-muted-foreground">
                     Fixing {{ change.finding_ids.length }} AI finding{{ change.finding_ids.length === 1 ? '' : 's' }}
                 </p>
@@ -131,7 +133,7 @@ function discard(): void {
                 aria-live="polite"
             >
                 <Loader2 class="size-4 shrink-0 animate-spin text-sky-500" />
-                <span class="font-medium">
+                <span class="min-w-0 font-medium wrap-anywhere">
                     Pushing to <code class="font-mono">{{ destination }}</code>{{ isNewPullRequest ? ' and opening a pull request' : '' }}…
                 </span>
             </div>
@@ -142,7 +144,7 @@ function discard(): void {
                 role="status"
             >
                 <CheckCircle2 class="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span class="font-medium">
+                <span class="min-w-0 font-medium wrap-anywhere">
                     Pushed to
                     <code class="font-mono">{{ change.pushes_to_fork ? destination : (change.pushed_branch ?? change.destination_branch) }}</code>
                     <span v-if="change.pushed_at" class="font-normal opacity-75" :title="formatDateTime(change.pushed_at)">
@@ -229,12 +231,13 @@ function discard(): void {
                     <Button
                         size="sm"
                         :disabled="!permissions.can_push || change.push_refusal !== null || pushing"
-                        class="bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500"
+                        class="max-w-full bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500"
+                        :title="pushLabel"
                         @click="push"
                     >
                         <Loader2 v-if="pushing" class="animate-spin" />
                         <Upload v-else />
-                        {{ pushLabel }}
+                        <span class="truncate">{{ pushLabel }}</span>
                     </Button>
                     <p v-if="change.push_refusal" class="flex min-w-0 basis-full items-start gap-1.5 text-xs text-muted-foreground xl:basis-auto">
                         <Info class="mt-px size-3.5 shrink-0" />

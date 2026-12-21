@@ -190,7 +190,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     <span class="sr-only">Dismiss draft</span>
                 </button>
             </div>
-            <p class="max-h-48 overflow-y-auto px-3 py-2 text-sm whitespace-pre-wrap">{{ visibleDraft.body }}</p>
+            <p class="max-h-48 overflow-y-auto px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap">{{ visibleDraft.body }}</p>
             <div class="flex items-center justify-end gap-2 border-t px-3 py-1.5">
                 <Button type="button" variant="ghost" size="sm" class="h-7 text-xs" :disabled="isDrafting" @click="openDraftOptions">
                     <RotateCcw class="size-3.5" />

@@ -245,7 +245,7 @@ function handleKeydown(event: KeyboardEvent): void {
 
             <div v-if="finding.suggestion" class="space-y-1">
                 <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Suggested fix</p>
-                <pre class="overflow-x-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{{
+                <pre class="overflow-x-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">{{
                     finding.suggestion
                 }}</pre>
             </div>

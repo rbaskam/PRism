@@ -336,8 +336,11 @@ function toggleViewed(value: boolean): void {
                         }}</span>
                         <span class="shrink-0 px-1 text-muted-foreground">→</span>
                     </template>
-                    <span class="min-w-0 truncate text-muted-foreground">{{ directory }}</span>
-                    <span class="shrink-0 font-semibold text-foreground">{{ fileName }}</span>
+                    <!-- The folders are cut short first. The file name stays whole unless it is too long to fit by itself. -->
+                    <span class="flex min-w-0 items-baseline">
+                        <span class="min-w-0 truncate text-muted-foreground">{{ directory }}</span>
+                        <span class="max-w-full shrink-0 truncate font-semibold text-foreground">{{ fileName }}</span>
+                    </span>
                 </span>
             </button>
 

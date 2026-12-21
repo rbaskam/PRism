@@ -271,3 +271,91 @@ function clickOnce(PendingAwaitablePage|AwaitableWebpage $page, string $selector
 
     return $page;
 }
+
+/**
+ * JavaScript that lists what doesn't fit sideways in the elements matching the selector, e.g. a dialog, a card or a
+ * row that shows a name too long for it:
+ *
+ * - content that sticks out of the element,
+ * - text that runs out of its own box, e.g. under the buttons beside it,
+ * - a box that scrolls sideways, or cuts its content off without an ellipsis.
+ *
+ * An empty list means every long name wraps or is cut short with "…". It waits for animations to end first, since a
+ * dialog grows as it opens. Give the selectors of boxes that are meant to scroll sideways, such as a diff, in
+ * $scrollers: they and what they hold are left out.
+ *
+ * @param  list<string>  $scrollers
+ */
+function overflowingSideways(string $selector, array $scrollers = []): string
+{
+    $selector = json_encode($selector);
+    $scrollers = json_encode($scrollers);
+
+    return <<<JS
+        async () => {
+            await Promise.all(
+                document
+                    .getAnimations()
+                    .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+                    .map((animation) => animation.finished.catch(() => {})),
+            );
+
+            const scrollers = {$scrollers};
+            const problems = [];
+            const describe = (element) => {
+                const classes = (element.getAttribute('class') ?? '').split(/\s+/).filter(Boolean).slice(0, 4).join('.');
+                const text = element.textContent.trim().replace(/\s+/g, ' ').slice(0, 40);
+
+                return `<\${element.tagName.toLowerCase()}\${classes ? '.' + classes : ''}> "\${text}"`;
+            };
+            const clipsSideways = (element) => getComputedStyle(element).overflowX !== 'visible';
+
+            for (const container of document.querySelectorAll({$selector})) {
+                const frame = container.getBoundingClientRect();
+                const runningOut = [];
+
+                for (const element of [container, ...container.querySelectorAll('*')]) {
+                    const box = element.getBoundingClientRect();
+
+                    if (box.width <= 1 || box.height <= 1 || element.closest('svg') || scrollers.some((scroller) => element.closest(scroller))) {
+                        continue;
+                    }
+
+                    const style = getComputedStyle(element);
+                    const extra = element.scrollWidth - element.clientWidth;
+
+                    if (extra > 1 && style.display !== 'inline') {
+                        if (style.overflowX === 'visible') {
+                            if (element.textContent.trim() !== '') {
+                                runningOut.push(element);
+                            }
+                        } else if (style.overflowX === 'auto' || style.overflowX === 'scroll') {
+                            problems.push(`scrolls sideways: \${describe(element)}`);
+                        } else if (style.textOverflow !== 'ellipsis') {
+                            problems.push(`is cut off without an ellipsis: \${describe(element)}`);
+                        }
+                    }
+
+                    let clipped = false;
+
+                    for (let ancestor = element.parentElement; ancestor && ancestor !== container && container.contains(ancestor); ancestor = ancestor.parentElement) {
+                        clipped ||= clipsSideways(ancestor);
+                    }
+
+                    if (element !== container && !clipped && (box.right > frame.right + 1 || box.left < frame.left - 1)) {
+                        problems.push(`sticks out: \${describe(element)}`);
+                    }
+                }
+
+                // Every box around text that runs out reports it too, so only the innermost one is listed.
+                for (const element of runningOut) {
+                    if (!runningOut.some((other) => other !== element && element.contains(other))) {
+                        problems.push(`runs out of its box: \${describe(element)}`);
+                    }
+                }
+            }
+
+            return problems;
+        }
+        JS;
+}

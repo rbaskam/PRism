@@ -66,27 +66,29 @@ function handleKeydown(event: KeyboardEvent): void {
 
 <template>
     <Dialog v-model:open="open">
-        <DialogContent class="max-w-2xl">
+        <DialogContent class="max-h-[90vh] max-w-2xl overflow-y-auto">
             <DialogHeader>
                 <DialogTitle>Post finding to the pull request</DialogTitle>
                 <DialogDescription>Edit the comment before it goes to GitHub. It's posted under your account.</DialogDescription>
             </DialogHeader>
 
             <form v-if="finding" class="grid gap-3" @submit.prevent="submit">
-                <div class="flex flex-wrap items-center gap-2 text-sm">
+                <div class="flex items-start gap-2 text-sm">
                     <SeverityBadge :severity="finding.severity" />
-                    <FindingTitle :title="finding.title" class="font-medium" />
+                    <FindingTitle :title="finding.title" class="min-w-0 leading-5 font-medium" />
                 </div>
 
                 <p class="flex items-start gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
                     <MapPin class="mt-px size-3.5 shrink-0" />
-                    <span v-if="canPlaceInline">
-                        Placed on <code class="rounded bg-background px-1 py-0.5 font-mono text-foreground">{{ location }}</code> in the diff when
-                        that line is part of the change. Otherwise it's added as a pull request comment that mentions the file and line.
+                    <span v-if="canPlaceInline" class="min-w-0">
+                        Placed on
+                        <code class="rounded bg-background px-1 py-0.5 font-mono break-all text-foreground">{{ location }}</code>
+                        in the diff when that line is part of the change. Otherwise it's added as a pull request comment that mentions the file and
+                        line.
                     </span>
-                    <span v-else-if="location">
+                    <span v-else-if="location" class="min-w-0">
                         Added as a pull request comment that mentions
-                        <code class="rounded bg-background px-1 py-0.5 font-mono text-foreground">{{ location }}</code>.
+                        <code class="rounded bg-background px-1 py-0.5 font-mono break-all text-foreground">{{ location }}</code>.
                     </span>
                     <span v-else>Added as a pull request comment, since this finding isn't tied to a line.</span>
                 </p>
