@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.34.1] - 2026-12-21
+
 ### Fixed
 
 - **Post finding to the pull request** no longer spills out of its dialog when the finding is in a file with a long path. The comment box and the buttons ended up partly outside the dialog. The path now wraps onto the next line.
