@@ -203,6 +203,11 @@ export interface ReviewRun {
     created_at: string | null;
 }
 
+export interface PullRequestLabel {
+    name: string;
+    color: string;
+}
+
 export interface PullRequest {
     id: number;
     repository?: RepositorySummary;
@@ -256,7 +261,7 @@ export interface PullRequest {
      */
     answered_team_requests: string[];
     requested_reviewers: RequestedReviewer[];
-    labels: { name: string; color: string }[];
+    labels: PullRequestLabel[];
     is_authored_by_me: boolean;
     is_assigned_to_me: boolean;
     open_findings_count?: number;

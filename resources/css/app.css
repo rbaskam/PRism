@@ -12,6 +12,9 @@
 /* Dark mode is the "dark" class on <html>, set by useAppearance.ts. */
 @custom-variant dark (&:is(.dark *));
 
+/* A window too short for the lock screen's keypad at its full size, down to the 640px minimum. */
+@custom-variant short (@media (max-height: 54rem));
+
 /*
  * The names Tailwind's utilities use (bg-background, text-primary, rounded-lg, ...) for the tokens below. They are
  * "inline" so each utility reads the token where it is used. The tokens stay plain "hue saturation% lightness%"

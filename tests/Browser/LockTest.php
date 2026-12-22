@@ -170,3 +170,16 @@ it('stays locked when the token belongs to another GitHub account', function () 
 
     expect(app(AppLock::class)->pinMatches('2468'))->toBeTrue();
 });
+
+it('fits in the smallest window', function () {
+    $fits = 'document.documentElement.scrollHeight <= window.innerHeight';
+
+    $page = visit('/')
+        ->resize(960, 640)
+        ->assertSee('Forgot your PIN?')
+        ->assertScript($fits, true);
+    clickOnce($page, 'internal:role=button[name="Forgot your PIN?"i]')
+        ->assertSee('Back to PIN entry')
+        ->assertScript($fits, true)
+        ->assertNoJavaScriptErrors();
+});

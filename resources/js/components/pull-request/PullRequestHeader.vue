@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ExternalLink from '@/components/ExternalLink.vue';
+import LabelPill from '@/components/pull-requests/LabelPill.vue';
 import SnoozeMenu from '@/components/pull-requests/SnoozeMenu.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -152,14 +153,7 @@ const otherReviewers = computed(() => requestedReviewers.value.filter((reviewer)
                         <AlertTriangle />
                         Merge conflicts
                     </Badge>
-                    <span
-                        v-for="label in pullRequest.labels"
-                        :key="label.name"
-                        class="inline-flex items-center rounded-full border px-2 py-0.5 text-[0.6875rem] leading-4 font-medium"
-                        :style="{ borderColor: `#${label.color}80`, backgroundColor: `#${label.color}26` }"
-                    >
-                        {{ label.name }}
-                    </span>
+                    <LabelPill v-for="label in pullRequest.labels" :key="label.name" :label="label" />
                 </div>
 
                 <h1 class="text-xl leading-snug font-semibold tracking-tight wrap-anywhere">

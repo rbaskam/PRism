@@ -119,7 +119,7 @@ function onSearchEscape(event: KeyboardEvent): void {
                     :model-value="filters.search"
                     placeholder="Search title, number, author, repository or branch…"
                     aria-label="Search pull requests"
-                    class="h-9 pr-9 pl-8 [&::-webkit-search-cancel-button]:hidden"
+                    class="h-9 pr-9 pl-8 text-ellipsis [&::-webkit-search-cancel-button]:hidden"
                     @update:model-value="(value) => update('search', String(value))"
                     @keydown.esc="onSearchEscape"
                 />

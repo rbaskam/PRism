@@ -1027,3 +1027,34 @@ it('highlights the open pull request once in the sidebar', function () {
         ->assertCount('[data-sidebar-pull-request] [data-active="true"]', 1)
         ->assertNoJavaScriptErrors();
 });
+
+it('sums up a closed review thread and a closed question, and shows an open question once', function () {
+    $this->github->withPullRequests('acme/api', [
+        FakeGithub::pullRequest(101, 'Add rate limiting', [
+            'reviewThreads' => ['nodes' => [[
+                'id' => 'PRRT_1',
+                'isResolved' => true,
+                'isOutdated' => false,
+                'path' => 'config/limits.php',
+                'diffSide' => 'RIGHT',
+                'line' => 2,
+                'originalLine' => 2,
+                'comments' => ['nodes' => [[...FakeGithub::comment('hubot', 'Is this enough?'), 'diffHunk' => '']]],
+            ]]],
+        ]),
+    ]);
+    syncFromGithub();
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    CodeQuestion::factory()->for($pullRequest)->create(['prompt' => 'Why sixty?', 'start_line' => 5, 'end_line' => 7]);
+    $timesAsked = 'document.querySelector("main").innerText.split("Why sixty?").length - 1';
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=conversation")
+        ->waitForText('Is this enough?')
+        ->assertScript('document.querySelector("main").innerText.includes("hubot Is this enough?")', true)
+        ->navigate("/pull-requests/{$pullRequest->id}?tab=questions")
+        ->waitForText('Why sixty?')
+        ->assertScript($timesAsked, 1);
+    clickOnce($page, 'button:has-text("Lines 5")')
+        ->assertScript($timesAsked, 1)
+        ->assertNoJavaScriptErrors();
+});

@@ -58,7 +58,7 @@ function isTopSegment(columnIndex: number, seriesIndex: number): boolean {
 </script>
 
 <template>
-    <section class="min-w-0 rounded-lg border bg-card p-4 text-card-foreground shadow-xs" :aria-labelledby="headingId" data-chart>
+    <section class="flex min-w-0 flex-col rounded-lg border bg-card p-4 text-card-foreground shadow-xs" :aria-labelledby="headingId" data-chart>
         <div class="flex items-start justify-between gap-3">
             <div class="space-y-0.5 min-w-0">
                 <h3 :id="headingId" class="text-sm font-medium">{{ title }}</h3>
@@ -84,7 +84,10 @@ function isTopSegment(columnIndex: number, seriesIndex: number): boolean {
         </ul>
 
         <template v-if="!showTable">
-            <p class="mt-2 min-h-4 text-xs leading-4 text-muted-foreground tabular-nums" aria-live="polite" data-chart-readout>{{ readout }}</p>
+            <!-- Two charts side by side keep their columns level when only one has a legend. -->
+            <p class="mt-auto min-h-6 pt-2 text-xs leading-4 text-muted-foreground tabular-nums" aria-live="polite" data-chart-readout>
+                {{ readout }}
+            </p>
 
             <div class="mt-1 flex gap-2">
                 <div

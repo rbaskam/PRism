@@ -95,3 +95,22 @@ it('says so when there is nothing to count yet', function () {
         ->assertMissing('[data-chart]')
         ->assertNoJavaScriptErrors();
 });
+
+it('lines up charts that sit next to each other when only one has a legend', function () {
+    PullRequest::factory()->for(trackedRepository('acme/api'))->approvedByMe()->create([
+        'review_requested_at' => now()->subHours(30),
+        'my_review_submitted_at' => now()->subHours(28),
+    ]);
+
+    visit('/stats')
+        ->resize(1512, 949)
+        ->assertScript(<<<'JS'
+            () => {
+                const plots = [...document.querySelectorAll('[data-stats-section="reviewing"] [data-chart] [role="group"]')];
+                const [first, second] = plots.map((plot) => plot.getBoundingClientRect());
+
+                return plots.length === 2 && first.left < second.left && Math.abs(first.bottom - second.bottom) <= 1;
+            }
+            JS, true)
+        ->assertNoJavaScriptErrors();
+});
