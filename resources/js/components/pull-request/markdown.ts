@@ -55,8 +55,8 @@ export function splitCodeSpans(text: string): { text: string; isCode: boolean }[
         .filter((part) => part.text !== '');
 }
 
-/** Tested against the trimmed line. */
-const FENCE = /^(`{3,}|~{3,})[ \t]*([\w+#.-]*)$/;
+/** Tested against the trimmed line. The language, and anything else after the fence, isn't shown. */
+const OPENING_FENCE = /^(?:(`{3,})[^`]*|(~{3,})[^~]*)$/;
 const HEADING = /^(#{1,6})[ \t]+(.*)$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const NUMBERED = /^\s*(\d+)[.)]\s+(.*)$/;
@@ -70,7 +70,7 @@ function isTooLong(line: string): boolean {
 function startsBlock(line: string): boolean {
     return (
         isTooLong(line) ||
-        FENCE.test(line.trim()) ||
+        OPENING_FENCE.test(line.trim()) ||
         HEADING.test(line) ||
         BULLET.test(line) ||
         NUMBERED.test(line) ||
@@ -102,6 +102,39 @@ function headingText(text: string): string {
     return text.slice(0, end).trim();
 }
 
+function indentation(line: string): number {
+    return line.length - line.trimStart().length;
+}
+
+/**
+ * The code between two fences, without the indentation of the first one, which it has in a list item. A fence that is
+ * never closed runs to the end of the text.
+ */
+function readFencedCode(
+    lines: string[],
+    openingIndex: number,
+    opening: string,
+    openingIndentation: number,
+): { html: string; nextIndex: number } | null {
+    const match = OPENING_FENCE.exec(opening.trim());
+
+    if (!match) {
+        return null;
+    }
+
+    const fence = match[1] ?? match[2];
+    const isClosing = (text: string): boolean => text.startsWith(fence) && text === fence[0].repeat(text.length);
+    const code: string[] = [];
+    let index = openingIndex + 1;
+
+    while (index < lines.length && !isClosing(lines[index].trim())) {
+        code.push(lines[index].slice(Math.min(openingIndentation, indentation(lines[index]))));
+        index++;
+    }
+
+    return { html: `<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`, nextIndex: index + 1 };
+}
+
 export function renderMarkdown(markdown: string): string {
     return renderBlocks(markdown, 0);
 }
@@ -125,19 +158,11 @@ function renderBlocks(markdown: string, quoteDepth: number): string {
             continue;
         }
 
-        const fence = FENCE.exec(line.trim());
+        const fencedCode = readFencedCode(lines, index, line, indentation(line));
 
-        if (fence) {
-            const code: string[] = [];
-            index++;
-
-            while (index < lines.length && !lines[index].trim().startsWith(fence[1])) {
-                code.push(lines[index]);
-                index++;
-            }
-
-            index++;
-            html.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+        if (fencedCode) {
+            html.push(fencedCode.html);
+            index = fencedCode.nextIndex;
             continue;
         }
 
@@ -178,24 +203,46 @@ function renderBlocks(markdown: string, quoteDepth: number): string {
             const isNumbered = listPattern === NUMBERED;
             const items: string[] = [];
             const start = isNumbered ? Number((NUMBERED.exec(line) as RegExpExecArray)[1]) : 1;
+            /** The lines of text since the item, or the code in it, began. */
+            let text: string[] = [];
+
+            const finishText = (): void => {
+                if (text.length > 0) {
+                    items[items.length - 1] += renderInline(text.join('\n')).replace(/\n/g, '<br>');
+                    text = [];
+                }
+            };
 
             while (index < lines.length && !isTooLong(lines[index])) {
                 const match = listPattern.exec(lines[index]);
 
-                if (match) {
-                    items.push(isNumbered ? match[2] : match[1]);
-                } else if (lines[index].trim() !== '' && /^\s{2,}/.test(lines[index]) && items.length > 0) {
-                    items[items.length - 1] += `\n${lines[index].trim()}`;
-                } else {
+                if (!match && (lines[index].trim() === '' || indentation(lines[index]) < 2)) {
                     break;
                 }
 
-                index++;
+                if (match) {
+                    finishText();
+                    items.push('');
+                }
+
+                const content = match ? match[match.length - 1] : lines[index].trim();
+                const itemCode = readFencedCode(lines, index, content, match ? lines[index].length - content.length : indentation(lines[index]));
+
+                if (itemCode) {
+                    finishText();
+                    items[items.length - 1] += itemCode.html;
+                    index = itemCode.nextIndex;
+                } else {
+                    text.push(content);
+                    index++;
+                }
             }
+
+            finishText();
 
             const tag = isNumbered ? 'ol' : 'ul';
             const startAttribute = isNumbered && start !== 1 ? ` start="${start}"` : '';
-            html.push(`<${tag}${startAttribute}>${items.map((item) => `<li>${renderInline(item).replace(/\n/g, '<br>')}</li>`).join('')}</${tag}>`);
+            html.push(`<${tag}${startAttribute}>${items.map((item) => `<li>${item}</li>`).join('')}</${tag}>`);
             continue;
         }
 

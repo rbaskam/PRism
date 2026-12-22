@@ -171,9 +171,13 @@ const otherReviewers = computed(() => requestedReviewers.value.filter((reviewer)
                             pullRequest.head_ref
                         }}</span>
                         <ArrowRight class="size-3 shrink-0" />
-                        <span class="truncate rounded bg-muted px-1.5 py-0.5 text-foreground" :title="pullRequest.base_ref ?? undefined">{{
-                            pullRequest.base_ref
-                        }}</span>
+                        <!-- The branch it merges into is usually short, and is only cut short when it takes more than half the room. -->
+                        <span
+                            class="max-w-[50%] shrink-0 truncate rounded bg-muted px-1.5 py-0.5 text-foreground"
+                            :title="pullRequest.base_ref ?? undefined"
+                            data-base-branch
+                            >{{ pullRequest.base_ref }}</span
+                        >
                     </span>
                     <span class="inline-flex items-center gap-1.5 font-mono tabular-nums">
                         <span class="text-emerald-600 dark:text-emerald-400">+{{ pullRequest.additions.toLocaleString() }}</span>

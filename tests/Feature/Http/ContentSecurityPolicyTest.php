@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\Str;
 
@@ -58,6 +59,8 @@ it('allows the Vite dev server only while it is running', function (string $devS
     File::put($hotFile, $devServer);
     $this->withVite();
     Vite::useHotFile($hotFile);
+    // Inertia asks a running dev server to render the page.
+    Http::fake([str_replace(['[', ']'], '*', $devServer).'/*' => Http::failedConnection()]);
 
     $policy = (string) $this->get(route('dashboard'))->headers->get('Content-Security-Policy');
 

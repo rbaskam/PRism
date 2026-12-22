@@ -98,7 +98,7 @@ class ReviewFinding extends Model
     }
 
     /**
-     * The latest review that still found it. Its line is from that review's commit.
+     * The latest review that said where it is. Its line is numbered in that review's commit.
      *
      * @return BelongsTo<ReviewRun, $this>
      */
@@ -108,13 +108,23 @@ class ReviewFinding extends Model
     }
 
     /**
-     * Build the stable fingerprint used to recognise the same finding across review runs.
+     * Build the stable fingerprint of a problem in a file. The line is left out, because new commits move it: the same
+     * problem in several places of a file is told apart by its $occurrence.
      */
-    public static function fingerprintFor(?string $path, FindingCategory $category, string $title): string
+    public static function fingerprintFor(?string $path, FindingCategory $category, string $title, int $occurrence = 1): string
     {
-        $normalisedTitle = Str::of($title)->lower()->replaceMatches('/[^a-z0-9]+/', ' ')->squish();
+        // Letters of any script count, with their marks: a title in Japanese or Hindi is a title too.
+        $normalisedTitle = Str::of($title)->lower()->replaceMatches('/[^\p{L}\p{M}\p{N}]+/u', ' ')->squish();
 
-        return sha1(implode('|', [$path ?? '', $category->value, $normalisedTitle]));
+        return sha1(implode('|', [$path ?? '', $category->value, $normalisedTitle, ...($occurrence > 1 ? ["#{$occurrence}"] : [])]));
+    }
+
+    /**
+     * The commit its line is numbered in.
+     */
+    public function commitSha(): ?string
+    {
+        return ($this->lastSeenReviewRun ?? $this->reviewRun)->head_sha;
     }
 
     /**
@@ -123,6 +133,19 @@ class ReviewFinding extends Model
     public function isPosted(): bool
     {
         return $this->posted_at !== null;
+    }
+
+    /**
+     * Remember that the finding is on the pull request, in a comment of its own or as part of a review.
+     */
+    public function markPosted(?string $url, ?int $commentId = null): void
+    {
+        $this->update([
+            'github_comment_id' => $commentId,
+            'github_comment_url' => $url,
+            'posted_at' => now(),
+            'status' => $this->status === FindingStatus::New ? FindingStatus::Read : $this->status,
+        ]);
     }
 
     /**
@@ -137,5 +160,15 @@ class ReviewFinding extends Model
         }
 
         return $body;
+    }
+
+    /**
+     * The finding as GitHub's "create a review" API takes a comment. Only for findings on a line.
+     *
+     * @return array{path: string, line: int, body: string}
+     */
+    public function toReviewComment(): array
+    {
+        return ['path' => (string) $this->path, 'line' => (int) $this->line, 'body' => $this->toCommentBody()];
     }
 }

@@ -311,7 +311,7 @@ const mostExpensive = computed(() => Math.max(0, ...props.claude.repositories.ma
                                         <th scope="col" class="w-20 px-3 py-2 text-right font-medium">Reviews</th>
                                         <th scope="col" class="hidden w-32 px-3 py-2 text-right font-medium xl:table-cell">Typical review</th>
                                         <th scope="col" class="w-24 px-3 py-2 text-right font-medium">Time</th>
-                                        <th scope="col" class="w-44 px-3 py-2 text-left font-medium">Cost</th>
+                                        <th scope="col" class="w-20 px-3 py-2 text-left font-medium xl:w-44">Cost</th>
                                         <th scope="col" class="w-28 px-4 py-2 text-right font-medium">Not useful</th>
                                     </tr>
                                 </thead>
@@ -348,7 +348,10 @@ const mostExpensive = computed(() => Math.max(0, ...props.claude.repositories.ma
                                         <td class="px-3 py-2">
                                             <span class="flex items-center gap-2">
                                                 <span class="w-14 shrink-0 tabular-nums">{{ formatCost(repository.cost_usd) }}</span>
-                                                <span class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                                                <span
+                                                    class="hidden h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted xl:block"
+                                                    aria-hidden="true"
+                                                >
                                                     <span
                                                         class="block h-full rounded-full bg-primary"
                                                         :style="{

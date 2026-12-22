@@ -61,19 +61,47 @@ it('marks a notification as read on GitHub', function () {
         ->and(GithubNotification::firstWhere('github_id', '2')->is_unread)->toBeFalse();
 });
 
-it('marks everything as read on GitHub', function () {
+it('marks only what the filters show as read', function () {
     $page = visit('/inbox');
+    clickOnce($page, 'button[aria-pressed]:has-text("Mentioned")')
+        ->assertDontSee('Add rate limiting');
+    clickOnce($page, 'internal:role=button[name="Mark 1 as read"s]')
+        ->waitForText('1 notification marked as read.')
+        ->assertVisible('internal:role=button[name="Unread 2"s]')
+        ->assertNoJavaScriptErrors();
+
+    expect($this->github->sent('PATCH', '/notifications/threads/2'))->toHaveCount(1)
+        ->and($this->github->sent('PUT', '/notifications'))->toBe([])
+        ->and(GithubNotification::query()->where('is_unread', true)->orderBy('github_id')->pluck('github_id')->all())->toBe(['1', '3']);
+});
+
+it('marks everything on the page as read on GitHub, and nothing that arrived since it was opened', function () {
+    $page = visit('/inbox')->assertSee('Add rate limiting');
+    $arrivedSince = GithubNotification::factory()->create(['github_updated_at' => '2026-10-13 09:30:00', 'subject_title' => 'Add an export']);
     trackRequests($page);
     clickOnce($page, 'internal:role=button[name="Mark all as read"i]');
     waitForRequests($page);
 
     $page->navigate('/inbox')
-        ->assertSee('All')
-        ->assertDontSee('No notifications yet')
+        ->assertSee('Add an export')
+        ->assertVisible('internal:role=button[name="Unread 1"s]')
         ->assertNoJavaScriptErrors();
 
-    expect($this->github->sent('PUT', '/notifications'))->toHaveCount(1)
-        ->and(GithubNotification::query()->where('is_unread', true)->count())->toBe(0);
+    expect($this->github->sent('PUT', '/notifications'))->toBe([['read' => true, 'last_read_at' => '2026-10-13T09:00:01Z']])
+        ->and(GithubNotification::query()->where('is_unread', true)->pluck('id')->all())->toBe([$arrivedSince->id]);
+});
+
+it('says that it is marking the list as read, also right after you marked one notification', function () {
+    $page = visit('/inbox')->assertSee('Add rate limiting');
+    $page->script('() => { const send = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (...data) { setTimeout(() => send.apply(this, data), 1500); }; }');
+    $page->hover('li:has-text("Redesign settings")');
+    clickOnce($page, 'li:has-text("Redesign settings") button[title="Mark as read"]');
+    clickOnce($page, 'internal:role=button[name="Mark all as read"i]');
+
+    expect($page->script('new Promise((resolve) => setTimeout(() => resolve(document.body.innerText), 300))'))->toContain('Marking as read…');
+    $page->waitForText('Mark all as read')
+        ->assertVisible('internal:role=button[name="Unread 0"s]')
+        ->assertNoJavaScriptErrors();
 });
 
 it('opens a pull request notification in the app', function () {

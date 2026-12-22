@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import type { BreadcrumbItem, Repository } from '@/types';
 import { Head, Link, usePoll } from '@inertiajs/vue3';
 import { onKeyStroke } from '@vueuse/core';
-import { Clock, FolderGit2, GitBranch, Globe, Lock, Search, SearchX, Settings2, X } from 'lucide-vue-next';
+import { Clock, FolderGit2, GitBranch, Lock, Search, SearchX, Settings2, X } from 'lucide-vue-next';
 import { computed, ref, useTemplateRef } from 'vue';
 
 const props = defineProps<{
@@ -190,18 +190,15 @@ function onSearchEscape(event: KeyboardEvent): void {
                         )
                     "
                 >
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="flex min-w-0 items-start gap-2" :title="repository.full_name">
-                            <FolderGit2 class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                            <div class="min-w-0">
-                                <p class="text-sm leading-5 font-semibold wrap-break-word">{{ repository.name }}</p>
-                                <p class="truncate text-xs text-muted-foreground">{{ repository.owner }}</p>
-                            </div>
+                    <div class="flex items-start gap-2" :title="repository.full_name">
+                        <FolderGit2 class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                        <div class="min-w-0">
+                            <p class="text-sm leading-5 font-semibold wrap-break-word">{{ repository.name }}</p>
+                            <p class="flex items-center gap-1 text-xs text-muted-foreground">
+                                <span class="truncate">{{ repository.owner }}</span>
+                                <Lock v-if="repository.is_private" class="size-3 shrink-0" role="img" aria-label="Private" />
+                            </p>
                         </div>
-                        <Badge :variant="repository.is_private ? 'outline' : 'muted'" class="shrink-0">
-                            <component :is="repository.is_private ? Lock : Globe" />
-                            {{ repository.is_private ? 'Private' : 'Public' }}
-                        </Badge>
                     </div>
 
                     <div class="flex items-baseline gap-1.5">

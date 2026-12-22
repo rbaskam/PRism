@@ -5,6 +5,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useToasts } from '@/composables/useToasts';
 import { postJson } from '@/lib/http';
 import type { SharedData } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
@@ -21,6 +22,8 @@ const props = defineProps<{
 }>();
 
 const page = usePage<SharedData>();
+
+useToasts().clearToasts();
 
 const MAX_PIN_LENGTH = 8;
 const MIN_PIN_LENGTH = 4;
@@ -44,6 +47,7 @@ const countdown = computed(() => {
 });
 
 let countdownTimer: ReturnType<typeof setInterval> | undefined;
+let lockedOutUntil = 0;
 
 const recovering = ref(false);
 const recoveryForm = useForm({ token: '' });
@@ -78,26 +82,33 @@ function shakePin(): void {
     );
 }
 
+/** Counted from the clock: timers stand still while the computer sleeps, and slow down in a window out of sight. */
+function updateCountdown(): void {
+    const wasLockedOut = isLockedOut.value;
+
+    secondsLeft.value = Math.max(0, Math.ceil((lockedOutUntil - Date.now()) / 1000));
+
+    if (wasLockedOut && !isLockedOut.value) {
+        clearInterval(countdownTimer);
+        form.clearErrors('pin');
+        focusPin();
+    }
+}
+
 function startCountdown(seconds: number): void {
     clearInterval(countdownTimer);
-    secondsLeft.value = Math.max(0, Math.ceil(seconds));
+    lockedOutUntil = Date.now() + seconds * 1000;
+    updateCountdown();
 
-    if (secondsLeft.value === 0) {
-        return;
+    if (isLockedOut.value) {
+        countdownTimer = setInterval(updateCountdown, 1000);
     }
-
-    countdownTimer = setInterval(() => {
-        secondsLeft.value = Math.max(0, secondsLeft.value - 1);
-
-        if (secondsLeft.value === 0) {
-            clearInterval(countdownTimer);
-            form.clearErrors('pin');
-            focusPin();
-        }
-    }, 1000);
 }
 
 watch(() => props.lockedOutSeconds, startCountdown, { immediate: true });
+
+useEventListener(window, 'focus', updateCountdown);
+useEventListener(document, 'visibilitychange', updateCountdown);
 
 watch(
     () => form.pin,

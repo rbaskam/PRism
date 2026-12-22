@@ -50,9 +50,7 @@ class SyncRepository implements ShouldBeUnique, ShouldQueue
         ));
 
         if ($settings->reviewsAutomaticallyWhenRequested() && $settings->isClaudeConfigured()) {
-            $result['newly_requested']
-                ->reject(fn (PullRequest $pullRequest): bool => $pullRequest->is_draft)
-                ->each(fn (PullRequest $pullRequest) => $queueReview->handle($pullRequest));
+            $result['newly_requested']->each(fn (PullRequest $pullRequest) => $queueReview->handle($pullRequest));
         }
 
         $notifier->setBadgeCount(PullRequest::query()->awaitingMyReview()->count());

@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import type { PullRequest, PullRequestConversation, PullRequestPermissions, ReplyDraft, ReviewThread } from '@/types';
-import { router } from '@inertiajs/vue3';
+import type { PullRequest, PullRequestConversation, PullRequestPermissions, ReplyDraft, ReviewThread, SharedData } from '@/types';
+import { usePage } from '@inertiajs/vue3';
+import { createReusableTemplate } from '@vueuse/core';
 import { AlertTriangle, FileCode2, Loader2, MessagesSquare, RotateCcw } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import CommentItem from './CommentItem.vue';
+import FilePath from './FilePath.vue';
 import ReplyComposer from './ReplyComposer.vue';
 import ReviewThreadCard from './ReviewThreadCard.vue';
 import SettingsHint from './SettingsHint.vue';
-import { reviewStateStyles, type DraftTarget } from './utils';
+import { openReplyDrafts, refreshConversation, reviewStateStyles, type DraftTarget } from './utils';
 
 /**
  * The pull request's conversation on GitHub: submitted reviews, review threads grouped by file,
@@ -22,7 +24,11 @@ const props = defineProps<{
     replyDrafts: ReplyDraft[];
 }>();
 
+const page = usePage<SharedData>();
 const retrying = ref(false);
+
+/** The headings of the sections. The first one on the page has the button that reads the conversation again. */
+const [DefineHeading, SectionHeading] = createReusableTemplate<{ isFirst: boolean }>();
 
 interface ThreadGroup {
     path: string;
@@ -71,13 +77,10 @@ const conversationDraftTarget = computed<DraftTarget | null>(() => {
     };
 });
 
-const conversationDrafts = computed(() =>
-    lastComment.value ? props.replyDrafts.filter((draft) => draft.comment_node_id === lastComment.value?.node_id) : [],
-);
+const conversationDrafts = computed(() => openReplyDrafts(props.replyDrafts, props.conversation.comments, page.props.github?.login));
 
 function retry(): void {
-    router.reload({
-        only: ['conversation'],
+    refreshConversation(props.pullRequest.id, {
         onStart: () => (retrying.value = true),
         onFinish: () => (retrying.value = false),
     });
@@ -86,14 +89,26 @@ function retry(): void {
 
 <template>
     <div class="space-y-8">
-        <!-- The conversation is saved between visits; this fetches it from GitHub straight away. -->
-        <div v-if="!conversation.error" class="-mb-6 flex justify-end">
-            <Button variant="ghost" size="sm" class="text-muted-foreground" :disabled="retrying" @click="retry">
-                <Loader2 v-if="retrying" class="animate-spin" />
-                <RotateCcw v-else />
-                Refresh from GitHub
-            </Button>
-        </div>
+        <DefineHeading v-slot="{ isFirst, $slots }">
+            <div class="flex items-center justify-between gap-2" :class="{ 'h-8': isFirst }">
+                <h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                    <component :is="$slots.default" />
+                </h2>
+                <!-- The conversation is saved between visits; this fetches it from GitHub straight away. -->
+                <Button
+                    v-if="isFirst && !conversation.error"
+                    variant="ghost"
+                    size="sm"
+                    class="text-muted-foreground"
+                    :disabled="retrying"
+                    @click="retry"
+                >
+                    <Loader2 v-if="retrying" class="animate-spin" />
+                    <RotateCcw v-else />
+                    Refresh from GitHub
+                </Button>
+            </div>
+        </DefineHeading>
 
         <div
             v-if="conversation.error"
@@ -125,7 +140,7 @@ function retry(): void {
         </div>
 
         <section v-if="conversation.reviews.length" class="space-y-3">
-            <h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Reviews · {{ conversation.reviews.length }}</h2>
+            <SectionHeading is-first>Reviews · {{ conversation.reviews.length }}</SectionHeading>
             <div class="divide-y rounded-lg border bg-card">
                 <div v-for="review in conversation.reviews" :key="review.node_id" class="px-4 py-3">
                     <CommentItem :comment="review">
@@ -140,17 +155,17 @@ function retry(): void {
         </section>
 
         <section v-if="threadGroups.length" class="space-y-3">
-            <h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            <SectionHeading :is-first="conversation.reviews.length === 0">
                 Review threads · {{ conversation.threads.length }}
                 <span v-if="unresolvedThreadCount" class="tracking-normal text-amber-700 normal-case dark:text-amber-400">
                     ({{ unresolvedThreadCount }} unresolved)
                 </span>
-            </h2>
+            </SectionHeading>
             <div class="space-y-5">
                 <div v-for="group in threadGroups" :key="group.path" class="space-y-2">
                     <div class="flex items-center gap-2 text-sm">
                         <FileCode2 class="size-4 shrink-0 text-muted-foreground" />
-                        <span class="min-w-0 truncate font-mono text-xs font-medium" :title="group.path">{{ group.path }}</span>
+                        <FilePath :path="group.path" class="text-xs font-medium" />
                         <span class="shrink-0 text-xs text-muted-foreground">
                             {{ group.threads.length }} thread{{ group.threads.length === 1 ? '' : 's' }}
                         </span>
@@ -170,7 +185,9 @@ function retry(): void {
         </section>
 
         <section class="space-y-3">
-            <h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Comments · {{ conversation.comments.length }}</h2>
+            <SectionHeading :is-first="conversation.reviews.length === 0 && conversation.threads.length === 0">
+                Comments · {{ conversation.comments.length }}
+            </SectionHeading>
             <div v-if="conversation.comments.length" class="divide-y rounded-lg border bg-card">
                 <div v-for="comment in conversation.comments" :key="comment.node_id" class="px-4 py-3">
                     <CommentItem :comment="comment" />

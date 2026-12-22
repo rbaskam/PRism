@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useQuickSwitcher } from '@/composables/useQuickSwitcher';
 import { getJson } from '@/lib/http';
 import { attentionStyles, closedStateLabel, pullRequestStateIcon } from '@/lib/pull-requests';
-import { cn } from '@/lib/utils';
+import { cn, isDialogOpen } from '@/lib/utils';
 import type { ReviewAttention } from '@/types';
 import { router } from '@inertiajs/vue3';
 import { useEventListener } from '@vueuse/core';
@@ -251,7 +251,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     }
 
     // Leave another open dialog, e.g. one with a review being written, in charge until it's closed.
-    if (!isOpen.value && document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) {
+    if (!isOpen.value && isDialogOpen()) {
         return;
     }
 
@@ -332,7 +332,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 
                             <template v-else-if="item.kind === 'repository'">
                                 <FolderGit2 class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                                <span class="min-w-0 flex-1 truncate">{{ item.repository.full_name }}</span>
+                                <span class="min-w-0 flex-1 truncate" :title="item.repository.full_name">{{ item.repository.full_name }}</span>
                                 <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{{ item.repository.counts.open }} open</span>
                                 <Badge v-if="item.repository.counts.awaiting > 0" variant="danger" class="shrink-0">
                                     <span class="size-1.5 rounded-full" :class="attentionStyles.awaiting.dot" aria-hidden="true" />
@@ -347,15 +347,16 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
                                     aria-hidden="true"
                                 />
                                 <span class="min-w-0 flex-1">
-                                    <span class="block truncate font-medium">{{ item.pullRequest.title }}</span>
+                                    <span class="block truncate font-medium" :title="item.pullRequest.title">{{ item.pullRequest.title }}</span>
                                     <span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                                         <span class="truncate">{{ item.pullRequest.repository }}</span>
                                         <span class="shrink-0 tabular-nums">#{{ item.pullRequest.number }}</span>
                                         <span aria-hidden="true">·</span>
                                         <span class="shrink-0">{{ item.pullRequest.author_login ?? 'unknown' }}</span>
                                         <template v-if="item.pullRequest.head_ref">
-                                            <span aria-hidden="true">·</span>
-                                            <span class="truncate font-mono text-[0.6875rem]">{{ item.pullRequest.head_ref }}</span>
+                                            <span class="min-w-0 flex-1 truncate font-mono text-[0.6875rem]"
+                                                ><span aria-hidden="true">· </span>{{ item.pullRequest.head_ref }}</span
+                                            >
                                         </template>
                                     </span>
                                 </span>

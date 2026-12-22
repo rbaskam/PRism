@@ -80,21 +80,35 @@ it('posts a finding on its line in the diff', function () {
         && $request['commit_id'] === $finding->reviewRun->head_sha);
 });
 
-it('posts a finding on the commit Claude last saw it in, or on the latest one once a force push took that away', function () {
+it('posts a finding on the commit Claude last saw it in, or on the latest one while that has the same code there once a force push took it away', function (string $latestCode, array $expectedCommits, int $expectedComment) {
     onboardedAccount();
     app(AppSettings::class)->set(AppSettings::ALLOW_POSTING_FINDINGS, true);
-    $pullRequest = PullRequest::factory()->create(['head_sha' => 'latestsha']);
+    $pullRequest = PullRequest::factory()->for(trackedRepository('acme/api'))->create(['number' => 7, 'head_sha' => 'latestsha']);
     $lastSeen = ReviewRun::factory()->for($pullRequest)->create(['head_sha' => 'seensha']);
-    $finding = ReviewFinding::factory()->for($pullRequest)->create(['path' => 'app/Foo.php', 'line' => 10, 'last_seen_review_run_id' => $lastSeen->id]);
-    Http::fake(['api.github.com/*' => Http::sequence()
-        ->push(['message' => 'commit_id is not part of the pull request'], 422)
-        ->push(['id' => 777, 'html_url' => 'https://example.com/c/777'], 201)]);
+    $finding = ReviewFinding::factory()->for($pullRequest)->create(['path' => 'app/Foo bar.php', 'line' => 2, 'last_seen_review_run_id' => $lastSeen->id]);
+    $commits = [];
+    Http::fake([
+        'api.github.com/repos/acme/api/contents/app/Foo%20bar.php?ref=seensha' => Http::response("<?php\n\$total += 1;\n\n\nreturn \$total;\n"),
+        'api.github.com/repos/acme/api/contents/app/Foo%20bar.php?ref=latestsha' => Http::response($latestCode),
+        'api.github.com/repos/acme/api/pulls/7/comments' => function (Request $request) use (&$commits) {
+            $commits[] = $request['commit_id'];
+
+            return $request['commit_id'] === 'seensha'
+                ? Http::response(['message' => 'commit_id is not part of the pull request'], 422)
+                : Http::response(['id' => 777, 'html_url' => 'https://example.com/c/777'], 201);
+        },
+        'api.github.com/repos/acme/api/issues/7/comments' => Http::response(['id' => 888, 'html_url' => 'https://example.com/c/888'], 201),
+    ]);
 
     $this->post(route('findings.post', $finding), ['body' => 'Please fix']);
 
-    expect(Http::recorded()->map(fn (array $exchange): string => $exchange[0]['commit_id'])->all())->toBe(['seensha', 'latestsha'])
-        ->and($finding->fresh()->github_comment_id)->toBe(777);
-});
+    expect($commits)->toBe($expectedCommits)
+        ->and($finding->fresh()->github_comment_id)->toBe($expectedComment);
+})->with([
+    'the line is still there' => ["<?php\r\n\$total += 1;\r\n\r\n\r\nreturn \$total;\r\n// The end\r\n", ['seensha', 'latestsha'], 777],
+    'other code is on that line' => ["<?php\n\n\$total += 1;\n\n\nreturn \$total;\n", ['seensha'], 888],
+    'the same line is in other code' => ["<?php\n\$total += 1;\nsave(\$total);\n", ['seensha'], 888],
+]);
 
 it('falls back to a conversation comment when the line is outside the diff', function () {
     onboardedAccount();

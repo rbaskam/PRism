@@ -34,15 +34,22 @@ class PollGithubNotifications
 
         $repositoriesToSync = collect();
 
-        foreach ($result['notifications'] as $thread) {
+        // Oldest first (GitHub sends the newest first), so the alerts are listed in the order things happened.
+        foreach (array_reverse($result['notifications']) as $thread) {
             $notification = $this->store($thread);
             $previousReason = $notification->getPrevious()['reason'] ?? $notification->reason;
+            // Before linking it, which saves it again.
+            $isNews = $notification->wasRecentlyCreated || $notification->wasChanged('github_updated_at');
 
-            if ($notification->subject_type === 'PullRequest' && ($notification->wasRecentlyCreated || $notification->wasChanged('github_updated_at'))) {
+            if ($notification->subject_type === 'PullRequest' && $isNews) {
                 $repositoriesToSync->push($notification->repository_full_name);
             }
 
             $this->linkPullRequest($notification);
+
+            if ($isNews) {
+                $this->noteActivity($notification);
+            }
 
             $alert = AlertType::fromGithubReason($notification->reason);
 
@@ -124,6 +131,20 @@ class PollGithubNotifications
                 ->whereRelation('repository', 'full_name', $notification->repository_full_name)
                 ->where('number', $number)
                 ->value('id')]);
+        }
+    }
+
+    /**
+     * Something happened on the pull request since PRism last read it, so its saved conversation is out of date and is
+     * read again when it is opened. A sync finds that out too, but only for open pull requests in tracked
+     * repositories: people comment on merged ones as well.
+     */
+    private function noteActivity(GithubNotification $notification): void
+    {
+        $pullRequest = $notification->pullRequest;
+
+        if ($pullRequest?->github_updated_at?->lt($notification->github_updated_at)) {
+            $pullRequest->update(['github_updated_at' => $notification->github_updated_at]);
         }
     }
 

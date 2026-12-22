@@ -77,9 +77,10 @@ class PullRequestMapper
             'my_review_state' => $myReview['state'] ?? null,
             'my_review_submitted_at' => isset($myReview['submittedAt']) ? Carbon::parse($myReview['submittedAt']) : null,
             'my_review_commit_sha' => $myReview['commit']['oid'] ?? null,
-            // GitHub keeps review requests on closed pull requests, but they no longer need anyone.
+            // GitHub keeps review requests on closed pull requests. They no longer need anyone, but they are why the
+            // pull request stays among the user's recently closed ones (see PullRequest::scopeInvolvingMe()).
             'is_review_requested_from_me' => $isOpen && ($isRequestedDirectly || $myTeams !== [] || $isMyReviewDismissed || $hasMyPendingReview),
-            'is_review_requested_directly' => $isOpen && $isRequestedDirectly,
+            'is_review_requested_directly' => $isRequestedDirectly,
             'requested_via_teams' => $myTeams,
             'answered_team_requests' => $isAuthoredByMe ? [] : $this->answeredTeamRequests($node, $account, $requestsForMe),
             'requested_reviewers' => $requestedReviewers,
@@ -90,8 +91,6 @@ class PullRequestMapper
             'is_authored_by_me' => $isAuthoredByMe,
             'is_assigned_to_me' => collect($this->nodes($node, 'assignees'))
                 ->contains(fn (array $assignee): bool => strcasecmp($assignee['login'], $myLogin) === 0),
-            'is_mentioned' => $this->isAmong($node, $account->mentioned_in),
-            'has_my_comments' => $this->isAmong($node, $account->commented_in),
             'has_my_pending_review' => $hasMyPendingReview,
             'github_created_at' => Carbon::parse($node['createdAt']),
             'github_updated_at' => Carbon::parse($node['updatedAt']),
@@ -102,6 +101,12 @@ class PullRequestMapper
 
         if (array_key_exists('bodyHTML', $node)) {
             $attributes['body_html'] = $node['bodyHTML'];
+        }
+
+        // GitHub's search only covers open pull requests, so a closed one keeps what was known when it was open.
+        if ($isOpen) {
+            $attributes['is_mentioned'] = $this->isAmong($node, $account->mentioned_in);
+            $attributes['has_my_comments'] = $this->isAmong($node, $account->commented_in);
         }
 
         // GitHub only sends a pull request's latest review requests, so one that has scrolled out of them keeps the
@@ -130,20 +135,32 @@ class PullRequestMapper
     }
 
     /**
-     * Whether GitHub itself lists an unanswered review request for the user or one of their teams. A new one of these
-     * is what starts an automatic review; requests kept awaiting after a comment (see requestsAnsweredOnlyByComments())
-     * don't count, since the user has already seen them.
+     * Since when GitHub itself has listed an unanswered review request for the user or one of their teams, or null when
+     * it lists none. Requests kept awaiting after a comment (see requestsAnsweredOnlyByComments()) don't count, since
+     * the user has already seen them.
+     *
+     * GitHub only sends the latest request events. A request that isn't among them counts as made with the user's last
+     * review, because GitHub drops their request once they review, or with the pull request when they haven't yet.
      *
      * @param  array<string, mixed>  $node
      */
-    public function isRequestedOnGithub(array $node, GithubAccount $account): bool
+    public function requestedOnGithubSince(array $node, GithubAccount $account): ?Carbon
     {
         if ($node['state'] !== 'OPEN' || strcasecmp($node['author']['login'] ?? '', $account->login) === 0) {
-            return false;
+            return null;
         }
 
+        $lastRequestedAt = $this->latestEventPerReviewer($node, 'reviewRequestedEvents');
+        $myLastReviewAt = collect($this->nodes($node, 'latestReviews'))
+            ->filter(fn (array $review): bool => strcasecmp($review['author']['login'] ?? '', $account->login) === 0)
+            ->max('submittedAt');
+        $earliest = Carbon::parse($myLastReviewAt ?? $node['createdAt']);
+
         return collect($this->withoutRequestsAnsweredByMe($this->requestedReviewers($node), $node, $account))
-            ->contains(fn (array $reviewer): bool => $this->isMe($reviewer, $account));
+            ->filter(fn (array $reviewer): bool => $this->isMe($reviewer, $account))
+            ->map(fn (array $reviewer): Carbon => $lastRequestedAt->get($this->reviewerKey($reviewer))['at'] ?? $earliest)
+            ->sort()
+            ->first();
     }
 
     /**

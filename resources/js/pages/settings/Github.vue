@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getInitials } from '@/composables/useInitials';
+import { useKeptWhileLocked } from '@/composables/useDraft';
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
@@ -88,6 +89,17 @@ const trackedForm = useForm({
 /** Full names to preselect in the picker, e.g. untracked checkouts found by a scan. */
 const pickerPreselect = ref<string[]>([]);
 const rescanAfterTracking = ref(false);
+
+/** What was ticked when the app locked. */
+const unsavedSelection = useKeptWhileLocked('settings:tracked-repositories', () =>
+    pickerOpen.value ? { repositories: trackedForm.repositories, rescanAfterTracking: rescanAfterTracking.value } : null,
+);
+
+if (unsavedSelection) {
+    trackedForm.repositories = unsavedSelection.repositories;
+    rescanAfterTracking.value = unsavedSelection.rescanAfterTracking;
+    pickerOpen.value = true;
+}
 
 function openPicker(): void {
     trackedForm.repositories = props.repositories.map(toRepositorySelection);
@@ -231,6 +243,19 @@ function trackUntrackedCheckouts(): void {
 const editingRepositoryId = ref<number | null>(null);
 const localPathForm = useForm({ local_path: '' });
 
+/** The folders the user was entering when the app locked. */
+const unsavedFolders = useKeptWhileLocked('settings:local-folders', () => ({
+    codeFolder: codeFolder.value,
+    repositoryId: editingRepositoryId.value,
+    localPath: localPathForm.local_path,
+}));
+
+if (unsavedFolders) {
+    codeFolder.value = unsavedFolders.codeFolder;
+    editingRepositoryId.value = unsavedFolders.repositoryId;
+    localPathForm.local_path = unsavedFolders.localPath;
+}
+
 function editLocalPath(repository: Repository): void {
     editingRepositoryId.value = repository.id;
     localPathForm.local_path = repository.local_path ?? '';
@@ -291,6 +316,11 @@ function untrack(repository: Repository): void {
  * GitHub CLI.
  */
 const cliForm = useForm({ github_cli_path: props.githubCli.path_override ?? '' });
+
+Object.assign(
+    cliForm,
+    useKeptWhileLocked('settings:github-cli', () => (cliForm.isDirty ? cliForm.data() : null)),
+);
 
 useUnsavedChangesGuard(() => cliForm.isDirty);
 

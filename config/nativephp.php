@@ -167,23 +167,11 @@ return [
 
     /**
      * The queue workers that get auto-started on your application start.
+     *
+     * None: NativePHP starts these on every web request, even one sent while the app quits, which left a worker
+     * running for good. PRism's workers are in config/prism.php, and App\Services\DesktopWorkers starts them.
      */
-    'queue_workers' => [
-        'default' => [
-            'queues' => ['default'],
-            'memory_limit' => 128,
-            // Long enough for PushCodeChange (its $timeout), so a slow push isn't killed halfway through.
-            'timeout' => 600,
-            'sleep' => 3,
-        ],
-        // Claude Code reviews and reply drafts run for minutes, so they get their own worker.
-        'reviews' => [
-            'queues' => ['reviews'],
-            'memory_limit' => 256,
-            'timeout' => 1800,
-            'sleep' => 3,
-        ],
-    ],
+    'queue_workers' => [],
 
     /**
      * Define your own scripts to run before and after the build process.

@@ -164,9 +164,32 @@ function handleClick(event: MouseEvent): void {
     padding-left: 0.25rem;
 }
 
+/*
+ * Drawn here because the browser fills a disabled checkbox with grey in dark mode, so a task still to do looked done.
+ */
 .github-markdown :deep(.task-list-item-checkbox) {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    width: 0.875rem;
+    height: 0.875rem;
     margin: 0 0.375rem 0.125rem 0;
+    border: 1px solid hsl(var(--muted-foreground));
+    border-radius: 0.1875rem;
     vertical-align: middle;
+}
+
+.github-markdown :deep(.task-list-item-checkbox:checked) {
+    border-color: hsl(var(--primary));
+    background-color: hsl(var(--primary));
+}
+
+.github-markdown :deep(.task-list-item-checkbox:checked::before) {
+    content: '';
+    width: 0.5rem;
+    height: 0.5rem;
+    background-color: hsl(var(--primary-foreground));
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
 }
 
 .github-markdown :deep(code),

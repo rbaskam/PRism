@@ -289,6 +289,8 @@ export interface ReviewFinding {
     severity: FindingSeverity;
     path: string | null;
     line: number | null;
+    /** The commit its line is numbered in: the last one a review found it on. */
+    head_sha: string | null;
     title: string;
     body: string;
     suggestion: string | null;

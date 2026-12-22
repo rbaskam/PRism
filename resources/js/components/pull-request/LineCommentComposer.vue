@@ -2,13 +2,12 @@
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { router } from '@inertiajs/vue3';
 import { AlertTriangle, Clock, Lightbulb, Loader2, MessageSquarePlus, Send } from 'lucide-vue-next';
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import type { QuestionTarget } from './code-questions';
 import { formatLineRange } from './diff';
+import type { LineAction } from './line-draft';
 import SettingsHint from './SettingsHint.vue';
-import { failedWithFlash, pageVisit, refreshConversation } from './utils';
 
 /**
  * Writes a review comment on highlighted lines. "Comment" posts it to GitHub straight away; "Add to review" keeps it
@@ -16,27 +15,27 @@ import { failedWithFlash, pageVisit, refreshConversation } from './utils';
  * for lines on the new version, which GitHub shows with an "Apply suggestion" button.
  */
 const props = defineProps<{
-    pullRequestId: number;
     target: QuestionTarget;
     /** Commenting is allowed in Settings → PR review. */
     canComment: boolean;
     /** The selection covers more than one hunk, which GitHub can't attach a comment to. */
     spansHunks: boolean;
+    /** The button the comment is being sent with. */
+    sendingAs: LineAction | null;
+    errors: Record<string, string>;
 }>();
 
 const emit = defineEmits<{
     cancel: [];
-    submitted: [];
+    submit: [action: 'comment' | 'review'];
 }>();
 
-const body = defineModel<string>('body', { default: '' });
+const body = defineModel<string>('body', { required: true });
 
 const container = ref<HTMLElement | null>(null);
-const processing = ref<'comment' | 'review' | null>(null);
-const errors = ref<Record<string, string>>({});
 
-const firstError = computed(() => errors.value.body ?? Object.values(errors.value)[0]);
-const canSubmit = computed(() => props.canComment && !props.spansHunks && processing.value === null && body.value.trim() !== '');
+const firstError = computed(() => props.errors.body ?? Object.values(props.errors)[0]);
+const canSubmit = computed(() => props.canComment && !props.spansHunks && props.sendingAs === null && body.value.trim() !== '');
 
 /** The selected lines as they read in the new version, to start a suggested change from. Only for added and unchanged lines. */
 const suggestionCode = computed(() =>
@@ -75,52 +74,21 @@ function insertSuggestion(): void {
     });
 }
 
-onMounted(() => {
+/** Bring the box into view, with the cursor after what is written so far. */
+function focus(): void {
+    const field = textarea();
+
     container.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    field?.focus({ preventScroll: true });
+    field?.setSelectionRange(field.value.length, field.value.length);
+}
 
-    nextTick(() => {
-        const textarea = container.value?.querySelector('textarea');
-        textarea?.focus({ preventScroll: true });
-        textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
-    });
-});
+defineExpose({ focus });
 
-function submit(mode: 'comment' | 'review' = 'comment'): void {
-    if (!canSubmit.value) {
-        return;
+function submit(action: 'comment' | 'review'): void {
+    if (canSubmit.value) {
+        emit('submit', action);
     }
-
-    router.post(
-        route(mode === 'review' ? 'pull-requests.pending-comments.store' : 'pull-requests.comments.store', { pullRequest: props.pullRequestId }),
-        {
-            body: body.value.trim(),
-            path: props.target.path,
-            side: props.target.side,
-            start_line: props.target.startLine,
-            line: props.target.endLine,
-            head_sha: props.target.headSha ?? null,
-        },
-        pageVisit({
-            onStart: () => {
-                processing.value = mode;
-                errors.value = {};
-            },
-            onFinish: () => (processing.value = null),
-            onError: (validationErrors) => (errors.value = validationErrors),
-            onSuccess: (page) => {
-                if (failedWithFlash(page)) {
-                    return;
-                }
-
-                body.value = '';
-                emit('submitted');
-
-                if (mode === 'comment') {
-                    refreshConversation();
-                }
-            },
-        }),
-    );
 }
 
 function handleKeydown(event: KeyboardEvent): void {
@@ -167,6 +135,7 @@ function handleKeydown(event: KeyboardEvent): void {
                 placeholder="Leave a comment on GitHub…"
                 class="min-h-20 text-sm"
                 aria-label="Comment"
+                :readonly="sendingAs !== null"
                 @keydown="handleKeydown"
             />
             <InputError :message="firstError" />
@@ -178,6 +147,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     size="sm"
                     class="h-8"
                     title="Insert the selected lines as a suggested change that can be applied on GitHub"
+                    :disabled="sendingAs !== null"
                     @click="insertSuggestion"
                 >
                     <Lightbulb />
@@ -197,12 +167,12 @@ function handleKeydown(event: KeyboardEvent): void {
                         title="Keep it with your review and post it when you submit the review"
                         @click="submit('review')"
                     >
-                        <Loader2 v-if="processing === 'review'" class="animate-spin" />
+                        <Loader2 v-if="sendingAs === 'review'" class="animate-spin" />
                         <Clock v-else />
                         Add to review
                     </Button>
                     <Button type="submit" size="sm" class="h-8" :disabled="!canSubmit" title="Post it to GitHub now">
-                        <Loader2 v-if="processing === 'comment'" class="animate-spin" />
+                        <Loader2 v-if="sendingAs === 'comment'" class="animate-spin" />
                         <Send v-else />
                         Comment now
                     </Button>

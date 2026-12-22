@@ -76,7 +76,7 @@ class Changelog
     /**
      * Work out the next version from what is waiting under "Unreleased", or null when nothing is.
      *
-     * Breaking changes or removals bump the major version, additions and changes the minor
+     * Entries that start with BREAKING and removals bump the major version, additions and changes the minor
      * version, and anything else (fixes, security) the patch version.
      */
     public function nextVersion(): ?string
@@ -89,7 +89,7 @@ class Changelog
 
         [$major, $minor, $patch] = array_map('intval', explode('.', $this->latestVersion() ?? '0.0.0') + [0, 0, 0]);
 
-        if (preg_match('/BREAKING|^### Removed/mi', $unreleased)) {
+        if (preg_match('/^\s*[-*] \W*BREAKING\b|^### (?i:Removed)\b/m', $unreleased)) {
             return ($major + 1).'.0.0';
         }
 

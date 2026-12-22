@@ -34,10 +34,13 @@ import {
     type DiffGap,
 } from './diff';
 import DiffTable from './DiffTable.vue';
+import FilePath from './FilePath.vue';
 import InlineFinding from './InlineFinding.vue';
+import { useLineDraft, type LineBox, type LineSelection } from './line-draft';
 import LineCommentComposer from './LineCommentComposer.vue';
 import PendingCommentCard from './PendingCommentCard.vue';
 import ReviewThreadCard from './ReviewThreadCard.vue';
+import { isTyping } from './utils';
 
 /** Diffs longer than this start collapsed behind a "Load diff" button. */
 const LARGE_DIFF_LINES = 400;
@@ -60,6 +63,8 @@ const props = defineProps<{
     diffRequested: boolean;
     /** Render now instead of waiting for the file to scroll into view (e.g. to jump to a line). */
     forceRender: boolean;
+    /** The file the user moved to with the keyboard. */
+    current: boolean;
     threads: QuestionThread[];
     /** GitHub review threads on this file. */
     reviewThreads: ReviewThread[];
@@ -69,9 +74,11 @@ const props = defineProps<{
     pendingComments: PendingReviewComment[];
     replyDrafts: ReplyDraft[];
     /** Selected rows in this file, if the selection is here. */
-    selection: { anchor: number; focus: number } | null;
+    selection: LineSelection | null;
     /** The box open under the selection: a question for Claude or a comment for GitHub. */
-    composer: 'ask' | 'comment' | null;
+    composer: LineBox | null;
+    /** The user is writing about the selected lines, here or in another file. */
+    selectionLocked: boolean;
     permissions: PullRequestPermissions;
     layout: 'unified' | 'split';
 }>();
@@ -80,17 +87,31 @@ const emit = defineEmits<{
     'toggle-viewed': [viewed: boolean];
     'toggle-expanded': [];
     'load-diff': [];
-    'line-click': [index: number, extend: boolean];
+    'line-click': [index: number, extend: boolean, withKeys: boolean];
     'select-rows': [fromIndex: number, toIndex: number];
-    'open-composer': [composer: 'ask' | 'comment'];
+    'open-composer': [composer: LineBox];
     'close-composer': [];
     'clear-selection': [];
-    'question-asked': [];
-    'comment-added': [];
 }>();
 
-const prompt = defineModel<string>('prompt', { default: '' });
-const comment = defineModel<string>('comment', { default: '' });
+const { draft, sendingAs, comment, ask } = useLineDraft(props.pullRequest.id);
+
+/** The comment or question box, while this file has it on the page. */
+const box = ref<InstanceType<typeof AskClaudeComposer> | InstanceType<typeof LineCommentComposer> | null>(null);
+
+watch(
+    () => (draft.wantsCursor ? box.value : null),
+    (waitingBox) => {
+        if (waitingBox) {
+            draft.wantsCursor = false;
+
+            if (!isTyping(document.activeElement)) {
+                waitingBox.focus();
+            }
+        }
+    },
+    { flush: 'post' },
+);
 
 const canAsk = computed(() => props.permissions.can_run_review);
 
@@ -117,13 +138,6 @@ const statusStyles: Record<PullRequestFile['status'], { label: string; badge: 's
     changed: { label: 'Changed', badge: 'muted' },
     unchanged: { label: 'Unchanged', badge: 'muted' },
 };
-
-const directory = computed(() => {
-    const slash = props.file.path.lastIndexOf('/');
-
-    return slash === -1 ? '' : props.file.path.slice(0, slash + 1);
-});
-const fileName = computed(() => props.file.path.slice(directory.value.length));
 
 const lineCount = computed(() => countPatchLines(props.file.patch));
 const isLarge = computed(() => lineCount.value > LARGE_DIFF_LINES);
@@ -267,13 +281,13 @@ const pendingPlacement = computed(() => {
     const byIndex = new Map<number, PendingReviewComment[]>();
     const orphans: PendingReviewComment[] = [];
 
-    for (const comment of props.pendingComments) {
-        const index = indexByKey.value.get(`${comment.side}:${comment.line}`);
+    for (const pendingComment of props.pendingComments) {
+        const index = indexByKey.value.get(`${pendingComment.side}:${pendingComment.line}`);
 
         if (index === undefined) {
-            orphans.push(comment);
+            orphans.push(pendingComment);
         } else {
-            byIndex.set(index, [...(byIndex.get(index) ?? []), comment]);
+            byIndex.set(index, [...(byIndex.get(index) ?? []), pendingComment]);
         }
     }
 
@@ -328,7 +342,9 @@ function toggleViewed(value: boolean): void {
     <section
         ref="root"
         :data-file-path="file.path"
+        :aria-current="current || undefined"
         class="scroll-mt-[calc(var(--files-toolbar-height,0px)+0.5rem)] overflow-clip rounded-lg border bg-card text-card-foreground"
+        :class="{ 'border-primary ring-1 ring-primary': current }"
     >
         <header
             class="sticky top-(--files-toolbar-height,0px) z-10 flex items-center gap-2 bg-card/95 px-3 py-2 backdrop-blur-sm supports-backdrop-filter:bg-card/80"
@@ -342,18 +358,12 @@ function toggleViewed(value: boolean): void {
                 @click="emit('toggle-expanded')"
             >
                 <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-90': expanded }" />
-                <span class="flex min-w-0 items-baseline font-mono text-xs">
+                <span class="flex min-w-0 text-xs text-muted-foreground">
                     <template v-if="file.previous_path && file.previous_path !== file.path">
-                        <span class="min-w-0 truncate text-muted-foreground line-through decoration-muted-foreground/40">{{
-                            file.previous_path
-                        }}</span>
-                        <span class="shrink-0 px-1 text-muted-foreground">→</span>
+                        <FilePath :path="file.previous_path" class="line-through decoration-muted-foreground/40" />
+                        <span class="shrink-0 px-1 font-mono">→</span>
                     </template>
-                    <!-- The folders are cut short first. The file name stays whole unless it is too long to fit by itself. -->
-                    <span class="flex min-w-0 items-baseline">
-                        <span class="min-w-0 truncate text-muted-foreground">{{ directory }}</span>
-                        <span class="max-w-full shrink-0 truncate font-semibold text-foreground">{{ fileName }}</span>
-                    </span>
+                    <FilePath :path="file.path" name-class="font-semibold text-foreground" />
                 </span>
             </button>
 
@@ -428,9 +438,9 @@ function toggleViewed(value: boolean): void {
             <div v-if="pendingPlacement.orphans.length" class="space-y-2 border-b bg-muted/30 px-3 py-3">
                 <p class="text-xs font-medium text-muted-foreground">Pending comments on lines no longer in the diff</p>
                 <PendingCommentCard
-                    v-for="comment in pendingPlacement.orphans"
-                    :key="comment.id"
-                    :comment="comment"
+                    v-for="pendingComment in pendingPlacement.orphans"
+                    :key="pendingComment.id"
+                    :comment="pendingComment"
                     :head-sha="headSha"
                     show-location
                 />
@@ -491,8 +501,9 @@ function toggleViewed(value: boolean): void {
                     :can-expand-end="canExpandEnd"
                     :expanding="expanding"
                     :selected-range="selectedRange"
+                    :selection-locked="selectionLocked"
                     :after-indexes="afterIndexes"
-                    @line-click="(index: number, extend: boolean) => emit('line-click', index, extend)"
+                    @line-click="(index: number, extend: boolean, withKeys: boolean) => emit('line-click', index, extend, withKeys)"
                     @select-rows="(fromIndex: number, toIndex: number) => emit('select-rows', fromIndex, toIndex)"
                     @expand="expand"
                 >
@@ -500,23 +511,27 @@ function toggleViewed(value: boolean): void {
                         <div v-if="selectionDetails && questionTarget && selectionDetails.endIndex === index" class="border-y bg-background">
                             <div v-if="composer === 'ask' && canAsk" class="px-3 py-3">
                                 <AskClaudeComposer
-                                    v-model:prompt="prompt"
-                                    :pull-request-id="pullRequest.id"
+                                    ref="box"
+                                    v-model:prompt="draft.text.ask"
                                     :target="questionTarget"
                                     :can-ask="canAsk"
+                                    :is-sending="sendingAs !== null"
+                                    :errors="draft.errors"
                                     @cancel="emit('close-composer')"
-                                    @submitted="emit('question-asked')"
+                                    @submit="ask(questionTarget)"
                                 />
                             </div>
                             <div v-else-if="composer === 'comment'" class="px-3 py-3">
                                 <LineCommentComposer
-                                    v-model:body="comment"
-                                    :pull-request-id="pullRequest.id"
+                                    ref="box"
+                                    v-model:body="draft.text.comment"
                                     :target="questionTarget"
                                     :can-comment="permissions.can_reply_to_comments"
                                     :spans-hunks="selectionSpansHunks"
+                                    :sending-as="sendingAs"
+                                    :errors="draft.errors"
                                     @cancel="emit('close-composer')"
-                                    @submitted="emit('comment-added')"
+                                    @submit="(action) => comment(action, questionTarget!)"
                                 />
                             </div>
                             <div v-else class="flex flex-wrap items-center gap-2 py-1.5 pr-3 pl-29">
@@ -560,9 +575,9 @@ function toggleViewed(value: boolean): void {
                         </div>
                         <div v-if="pendingPlacement.byIndex.has(index)" class="space-y-2 border-y bg-muted/30 px-3 py-3">
                             <PendingCommentCard
-                                v-for="comment in pendingPlacement.byIndex.get(index)"
-                                :key="comment.id"
-                                :comment="comment"
+                                v-for="pendingComment in pendingPlacement.byIndex.get(index)"
+                                :key="pendingComment.id"
+                                :comment="pendingComment"
                                 :head-sha="headSha"
                             />
                         </div>

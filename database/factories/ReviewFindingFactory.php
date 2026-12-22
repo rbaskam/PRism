@@ -24,10 +24,14 @@ class ReviewFindingFactory extends Factory
         $category = fake()->randomElement(FindingCategory::cases());
         $path = 'app/'.fake()->word().'.php';
         $title = fake()->sentence(5);
+        $pullRequestOfTheReview = fn (array $attributes) => ReviewRun::find($attributes['review_run_id'])->pull_request_id;
 
         return [
-            'review_run_id' => ReviewRun::factory(),
-            'pull_request_id' => fn (array $attributes) => ReviewRun::find($attributes['review_run_id'])->pull_request_id,
+            // A finding given a pull request comes from a review of that one.
+            'review_run_id' => fn (array $attributes) => $attributes['pull_request_id'] === $pullRequestOfTheReview
+                ? ReviewRun::factory()
+                : ReviewRun::factory()->state(['pull_request_id' => value($attributes['pull_request_id'])]),
+            'pull_request_id' => $pullRequestOfTheReview,
             'fingerprint' => ReviewFinding::fingerprintFor($path, $category, $title),
             'category' => $category,
             'severity' => fake()->randomElement(FindingSeverity::cases()),

@@ -40,7 +40,8 @@ class UpdateChecker
     }
 
     /**
-     * Fetch the latest release from GitHub and remember it.
+     * Fetch the latest release from GitHub and remember it. Only an answer counts as a check: when GitHub refuses,
+     * nothing is known about a new version, so the next check comes as soon as after one without a connection.
      *
      * @return array{version: string, name: string, url: string, download_url: string, notes: string, published_at: ?string}|null
      *
@@ -55,6 +56,7 @@ class UpdateChecker
             ->timeout(15)
             ->get('https://api.github.com/repos/'.config('prism.repository').'/releases/latest');
 
+        $response->throwIf($response->failed() && ! $response->notFound());
         $this->settings->set(self::CHECKED_AT, now()->toIso8601String());
 
         if ($response->notFound()) {
@@ -63,7 +65,7 @@ class UpdateChecker
             return null;
         }
 
-        $release = $response->throw()->json();
+        $release = $response->json();
         $latest = [
             'version' => ltrim($release['tag_name'], 'v'),
             'name' => $release['name'] ?: $release['tag_name'],

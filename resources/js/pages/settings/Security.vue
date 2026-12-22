@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
+import { useKeptWhileLocked } from '@/composables/useDraft';
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
@@ -41,6 +42,16 @@ const form = useForm({
     auto_lock_minutes: props.settings.auto_lock_minutes,
     lock_on_launch: props.settings.lock_on_launch,
 });
+
+/** Never the PINs. */
+Object.assign(
+    form,
+    useKeptWhileLocked('settings:security', () => {
+        const { lock_enabled, use_biometrics, auto_lock_minutes, lock_on_launch } = form.data();
+
+        return form.isDirty ? { lock_enabled, use_biometrics, auto_lock_minutes, lock_on_launch } : null;
+    }),
+);
 
 useUnsavedChangesGuard(() => form.isDirty);
 

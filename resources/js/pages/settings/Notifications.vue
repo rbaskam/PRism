@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
+import { useKeptWhileLocked } from '@/composables/useDraft';
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
@@ -26,6 +27,11 @@ const props = defineProps<{
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Notification settings', href: route('settings.notifications') }];
 
 const form = useForm({ ...props.settings });
+
+Object.assign(
+    form,
+    useKeptWhileLocked('settings:notifications', () => (form.isDirty ? form.data() : null)),
+);
 
 useUnsavedChangesGuard(() => form.isDirty);
 

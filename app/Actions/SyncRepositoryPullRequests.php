@@ -15,6 +15,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Pulls a repository's open pull requests from GitHub and closes any that are no longer open, noting which were merged.
+ * A repository that was renamed on GitHub takes its new name.
  */
 class SyncRepositoryPullRequests
 {
@@ -24,32 +25,38 @@ class SyncRepositoryPullRequests
     ) {}
 
     /**
-     * Returns the pull requests that newly need the user's review, and the ones someone else opened since the last
-     * sync. Neither includes the ones that were already there when the user started tracking the repository.
+     * Returns the pull requests that are ready for review and newly need the user's, and the ones someone else opened
+     * since the last sync. Neither includes the ones that were already there when the user started tracking the
+     * repository.
      *
      * @return array{newly_requested: Collection<int, PullRequest>, newly_opened: Collection<int, PullRequest>}
      */
     public function handle(Repository $repository, GithubAccount $account): array
     {
-        $wasRequested = $repository->pullRequests()->open()->where('is_review_requested_from_me', true)->pluck('number');
         $isFirstSync = $repository->synced_at === null;
         $seenIds = [];
         $newlyRequested = collect();
         $newlyOpened = collect();
+        $onGithub = $this->github->openPullRequests($repository->owner, $repository->name);
 
-        foreach ($this->github->openPullRequests($repository->owner, $repository->name) as $node) {
+        if ($onGithub['full_name'] !== null && $onGithub['html_url'] !== null) {
+            $repository->takeNameFromGithub($onGithub['full_name'], $onGithub['html_url']);
+        }
+
+        foreach ($onGithub['pull_requests'] as $node) {
             $pullRequest = $repository->pullRequests()->updateOrCreate(
                 ['number' => $node['number']],
                 $this->mapper->attributes($node, $account),
             );
 
             $seenIds[] = $pullRequest->id;
+            $isNewlyRequested = $this->handleReviewRequests($pullRequest, $this->mapper->requestedOnGithubSince($node, $account));
 
             if ($isFirstSync) {
                 continue;
             }
 
-            if ($pullRequest->is_review_requested_from_me && ! $wasRequested->contains($pullRequest->number) && $this->mapper->isRequestedOnGithub($node, $account)) {
+            if ($isNewlyRequested) {
                 $newlyRequested->push($pullRequest);
             }
 
@@ -63,6 +70,26 @@ class SyncRepositoryPullRequests
         $repository->update(['synced_at' => now()]);
 
         return ['newly_requested' => $newlyRequested, 'newly_opened' => $newlyOpened];
+    }
+
+    /**
+     * Note up to when a sync has seen the user's review requests, and tell whether they are asked again since: every
+     * request GitHub still lists is newer than what the last sync saw. A draft's request counts once the draft is
+     * ready for review.
+     *
+     * The user's lists can't tell. They also count a review GitHub dismissed as awaiting, opening the pull request can
+     * bring in its request before a sync does, and the user can answer and be asked again between two syncs.
+     */
+    private function handleReviewRequests(PullRequest $pullRequest, ?Carbon $requestedSince): bool
+    {
+        if ($requestedSince === null || $pullRequest->is_draft) {
+            return false;
+        }
+
+        $handledUntil = $pullRequest->review_requests_handled_until;
+        $pullRequest->update(['review_requests_handled_until' => $requestedSince->max($pullRequest->github_updated_at)]);
+
+        return $handledUntil === null || $requestedSince->gt($handledUntil);
     }
 
     /**

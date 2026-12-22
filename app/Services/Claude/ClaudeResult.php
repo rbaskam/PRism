@@ -36,17 +36,38 @@ final readonly class ClaudeResult
             throw new ClaudeException('Claude Code returned output that could not be read: '.str($output)->limit(500));
         }
 
+        $costUsd = isset($decoded['total_cost_usd']) ? (float) $decoded['total_cost_usd'] : null;
+        $durationMs = isset($decoded['duration_ms']) ? (int) $decoded['duration_ms'] : null;
+
         if (($decoded['is_error'] ?? false) || ($decoded['subtype'] ?? 'success') !== 'success') {
-            throw new ClaudeException('Claude Code stopped with an error: '.($decoded['result'] ?? $decoded['subtype'] ?? 'unknown error'));
+            throw new ClaudeException(self::describeError($decoded), $costUsd, $durationMs);
         }
 
         return new self(
             structuredOutput: is_array($decoded['structured_output'] ?? null) ? $decoded['structured_output'] : null,
             text: (string) ($decoded['result'] ?? ''),
-            costUsd: isset($decoded['total_cost_usd']) ? (float) $decoded['total_cost_usd'] : null,
-            durationMs: isset($decoded['duration_ms']) ? (int) $decoded['duration_ms'] : null,
+            costUsd: $costUsd,
+            durationMs: $durationMs,
             sessionId: $decoded['session_id'] ?? null,
             rawOutput: $output,
         );
+    }
+
+    /**
+     * Why Claude Code gave up. It names its own limits only by a code, and other errors in `result` or `errors`.
+     *
+     * @param  array<string, mixed>  $decoded
+     */
+    private static function describeError(array $decoded): string
+    {
+        $code = $decoded['subtype'] ?? null;
+
+        if ($code === 'error_max_budget_usd') {
+            return 'Claude stopped at the maximum spend set in Settings → Claude. Raise it to let Claude finish.';
+        }
+
+        $reason = collect([$decoded['result'] ?? null, ...(array) ($decoded['errors'] ?? []), $code])->first(fn (mixed $text): bool => is_string($text) && filled($text));
+
+        return 'Claude Code stopped with an error: '.($reason ?? 'unknown error');
     }
 }

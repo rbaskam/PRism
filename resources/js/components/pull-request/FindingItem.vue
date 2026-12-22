@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import type { FindingStatus, ReviewFinding } from '@/types';
 import { Check, ChevronRight, ExternalLink as ExternalLinkIcon, FlagOff, RotateCcw, Send, ThumbsDown, Wand2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
-import FindingLocation from './FindingLocation.vue';
+import FilePath from './FilePath.vue';
 import FindingTitle from './FindingTitle.vue';
 import MarkdownText from './MarkdownText.vue';
 import SettingsHint from './SettingsHint.vue';
@@ -174,7 +174,13 @@ function handleKeydown(event: KeyboardEvent): void {
                 </div>
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span>{{ finding.category_label }}</span>
-                    <FindingLocation v-if="finding.path" :finding="finding" :dimmed="isDimmed" />
+                    <FilePath
+                        v-if="finding.path"
+                        :path="finding.path"
+                        :line="finding.line"
+                        :name-class="isDimmed ? undefined : 'text-foreground/80'"
+                        data-finding-location
+                    />
                     <span v-else class="italic">General</span>
                     <!-- Violet, like everything else that is fresh from Claude. Blue is a severity here (Low). -->
                     <Badge

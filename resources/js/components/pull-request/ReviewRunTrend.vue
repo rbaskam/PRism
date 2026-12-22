@@ -4,8 +4,8 @@ import { computed, ref } from 'vue';
 import { findingTrendStyles, formatDateTime } from './utils';
 
 /**
- * How the findings changed from one AI review to the next, oldest on the left: above the line, the findings still open
- * after each review (the ones still present, with the new ones on top); below it, the ones that review saw resolved.
+ * How the findings changed from one AI review to the next, oldest on the left: above the line, the findings each review
+ * reported (the ones still present, with the new ones on top); below it, the ones that review saw resolved.
  * Hovering a review, or moving to it with the arrow keys, spells its numbers out. The list of reviews underneath has
  * the same numbers as text.
  */
@@ -26,14 +26,14 @@ const runs = computed(() =>
 );
 
 /** The tallest stack above the line and the deepest below it share one scale, so a finding is the same height in both. */
-const mostOpen = computed(() => Math.max(0, ...runs.value.map((run) => run.new_findings_count + run.repeated_findings_count)));
+const mostReported = computed(() => Math.max(0, ...runs.value.map((run) => run.new_findings_count + run.repeated_findings_count)));
 const mostResolved = computed(() => Math.max(0, ...runs.value.map((run) => run.resolved_findings_count)));
-const openHeight = computed(() => {
-    const total = mostOpen.value + mostResolved.value;
+const reportedHeight = computed(() => {
+    const total = mostReported.value + mostResolved.value;
 
-    return total === 0 ? PLOT_HEIGHT : Math.round((PLOT_HEIGHT * mostOpen.value) / total);
+    return total === 0 ? PLOT_HEIGHT : Math.round((PLOT_HEIGHT * mostReported.value) / total);
 });
-const resolvedHeight = computed(() => PLOT_HEIGHT - openHeight.value);
+const resolvedHeight = computed(() => PLOT_HEIGHT - reportedHeight.value);
 
 function share(count: number, most: number): string {
     return most === 0 ? '0%' : `${(count / most) * 100}%`;
@@ -44,6 +44,7 @@ const active = ref<number | null>(null);
 /** The review the readout describes: the one pointed at, or else the latest. */
 const described = computed(() => runs.value[active.value ?? runs.value.length - 1] ?? null);
 
+/** What the review reported. How many findings are open now is in the tab above: the user dismisses some, and posts others. */
 const readout = computed(() => {
     const run = described.value;
 
@@ -51,10 +52,9 @@ const readout = computed(() => {
         return '';
     }
 
-    const open = run.new_findings_count + run.repeated_findings_count;
     const when = active.value === null ? 'Latest review' : formatDateTime(run.finished_at ?? run.created_at);
 
-    return `${when}: ${open} open (${run.new_findings_count} new, ${run.repeated_findings_count} still present), ${run.resolved_findings_count} resolved`;
+    return `${when}: ${run.new_findings_count} new, ${run.repeated_findings_count} still present, ${run.resolved_findings_count} resolved`;
 });
 
 function move(step: number): void {
@@ -94,8 +94,8 @@ function shortDate(run: ReviewRun): string {
             @blur="active = null"
             @mouseleave="active = null"
         >
-            <!-- The line the open findings stand on and the resolved ones hang from. -->
-            <span class="pointer-events-none absolute inset-x-0 h-px bg-border" :style="{ top: `${openHeight}px` }" aria-hidden="true" />
+            <!-- The line the reported findings stand on and the resolved ones hang from. -->
+            <span class="pointer-events-none absolute inset-x-0 h-px bg-border" :style="{ top: `${reportedHeight}px` }" aria-hidden="true" />
 
             <div
                 v-for="(run, index) in runs"
@@ -105,18 +105,18 @@ function shortDate(run: ReviewRun): string {
                 data-review-trend-column
                 @mouseenter="active = index"
             >
-                <div class="flex w-full max-w-6 flex-col justify-end gap-0.5 pb-px" :style="{ height: `${openHeight}px` }">
+                <div class="flex w-full max-w-6 flex-col justify-end gap-0.5 pb-px" :style="{ height: `${reportedHeight}px` }">
                     <span
                         v-if="run.new_findings_count > 0"
                         class="min-h-1 rounded-t"
                         :class="findingTrendStyles.new.swatch"
-                        :style="{ height: share(run.new_findings_count, mostOpen) }"
+                        :style="{ height: share(run.new_findings_count, mostReported) }"
                     />
                     <span
                         v-if="run.repeated_findings_count > 0"
                         class="min-h-1"
                         :class="[findingTrendStyles.repeated.swatch, { 'rounded-t': run.new_findings_count === 0 }]"
-                        :style="{ height: share(run.repeated_findings_count, mostOpen) }"
+                        :style="{ height: share(run.repeated_findings_count, mostReported) }"
                     />
                 </div>
                 <div class="flex w-full max-w-6 flex-col pt-0.5" :style="{ height: `${resolvedHeight}px` }">

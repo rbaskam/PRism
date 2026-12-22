@@ -10,6 +10,44 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Changed
+
+- What you're writing is still there after PRism locks itself: comments, replies, questions, a review, and settings you hadn't saved yet. So is the tab you were on. It's only kept in memory, so it's gone once you quit PRism or close its window.
+- Moving between files with `j` and `k` in **Files changed** outlines the file you're on, which is the one `v` marks as viewed.
+- A comment waiting in your review on a file that has left the pull request is listed above the files, where you can edit or remove it.
+- With a filter or a search on in the **Inbox**, the button at the top marks only the notifications you see as read, and says how many.
+- **Review history** says how many findings of the latest review are new, still present and resolved.
+- Long names are easier to read in a small window: titles in lists can take two lines, the branch a pull request goes into is always shown on its page, and a path is shortened in its folders before its file name.
+- A private repository shows a lock on its card instead of a label, which leaves room for its whole name.
+
+### Fixed
+
+- Updating PRism no longer leaves part of the previous version running in the background. It went on syncing and reviewing beside the new version, so the database errors that 0.37.0 said were fixed could still happen, and some reviews failed for no clear reason. What earlier updates left running stops when this version starts, and from now on PRism restarts about ten seconds faster to install an update.
+- When GitHub refuses a comment, a reply or a review, PRism always says so, in the dialog when you're in one, and keeps what you wrote. It could look as if it had been posted.
+- Comments and AI findings you send with a review stay on the code they're about when new commits have moved it. Those from an earlier commit are posted on that commit.
+- Text you already sent no longer comes back in your next comment or review.
+- A reply you haven't sent stays when new commits move its line, when you switch the diff layout and when you collapse the file. A reply Claude drafted stays when someone else comments.
+- Selecting code or pressing the arrow keys while you write a comment no longer moves it to other lines. An empty comment box still moves along, but leaves the code you selected as it is, so you can copy it.
+- Clicking a desktop notification no longer throws away what you were writing.
+- **Refresh from GitHub** also shows new commits, and that a pull request was merged.
+- An alert about a comment on a merged pull request opens a conversation with that comment in it.
+- Review requests through your teams stay in your lists when GitHub's hourly request limit is used up.
+- A repository that is renamed on GitHub stays tracked when you open one of its notifications.
+- Automatic AI reviews start each time someone asks for your review, also when they ask again, and no longer for everything that was already waiting when you connect another account.
+- **Recently closed** keeps the pull requests you were asked to review when someone else merges them.
+- Your own pull request no longer says it has new commits since your review.
+- The Inbox's unread count only covers the notifications it lists, **Mark all as read** leaves the ones that arrived since you opened it, and the bell lists the newest alerts first.
+- `j`, `k` and `v` reach every file when the last ones fit in the window, and `v` marks the file you last clicked or selected a line in.
+- PRism doesn't push Claude's fix to a pull request that was merged or closed in the meantime. A fix you stopped and removed stays removed.
+- Findings that are still present after another AI review are counted, and two findings with the same title in one file are both kept.
+- An AI review that waited while new commits were pushed belongs to the commit Claude read.
+- When a review reaches its spending limit, PRism says so in plain words and counts what it cost in **Stats**.
+- Code inside a list keeps its indentation in Claude's answers.
+- The countdown after too many wrong PINs goes on while your computer sleeps.
+- When GitHub refuses the check for a new version, PRism tries again soon instead of saying you're up to date. An update whose download was cut off is downloaded again, and the notification about a new version follows **Show desktop notifications**.
+- After you connect GitHub, the next step suggests the repositories where your review is requested.
+- In dark mode, a task that isn't done no longer looks filled in in a description.
+
 ## [0.37.0] - 2026-12-22
 
 ### Changed

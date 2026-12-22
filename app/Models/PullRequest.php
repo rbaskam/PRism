@@ -45,6 +45,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $my_review_submitted_at
  * @property string|null $my_review_commit_sha
  * @property Carbon|null $review_requested_at
+ * @property Carbon|null $review_requests_handled_until
  * @property bool $is_review_requested_from_me
  * @property bool $is_review_requested_directly
  * @property list<string>|null $requested_via_teams
@@ -139,6 +140,7 @@ class PullRequest extends Model
         'my_review_submitted_at',
         'my_review_commit_sha',
         'review_requested_at',
+        'review_requests_handled_until',
         'is_review_requested_from_me',
         'is_review_requested_directly',
         'requested_via_teams',
@@ -178,6 +180,7 @@ class PullRequest extends Model
             'my_review_state' => ReviewState::class,
             'my_review_submitted_at' => 'datetime',
             'review_requested_at' => 'datetime',
+            'review_requests_handled_until' => 'datetime',
             'is_review_requested_from_me' => 'boolean',
             'is_review_requested_directly' => 'boolean',
             'requested_via_teams' => 'array',
@@ -211,6 +214,11 @@ class PullRequest extends Model
         static::saving(function (PullRequest $pullRequest): void {
             if ($pullRequest->snoozed_until !== null && $pullRequest->isDirty('head_sha') && $pullRequest->getOriginal('head_sha') !== null) {
                 $pullRequest->snoozed_until = null;
+            }
+
+            // The saved diff was made against the branch it was going into before.
+            if ($pullRequest->isDirty('base_ref') && $pullRequest->getOriginal('base_ref') !== null) {
+                $pullRequest->files_head_sha = null;
             }
         });
     }
@@ -405,9 +413,9 @@ class PullRequest extends Model
     }
 
     /**
-     * Scope the query to pull requests the connected user is involved in. Ones a teammate reviewed for one of the
-     * user's teams count only when asked for: GitHub drops a team's request once any member reviews, which leaves
-     * nothing for the user to do.
+     * Scope the query to pull requests the connected user is involved in, including ones that were merged or closed
+     * while they were asked to review them. Ones a teammate reviewed for one of the user's teams count only when asked
+     * for: GitHub drops a team's request once any member reviews, which leaves nothing for the user to do.
      *
      * @param  Builder<PullRequest>  $query
      */
@@ -421,6 +429,11 @@ class PullRequest extends Model
             ->orWhere('has_my_comments', true)
             ->orWhere('is_mentioned', true)
             ->orHas('pendingReviewComments')
+            ->orWhere(fn (Builder $query) => $query
+                ->where('state', self::STATE_CLOSED)
+                ->where(fn (Builder $query) => $query
+                    ->where('is_review_requested_directly', true)
+                    ->orWhereJsonLength('requested_via_teams', '>', 0)))
             ->when($withAnsweredTeamRequests, fn (Builder $query) => $query->orWhereJsonLength('answered_team_requests', '>', 0)));
     }
 
@@ -522,11 +535,13 @@ class PullRequest extends Model
     }
 
     /**
-     * Determine whether commits were pushed after the user's latest review.
+     * Determine whether commits were pushed after the user's latest review. GitHub also keeps a review of the user's
+     * own pull request when they reply to a comment on its code, which isn't one to come back to.
      */
     public function hasCommitsSinceMyReview(): bool
     {
-        return $this->my_review_commit_sha !== null
+        return ! $this->is_authored_by_me
+            && $this->my_review_commit_sha !== null
             && $this->head_sha !== null
             && $this->my_review_commit_sha !== $this->head_sha;
     }
@@ -544,12 +559,21 @@ class PullRequest extends Model
     /**
      * Why Claude's changes can't go to a target, or null when they can.
      *
+     * A finished pull request takes no more of them: pushing would bring its deleted branch back, and never reach the
+     * branch it was merged into.
+     *
      * A pull request from a fork brings code from someone who can't push to this repository, so PRism never pushes
      * that code to a branch here: a fix goes onto the fork's own branch, and only when its author lets maintainers
      * edit it.
      */
     public function codeChangeRefusal(CodeChangeTarget $target): ?string
     {
+        if ($this->state !== self::STATE_OPEN) {
+            return $this->merged_at !== null
+                ? 'This pull request is already merged, so changes to it would go nowhere.'
+                : 'This pull request is closed. Reopen it on GitHub to change its code.';
+        }
+
         if ($this->is_cross_repository === null) {
             return 'PRism needs to refresh this pull request from GitHub first. Try again in a moment.';
         }

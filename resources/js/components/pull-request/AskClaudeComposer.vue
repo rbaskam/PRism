@@ -2,99 +2,61 @@
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Link, router } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
 import { Loader2, Sparkles } from 'lucide-vue-next';
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { questionStarters, type QuestionTarget } from './code-questions';
 import { formatLineRange } from './diff';
 import DiffHunk from './DiffHunk.vue';
-import { failedWithFlash, pageVisit } from './utils';
 
 /**
- * Asks Claude about highlighted lines, or a follow-up in an existing question thread (with parentId).
+ * Writes a question for Claude about highlighted lines, or a follow-up in an existing question thread.
  */
 const props = withDefaults(
     defineProps<{
-        pullRequestId: number;
         target: QuestionTarget;
-        parentId?: number | null;
         canAsk: boolean;
+        isSending: boolean;
+        errors: Record<string, string>;
         variant?: 'question' | 'follow-up';
     }>(),
     {
-        parentId: null,
         variant: 'question',
     },
 );
 
 const emit = defineEmits<{
     cancel: [];
-    submitted: [];
+    submit: [];
 }>();
 
-const prompt = defineModel<string>('prompt', { default: '' });
+const prompt = defineModel<string>('prompt', { required: true });
 
 const container = ref<HTMLElement | null>(null);
-const processing = ref(false);
-const errors = ref<Record<string, string>>({});
 
 const isFollowUp = computed(() => props.variant === 'follow-up');
-const firstError = computed(() => errors.value.prompt ?? Object.values(errors.value)[0]);
+const firstError = computed(() => props.errors.prompt ?? Object.values(props.errors)[0]);
 
-function focusPrompt(): void {
-    nextTick(() => {
-        const textarea = container.value?.querySelector('textarea');
-        textarea?.focus({ preventScroll: true });
-        textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
-    });
+/** Bring the box into view, with the cursor after what is written so far. */
+function focus(): void {
+    const field = container.value?.querySelector('textarea');
+
+    container.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    field?.focus({ preventScroll: true });
+    field?.setSelectionRange(field.value.length, field.value.length);
 }
 
-onMounted(() => {
-    if (!isFollowUp.value) {
-        container.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        focusPrompt();
-    }
-});
+defineExpose({ focus });
 
 function applyStarter(starter: string): void {
     prompt.value = starter;
-    focusPrompt();
+    nextTick(focus);
 }
 
 function submit(): void {
-    if (!props.canAsk || processing.value || prompt.value.trim() === '') {
-        return;
+    if (props.canAsk && !props.isSending && prompt.value.trim() !== '') {
+        emit('submit');
     }
-
-    router.post(
-        route('pull-requests.code-questions.store', { pullRequest: props.pullRequestId }),
-        {
-            path: props.target.path,
-            side: props.target.side,
-            start_line: props.target.startLine,
-            end_line: props.target.endLine,
-            selected_code: props.target.selectedCode,
-            head_sha: props.target.headSha ?? null,
-            prompt: prompt.value.trim(),
-            ...(props.parentId ? { parent_id: props.parentId } : {}),
-        },
-        pageVisit({
-            onStart: () => {
-                processing.value = true;
-                errors.value = {};
-            },
-            onFinish: () => (processing.value = false),
-            onError: (validationErrors) => (errors.value = validationErrors),
-            onSuccess: (page) => {
-                if (failedWithFlash(page)) {
-                    return;
-                }
-
-                prompt.value = '';
-                emit('submitted');
-            },
-        }),
-    );
 }
 
 function handleKeydown(event: KeyboardEvent): void {
@@ -138,6 +100,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     :key="starter"
                     type="button"
                     class="rounded-full border bg-background px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+                    :disabled="isSending"
                     @click="applyStarter(starter)"
                 >
                     {{ starter }}
@@ -150,6 +113,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     :placeholder="isFollowUp ? 'Ask a follow-up…' : 'What would you like to know about these lines?'"
                     :class="isFollowUp ? 'min-h-16 text-sm' : 'min-h-20 text-sm'"
                     aria-label="Question for Claude"
+                    :readonly="isSending"
                     @keydown="handleKeydown"
                 />
                 <InputError :message="firstError" />
@@ -157,8 +121,8 @@ function handleKeydown(event: KeyboardEvent): void {
                     <span class="hidden text-xs text-muted-foreground sm:inline">⌘/Ctrl + Enter to ask · Esc to cancel</span>
                     <div class="ml-auto flex items-center gap-2">
                         <Button type="button" variant="ghost" size="sm" class="h-8" @click="emit('cancel')">Cancel</Button>
-                        <Button type="submit" size="sm" class="h-8" :disabled="processing || prompt.trim() === ''">
-                            <Loader2 v-if="processing" class="animate-spin" />
+                        <Button type="submit" size="sm" class="h-8" :disabled="isSending || prompt.trim() === ''">
+                            <Loader2 v-if="isSending" class="animate-spin" />
                             <Sparkles v-else />
                             {{ isFollowUp ? 'Ask follow-up' : 'Ask Claude' }}
                         </Button>

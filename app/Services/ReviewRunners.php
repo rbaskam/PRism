@@ -7,15 +7,15 @@ use Native\Desktop\Facades\QueueWorker;
 
 /**
  * The queue workers that run Claude's work (reviews, questions, reply drafts and code changes), as many as the user
- * chose under Settings → PR review. The first is the "reviews" worker in config/nativephp.php, which NativePHP always
- * runs. The others, "reviews-2" and up, start when the app launches or the setting goes up. When the setting goes
- * down, the ones above it finish what they're doing and then wait, rather than being stopped halfway through a
- * review; the next launch doesn't start them.
+ * chose under Settings → PR review. The first is the "reviews" worker in config/prism.php, which always runs (see
+ * DesktopWorkers). The others, "reviews-2" and up, start when the app launches or the setting goes up. When the
+ * setting goes down, the ones above it finish what they're doing and then wait, rather than being stopped halfway
+ * through a review; the next launch doesn't start them.
  */
 class ReviewRunners
 {
     /**
-     * The name of the first runner's worker, from config/nativephp.php.
+     * The name of the first runner's worker, from config/prism.php.
      */
     public const FIRST = 'reviews';
 
@@ -24,7 +24,7 @@ class ReviewRunners
      */
     public function start(): void
     {
-        $first = QueueConfig::fromConfigArray([self::FIRST => config('nativephp.queue_workers.'.self::FIRST)])[0];
+        $first = QueueConfig::fromConfigArray([self::FIRST => config('prism.queue_workers.'.self::FIRST)])[0];
 
         for ($runner = 2; $runner <= $this->settings()->reviewRunners(); $runner++) {
             QueueWorker::up(new QueueConfig(

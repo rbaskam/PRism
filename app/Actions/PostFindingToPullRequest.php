@@ -2,8 +2,8 @@
 
 namespace App\Actions;
 
-use App\Enums\FindingStatus;
 use App\Models\ReviewFinding;
+use App\Services\Github\CommentedCode;
 use App\Services\Github\GithubClient;
 use Illuminate\Http\Client\RequestException;
 
@@ -12,60 +12,65 @@ use Illuminate\Http\Client\RequestException;
  */
 class PostFindingToPullRequest
 {
-    public function __construct(private readonly GithubClient $github) {}
+    public function __construct(
+        private readonly GithubClient $github,
+        private readonly CommentedCode $code,
+    ) {}
 
     /**
      * A finding that is already on the pull request is left as it is, so it's never posted twice.
      */
     public function handle(ReviewFinding $finding, string $body): ReviewFinding
     {
-        if ($finding->posted_at !== null) {
+        if ($finding->isPosted()) {
             return $finding;
         }
 
-        $pullRequest = $finding->pullRequest;
-        $repository = $pullRequest->repository->full_name;
-        $comment = null;
-
-        if ($finding->path !== null && $finding->line !== null) {
-            foreach ($this->commits($finding) as $commitSha) {
-                try {
-                    $comment = $this->github->createReviewComment($repository, $pullRequest->number, $commitSha, $finding->path, $finding->line, $body);
-
-                    break;
-                } catch (RequestException $exception) {
-                    if (! GithubClient::isUnprocessable($exception)) {
-                        throw $exception;
-                    }
-                }
-            }
-        }
+        $comment = $finding->path !== null && $finding->line !== null ? $this->commentOnLine($finding, $body) : null;
 
         if ($comment === null) {
+            $pullRequest = $finding->pullRequest;
             $location = $finding->path ? "`{$finding->path}".($finding->line ? ":{$finding->line}" : '')."`\n\n" : '';
-            $comment = $this->github->createIssueComment($repository, $pullRequest->number, $location.$body);
+            $comment = $this->github->createIssueComment($pullRequest->repository->full_name, $pullRequest->number, $location.$body);
         }
 
-        $finding->update([
-            'github_comment_id' => $comment['id'] ?? null,
-            'github_comment_url' => $comment['html_url'] ?? null,
-            'posted_at' => now(),
-            'status' => $finding->status === FindingStatus::New ? FindingStatus::Read : $finding->status,
-        ]);
+        $finding->markPosted($comment['html_url'] ?? null, $comment['id'] ?? null);
 
         return $finding;
     }
 
     /**
-     * The commits to try the comment on. The finding's line is from the commit Claude last saw it in, and newer ones
-     * can have moved it. The latest commit comes second, for when a force push took that one off the pull request.
+     * Comment on the finding's line in the commit Claude last saw it in, as newer ones can have moved it. A force push
+     * takes that commit off the pull request; the latest one then does as well while it has the same code on that line.
      *
-     * @return list<string>
+     * @return array<string, mixed>|null GitHub's answer, or null when it can't show the comment on the line.
      */
-    private function commits(ReviewFinding $finding): array
+    private function commentOnLine(ReviewFinding $finding, string $body): ?array
     {
-        $reviewRun = $finding->lastSeenReviewRun ?? $finding->reviewRun;
+        $seenIn = $finding->commitSha();
+        $latest = $finding->pullRequest->head_sha;
+        $comment = $seenIn === null ? null : $this->commentOnCommit($finding, $body, $seenIn);
 
-        return array_values(array_unique(array_filter([$reviewRun->head_sha, $finding->pullRequest->head_sha])));
+        if ($comment !== null || $latest === null || $latest === $seenIn) {
+            return $comment;
+        }
+
+        return $seenIn === null || $this->code->isSameIn($finding->pullRequest->repository->full_name, $finding->toReviewComment(), $seenIn, $latest)
+            ? $this->commentOnCommit($finding, $body, $latest)
+            : null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function commentOnCommit(ReviewFinding $finding, string $body, string $commitSha): ?array
+    {
+        $pullRequest = $finding->pullRequest;
+
+        try {
+            return $this->github->createReviewComment($pullRequest->repository->full_name, $pullRequest->number, $commitSha, (string) $finding->path, (int) $finding->line, $body);
+        } catch (RequestException $exception) {
+            return GithubClient::isUnprocessable($exception) ? null : throw $exception;
+        }
     }
 }

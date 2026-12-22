@@ -1,20 +1,22 @@
 <script setup lang="ts">
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { sendChange } from '@/lib/changes';
 import { formatDuration, timeAgo } from '@/lib/pull-requests';
 import type { CodeQuestion, PullRequest } from '@/types';
-import { router } from '@inertiajs/vue3';
 import { useClipboard } from '@vueuse/core';
 import { AlertTriangle, Check, ChevronRight, Clock, Copy, Crosshair, Loader2, MessageSquarePlus, RotateCcw, Sparkles, Trash2 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import AskClaudeComposer from './AskClaudeComposer.vue';
-import type { QuestionThread } from './code-questions';
+import type { QuestionTarget, QuestionThread } from './code-questions';
 import { formatLineRange } from './diff';
 import DiffHunk from './DiffHunk.vue';
 import EarlierCommitBadge from './EarlierCommitBadge.vue';
 import ElapsedTime from './ElapsedTime.vue';
+import { questionData } from './line-draft';
 import MarkdownText from './MarkdownText.vue';
-import { failedWithFlash, formatCost, formatDateTime, isOnEarlierCommit, pageVisit } from './utils';
+import { useUnsentFollowUp } from './unsent-replies';
+import { formatCost, formatDateTime, isOnEarlierCommit } from './utils';
 
 /**
  * A question about highlighted lines with Claude's answers and any follow-ups.
@@ -41,25 +43,32 @@ const emit = defineEmits<{
     'show-in-diff': [];
 }>();
 
-const open = ref(props.defaultOpen);
+const { draft: followUp, isSending, errors, send, reset } = useUnsentFollowUp(props.thread.root.id);
+
+const open = ref(props.defaultOpen || followUp.isOpen);
 const confirmingDelete = ref(false);
 const deleting = ref(false);
 const retryingId = ref<number | null>(null);
-const followUpOpen = ref(false);
-const followUpPrompt = ref('');
+const followUpComposer = useTemplateRef('followUpComposer');
 const copiedId = ref<number | null>(null);
 
 const { copy } = useClipboard({ legacy: true });
 
 const root = computed(() => props.thread.root);
 const latest = computed(() => props.thread.entries[props.thread.entries.length - 1]);
-const target = computed(() => ({
-    path: root.value.path,
-    side: root.value.side,
-    startLine: root.value.start_line,
-    endLine: root.value.end_line,
-    selectedCode: root.value.selected_code,
-}));
+/** A follow-up is answered in the latest commit, so it doesn't carry the one the first question was asked on. */
+const target = computed(() => ({ ...targetOf(root.value), headSha: null }));
+
+function targetOf(question: CodeQuestion): QuestionTarget {
+    return {
+        path: question.path,
+        side: question.side,
+        startLine: question.start_line,
+        endLine: question.end_line,
+        selectedCode: question.selected_code,
+        headSha: question.head_sha,
+    };
+}
 
 const statusLabel = computed(() => {
     switch (latest.value.status) {
@@ -88,53 +97,57 @@ async function copySuggestion(question: CodeQuestion): Promise<void> {
     }, 1500);
 }
 
+async function openFollowUp(): Promise<void> {
+    followUp.isOpen = true;
+    await nextTick();
+    followUpComposer.value?.focus();
+}
+
+async function askFollowUp(): Promise<void> {
+    const accepted = await send('POST', route('pull-requests.code-questions.store', { pullRequest: props.pullRequest.id }), {
+        ...questionData(target.value),
+        prompt: followUp.prompt.trim(),
+        parent_id: root.value.id,
+    });
+
+    if (accepted) {
+        reset();
+    }
+}
+
 /**
  * Asks the same question again. The failed attempt is removed once the new one is queued, unless it starts
  * a thread that has follow-ups (then the retry joins that thread instead).
  */
-function retry(question: CodeQuestion): void {
+async function retry(question: CodeQuestion): Promise<void> {
     const isRoot = question.id === root.value.id;
     const hasFollowUps = props.thread.entries.length > 1;
     const parentId = isRoot ? (hasFollowUps ? question.id : null) : root.value.id;
-    let removeFailedAttempt = false;
 
-    router.post(
-        route('pull-requests.code-questions.store', { pullRequest: props.pullRequest.id }),
-        {
-            path: question.path,
-            side: question.side,
-            start_line: question.start_line,
-            end_line: question.end_line,
-            selected_code: question.selected_code,
-            prompt: question.prompt,
-            head_sha: question.head_sha,
-            ...(parentId ? { parent_id: parentId } : {}),
-        },
-        pageVisit({
-            onStart: () => (retryingId.value = question.id),
-            onSuccess: (page) => (removeFailedAttempt = !failedWithFlash(page) && !(isRoot && hasFollowUps)),
-            onFinish: () => {
-                retryingId.value = null;
+    retryingId.value = question.id;
 
-                if (removeFailedAttempt) {
-                    router.delete(route('code-questions.destroy', { codeQuestion: question.id }), pageVisit());
-                }
-            },
-        }),
-    );
+    const { accepted } = await sendChange('POST', route('pull-requests.code-questions.store', { pullRequest: props.pullRequest.id }), {
+        ...questionData(targetOf(question)),
+        prompt: question.prompt,
+        ...(parentId ? { parent_id: parentId } : {}),
+    });
+
+    if (accepted && !(isRoot && hasFollowUps)) {
+        await remove(question);
+    }
+
+    retryingId.value = null;
 }
 
-function destroy(): void {
-    router.delete(
-        route('code-questions.destroy', { codeQuestion: root.value.id }),
-        pageVisit({
-            onStart: () => (deleting.value = true),
-            onFinish: () => {
-                deleting.value = false;
-                confirmingDelete.value = false;
-            },
-        }),
-    );
+function remove(question: CodeQuestion): Promise<unknown> {
+    return sendChange('DELETE', route('code-questions.destroy', { codeQuestion: question.id }));
+}
+
+async function destroy(): Promise<void> {
+    deleting.value = true;
+    await remove(root.value);
+    deleting.value = false;
+    confirmingDelete.value = false;
 }
 </script>
 
@@ -220,7 +233,7 @@ function destroy(): void {
                     role="status"
                 >
                     <Loader2 class="size-4 animate-spin" />
-                    Claude is thinking… (<ElapsedTime :since="question.started_at ?? question.created_at" />)
+                    <span>Claude is thinking… (<ElapsedTime :since="question.started_at ?? question.created_at" />)</span>
                 </div>
 
                 <div
@@ -272,15 +285,16 @@ function destroy(): void {
 
             <div class="bg-muted/20 px-4 py-2.5">
                 <AskClaudeComposer
-                    v-if="followUpOpen"
-                    v-model:prompt="followUpPrompt"
-                    :pull-request-id="pullRequest.id"
+                    v-if="followUp.isOpen"
+                    ref="followUpComposer"
+                    v-model:prompt="followUp.prompt"
                     :target="target"
-                    :parent-id="root.id"
                     :can-ask="canAsk"
+                    :is-sending="isSending"
+                    :errors="errors"
                     variant="follow-up"
-                    @cancel="followUpOpen = false"
-                    @submitted="followUpOpen = false"
+                    @cancel="followUp.isOpen = false"
+                    @submit="askFollowUp"
                 />
                 <button
                     v-else
@@ -288,7 +302,7 @@ function destroy(): void {
                     :disabled="!canAsk"
                     class="flex h-8 w-full items-center gap-2 rounded-md border bg-background px-3 text-left text-sm text-muted-foreground transition-colors hover:border-foreground/30 disabled:cursor-not-allowed disabled:opacity-60"
                     :title="canAsk ? undefined : 'Connect Claude in Settings to ask follow-ups'"
-                    @click="followUpOpen = true"
+                    @click="openFollowUp"
                 >
                     <MessageSquarePlus class="size-4" />
                     Ask a follow-up…

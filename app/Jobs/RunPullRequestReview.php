@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Actions\RecordReviewResult;
+use App\Actions\RefreshPullRequest;
 use App\Enums\AiTaskStatus;
 use App\Enums\AlertType;
 use App\Models\GithubAccount;
@@ -57,6 +58,7 @@ class RunPullRequestReview implements ShouldQueue
         PullRequestReviewPrompt $prompt,
         RecordReviewResult $recordResult,
         Alerts $alerts,
+        RefreshPullRequest $refresh,
     ): void {
         $run = $this->reviewRun;
 
@@ -66,12 +68,21 @@ class RunPullRequestReview implements ShouldQueue
         }
 
         $pullRequest = $run->pullRequest->load('repository');
+        $account = GithubAccount::current();
 
         $deadline = now()->addSeconds($this->timeout - self::SAVING_SECONDS);
         $run->update(['status' => AiTaskStatus::Running, 'started_at' => now(), 'error' => null]);
 
+        // Claude reads the diff from GitHub, which can have commits PRism hasn't synced yet. Without a connection the
+        // review goes on with what is known: Claude may still have the code in the local checkout.
+        if ($account !== null) {
+            rescue(fn (): array => $refresh->handle($pullRequest, $account));
+        }
+
+        $run->update(['head_sha' => $pullRequest->head_sha ?? $run->head_sha]);
+
         try {
-            $result = $checkout->using($pullRequest, function (?string $worktree) use ($claude, $prompt, $run, $pullRequest, $deadline): ClaudeResult {
+            $result = $checkout->using($pullRequest, function (?string $worktree) use ($claude, $prompt, $run, $pullRequest, $account, $deadline): ClaudeResult {
                 // Worth saying: the user linked a checkout and expects Claude to have read more than the diff.
                 if ($worktree === null && $pullRequest->repository->localCheckoutPath() !== null) {
                     $run->update(['checkout_failed' => true]);
@@ -82,7 +93,7 @@ class RunPullRequestReview implements ShouldQueue
                     jsonSchema: PullRequestReviewPrompt::schema(),
                     systemPrompt: $prompt->systemPrompt($pullRequest, $pullRequest->findings()->whereNull('resolved_at')->get(), $worktree !== null),
                     workingDirectory: $worktree,
-                    githubToken: GithubAccount::current()?->token,
+                    githubToken: $account?->token,
                     timeoutSeconds: ClaudeCode::timeoutBefore(
                         $worktree === null ? $deadline : $deadline->copy()->subSeconds(Git::REMOVE_WORKTREE_TIMEOUT),
                         self::CLAUDE_TIMEOUT,
@@ -95,6 +106,14 @@ class RunPullRequestReview implements ShouldQueue
             return;
         }
 
+        // Whatever happens to its answer, this is what it cost.
+        $run->update([
+            'raw_output' => $result->rawOutput,
+            'cost_usd' => $result->costUsd,
+            'duration_ms' => $result->durationMs,
+            'session_id' => $result->sessionId,
+        ]);
+
         // Cancelled just as Claude finished.
         if ($this->isCancelled($run)) {
             return;
@@ -106,14 +125,7 @@ class RunPullRequestReview implements ShouldQueue
 
         $recordResult->handle($run, $result->structuredOutput);
 
-        $run->update([
-            'status' => AiTaskStatus::Completed,
-            'raw_output' => $result->rawOutput,
-            'cost_usd' => $result->costUsd,
-            'duration_ms' => $result->durationMs,
-            'session_id' => $result->sessionId,
-            'finished_at' => now(),
-        ]);
+        $run->update(['status' => AiTaskStatus::Completed, 'finished_at' => now()]);
 
         $alerts->raise(
             AlertType::ReviewFinished,
@@ -135,6 +147,7 @@ class RunPullRequestReview implements ShouldQueue
             'status' => AiTaskStatus::Failed,
             'error' => ClaudeException::describe($exception),
             'finished_at' => now(),
+            ...ClaudeException::usage($exception),
         ]);
 
         $pullRequest = $this->reviewRun->pullRequest;

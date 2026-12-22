@@ -7,6 +7,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useKeptWhileLocked } from '@/composables/useDraft';
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard';
 import { cn } from '@/lib/utils';
 import type { ClaudeStatus } from '@/types';
@@ -84,6 +85,16 @@ const form = useForm({
     max_budget_usd: props.settings.max_budget_usd?.toString() ?? '',
 });
 
+/** Never the key or token. */
+Object.assign(
+    form,
+    useKeptWhileLocked('settings:claude', () => {
+        const { auth_mode, model, binary_path, max_budget_usd } = form.data();
+
+        return form.isDirty ? { auth_mode, model, binary_path, max_budget_usd } : null;
+    }),
+);
+
 const needsCredential = computed(() => form.auth_mode === 'api_key' || form.auth_mode === 'oauth_token');
 
 /** The saved key or token can be kept by leaving the field blank, as long as the auth mode is unchanged. */
@@ -100,7 +111,7 @@ const hasUnsavedChanges = computed(() => form.isDirty || form.auth_mode !== prop
 /** Only the user's own edits are worth a warning, not the auth mode picked for them. */
 useUnsavedChangesGuard(() => form.isDirty);
 
-const advancedOpen = ref(Boolean(props.settings.model || props.settings.binary_path || props.settings.max_budget_usd) || !props.status.installed);
+const advancedOpen = ref(Boolean(form.model || form.binary_path || form.max_budget_usd) || !props.status.installed);
 
 const checking = ref(false);
 const confirmingDisconnect = ref(false);

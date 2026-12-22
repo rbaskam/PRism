@@ -9,6 +9,7 @@ use App\Services\Github\GithubClient;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Native\Desktop\Facades\Shell;
@@ -21,14 +22,8 @@ class InboxController extends Controller
 {
     public function index(): Response
     {
-        $notifications = GithubNotification::query()
-            ->orderByDesc('github_updated_at')
-            ->orderByDesc('id')
-            ->limit(200)
-            ->get();
-
         return Inertia::render('inbox/Index', [
-            'notifications' => GithubNotificationResource::collection($notifications)->resolve(),
+            'notifications' => GithubNotificationResource::collection(GithubNotification::query()->listed()->get())->resolve(),
         ]);
     }
 
@@ -69,16 +64,47 @@ class InboxController extends Controller
         return back();
     }
 
-    public function markAllAsRead(GithubClient $github): RedirectResponse
+    /**
+     * Mark some notifications as read: the ones the page's filters show.
+     */
+    public function markSomeAsRead(Request $request, GithubClient $github): RedirectResponse
     {
-        $newest = GithubNotification::query()->latest('github_updated_at')->first()?->github_updated_at;
+        $request->validate([
+            'notifications' => ['required', 'array', 'max:'.GithubNotification::LISTED],
+            'notifications.*' => ['integer'],
+        ]);
+
+        /** @var list<string> $threadIds */
+        $threadIds = GithubNotification::query()->whereKey($request->array('notifications'))->where('is_unread', true)->pluck('github_id')->all();
+        ['marked' => $marked, 'problem' => $problem] = $github->markNotificationsAsRead($threadIds);
+
+        GithubNotification::query()->whereIn('github_id', $marked)->update(['is_unread' => false]);
+
+        if ($problem !== null) {
+            $progress = $marked === [] ? '' : sprintf(' %d of %d notifications were marked as read.', count($marked), count($threadIds));
+
+            return back()->with('error', GithubClient::describeFailure($problem).$progress);
+        }
+
+        return back()->with('success', trans_choice('{1} 1 notification marked as read.|[0,*] :count notifications marked as read.', count($marked)));
+    }
+
+    /**
+     * Mark every notification as read, up to the newest one the page listed: more can have arrived since it was loaded.
+     */
+    public function markAllAsRead(Request $request, GithubClient $github): RedirectResponse
+    {
+        $request->validate(['up_to' => ['nullable', 'date']]);
+
+        $newest = $request->date('up_to')?->setTimezone(config('app.timezone'))
+            ?? GithubNotification::query()->latest('github_updated_at')->first()?->github_updated_at;
 
         if ($newest === null) {
             return back();
         }
 
         try {
-            // A second later than the newest one here, so that one is included.
+            // A second later than the newest one the user sees, so that one is included.
             $github->markAllNotificationsAsRead($newest->copy()->addSecond());
         } catch (RequestException|ConnectionException $exception) {
             return back()->with('error', GithubClient::describeFailure($exception));

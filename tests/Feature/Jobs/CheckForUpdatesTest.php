@@ -2,12 +2,14 @@
 
 use App\Jobs\CheckForUpdates;
 use App\Services\AppSettings;
+use App\Services\DownloadedUpdate;
 use App\Services\UpdateChecker;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Mockery\MockInterface;
 
 beforeEach(function () {
     Http::preventStrayRequests();
@@ -100,10 +102,57 @@ it('still announces a release when the desktop shell cannot be asked to download
     Exceptions::assertReported(ConnectionException::class);
 });
 
-it('leaves the check for later while offline', function () {
-    Http::fake(['api.github.com/*' => Http::failedConnection()]);
+it('leaves the check for later while offline or while GitHub refuses', function (PromiseInterface|Closure $answer) {
+    Http::fake(['api.github.com/*' => $answer]);
 
     CheckForUpdates::dispatchSync();
 
     expect(app(UpdateChecker::class)->isDue())->toBeTrue();
+})->with([
+    'offline' => fn () => Http::failedConnection(),
+    'too many requests' => fn () => Http::response(['message' => 'API rate limit exceeded'], 403),
+    'GitHub is down' => fn () => Http::response('Unavailable', 503),
+]);
+
+it('does not look again for a while when nothing has been released', function () {
+    Http::fake(['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);
+
+    CheckForUpdates::dispatchSync();
+
+    expect(app(UpdateChecker::class)->isDue())->toBeFalse();
+});
+
+it('downloads a release again when the download was cut off, without announcing it again', function () {
+    config(['nativephp.updater.enabled' => true]);
+    fakeNewerRelease();
+
+    CheckForUpdates::dispatchSync();
+    $this->travel(UpdateChecker::HOURS_BETWEEN_CHECKS)->hours();
+    CheckForUpdates::dispatchSync();
+
+    expect(Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/api/auto-updater/check-for-updates')))->toHaveCount(2)
+        ->and(Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/api/notification')))->toHaveCount(1);
+});
+
+it('does not pop up about a new release while desktop notifications are off', function () {
+    app(AppSettings::class)->set(AppSettings::NOTIFY_DESKTOP, false);
+    fakeNewerRelease();
+
+    CheckForUpdates::dispatchSync();
+    app(AppSettings::class)->set(AppSettings::NOTIFY_DESKTOP, true);
+    CheckForUpdates::dispatchSync();
+
+    // Turning them on later doesn't bring back the ones that were skipped.
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/notification'));
+});
+
+it('does not announce a release that is already waiting to be installed', function () {
+    config(['nativephp.updater.enabled' => true]);
+    $this->mock(DownloadedUpdate::class, fn (MockInterface $mock) => $mock->shouldReceive('version')->andReturn('0.2.0'));
+    fakeNewerRelease();
+
+    CheckForUpdates::dispatchSync();
+
+    expect(app(UpdateChecker::class)->readyVersion())->toBe('0.2.0');
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/notification'));
 });

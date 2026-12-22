@@ -27,6 +27,7 @@ class ReviewFindingResource extends JsonResource
             'severity' => $this->severity->value,
             'path' => $this->path,
             'line' => $this->line,
+            'head_sha' => $this->commitSha(),
             'title' => $this->title,
             'body' => $this->body,
             'suggestion' => $this->suggestion,

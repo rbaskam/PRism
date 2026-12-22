@@ -3,6 +3,7 @@
 use App\Enums\AiTaskStatus;
 use App\Enums\ClaudeAuthMode;
 use App\Enums\CodeChangeStatus;
+use App\Enums\CommentKind;
 use App\Enums\FindingSeverity;
 use App\Enums\FindingStatus;
 use App\Jobs\MakeCodeChanges;
@@ -11,11 +12,14 @@ use App\Models\CodeQuestion;
 use App\Models\PendingReviewComment;
 use App\Models\PullRequest;
 use App\Models\PullRequestFileView;
+use App\Models\ReplyDraft;
 use App\Models\ReviewFinding;
 use App\Models\ReviewRun;
 use App\Services\AppSettings;
+use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Support\Facades\Queue;
 use Native\Desktop\Facades\Shell;
+use Pest\Browser\Api\AwaitableWebpage;
 use Tests\Browser\Support\FakeGithub;
 
 /**
@@ -102,6 +106,69 @@ function elementDisappears(string $selector): string
 }
 
 /**
+ * JavaScript that tells whether the user can read or click the first element shown that matches the selector: it's
+ * inside the window and nothing covers it.
+ */
+function isInSight(string $selector): string
+{
+    $selector = json_encode($selector);
+
+    return <<<JS
+        () => {
+            const element = [...document.querySelectorAll({$selector})].find((candidate) => candidate.checkVisibility());
+            const { left, top, width, height } = element.getBoundingClientRect();
+
+            return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+        }
+        JS;
+}
+
+/**
+ * Drag across the code of a line in the diff, e.g. to copy it.
+ */
+function dragAcrossCode(AwaitableWebpage $page, string $path, int $line): AwaitableWebpage
+{
+    $code = json_encode("[data-path=\"{$path}\"][data-line=\"{$line}\"] span.whitespace-pre");
+    $page->script(<<<JS
+        () => {
+            const code = document.querySelector({$code});
+
+            window.getSelection().selectAllChildren(code);
+            code.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        }
+        JS);
+
+    return $page;
+}
+
+/**
+ * Hold back what the page sends to be saved or posted, as a slow connection does, until releaseChanges().
+ */
+function holdChanges(AwaitableWebpage $page): void
+{
+    $page->script(<<<'JS'
+        function () {
+            const send = window.fetch;
+            const held = [];
+
+            window.fetch = (url, options) =>
+                (options?.method ?? 'GET') === 'GET' ? send(url, options) : new Promise((resolve) => held.push(() => resolve(send(url, options))));
+            window.__releaseChanges = () => {
+                window.fetch = send;
+                held.forEach((release) => release());
+            };
+        }
+        JS);
+}
+
+function releaseChanges(AwaitableWebpage $page): AwaitableWebpage
+{
+    $page->script('function () { window.__releaseChanges(); }');
+
+    return $page;
+}
+
+/**
  * A file of 12 lines where only lines 2 and 11 changed, so lines 4 to 8 are hidden between its two hunks.
  */
 function withConfigFileChangedInTwoPlaces(FakeGithub $github): void
@@ -131,16 +198,7 @@ function pullRequestWithLongNames(FakeGithub $github): PullRequest
         FakeGithub::pullRequest(101, "Return {$name} when a client is over its limit", [
             ...FakeGithub::requestedFrom('octocat'),
             'headRefName' => 'feature/API-1234_return_a_problem_details_response_with_a_retry_after_header_when_the_limit_is_exceeded',
-            'reviewThreads' => ['nodes' => [[
-                'id' => 'PRRT_1',
-                'isResolved' => false,
-                'isOutdated' => false,
-                'path' => $path,
-                'diffSide' => 'RIGHT',
-                'line' => 2,
-                'originalLine' => 2,
-                'comments' => ['nodes' => [[...FakeGithub::comment('hubot', "Rename {$name}, please."), 'diffHunk' => '']]],
-            ]]],
+            'reviewThreads' => ['nodes' => [FakeGithub::reviewThread($path, 2, FakeGithub::comment('hubot', "Rename {$name}, please."))]],
         ]),
     ]);
     syncFromGithub();
@@ -591,7 +649,8 @@ it('shows code in a finding title as code, never as HTML, and keeps the file nam
         ->assertScript('[...document.querySelectorAll("[data-finding-row] [data-finding-title] code")].map((code) => code.textContent)', ['<b>client</b>', 'RateLimit::handle()'])
         ->assertScript('document.querySelector("[data-finding-row] [data-finding-title]").textContent.trim()', 'Escape <b>client</b> before RateLimit::handle() logs it')
         ->assertNotPresent('[data-finding-row] b')
-        ->assertScript('[...document.querySelectorAll("[data-finding-row] [data-finding-location] > span")].map((part) => part.textContent)', ['app/Http/Middleware', '/RateLimit.php:12'])
+        // The folders are cut short on their own, so the file name and the line stay.
+        ->assertScript('[...document.querySelectorAll("[data-finding-row] [data-finding-location] span:not(:has(span))")].map((part) => part.textContent)', ['app/Http/Middleware/', 'RateLimit.php', ':12'])
         ->assertAttribute('[data-finding-row] [data-finding-location]', 'title', 'app/Http/Middleware/RateLimit.php:12')
         ->assertNoJavaScriptErrors();
 });
@@ -888,9 +947,9 @@ it('charts how the findings changed from one AI review to the next', function ()
     visit("/pull-requests/{$pullRequest->id}?tab=history")
         ->assertSee('Findings after each review')
         ->assertCount('[data-review-trend-column]', 2)
-        ->assertSeeIn('[data-review-trend-readout]', 'Latest review: 3 open (1 new, 2 still present), 2 resolved')
+        ->assertSeeIn('[data-review-trend-readout]', 'Latest review: 1 new, 2 still present, 2 resolved')
         ->keys('[data-review-trend] [role="group"]', 'ArrowLeft')
-        ->assertSeeIn('[data-review-trend-readout]', '4 open (4 new, 0 still present), 0 resolved')
+        ->assertSeeIn('[data-review-trend-readout]', '4 new, 0 still present, 0 resolved')
         ->assertNoJavaScriptErrors();
 });
 
@@ -1174,6 +1233,29 @@ it('keeps a half-written follow-up question while you look something up in anoth
         ->assertNoJavaScriptErrors();
 });
 
+it('leaves a follow-up question you cancelled closed, and keeps its text for when you open it again', function () {
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    CodeQuestion::factory()->for($pullRequest)->create(['prompt' => 'Why sixty?', 'start_line' => 5, 'end_line' => 7]);
+    $followUp = 'internal:role=button[name="Ask a follow-up…"i]';
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=questions");
+    clickOnce($page, 'button:has-text("Lines 5")');
+    clickOnce($page, $followUp)
+        ->fill('textarea[aria-label="Question for Claude"]', 'And per');
+    clickOnce($page, 'internal:role=button[name="Cancel"s]')
+        ->assertNotPresent('textarea[aria-label="Question for Claude"]');
+    clickOnce($page, '[data-sidebar="menu-button"][href$="/repositories"]')
+        ->waitForText('Manage repositories')
+        ->back()
+        ->waitForText('Why sixty?')
+        ->assertNotPresent('textarea[aria-label="Question for Claude"]');
+    clickOnce($page, 'button:has-text("Lines 5")');
+    clickOnce($page, $followUp)
+        ->assertValue('textarea[aria-label="Question for Claude"]', 'And per')
+        ->assertNoJavaScriptErrors();
+});
+
 it('offers one way to try again when the only AI review failed', function () {
     app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
     $pullRequest = PullRequest::firstWhere('number', 101);
@@ -1192,16 +1274,7 @@ it('chooses the same review comments again when you retry a change that failed',
     app(AppSettings::class)->set(AppSettings::ALLOW_CODE_CHANGES, true);
     $this->github->withPullRequests('acme/api', [
         FakeGithub::pullRequest(101, 'Add rate limiting', [
-            'reviewThreads' => ['nodes' => [[
-                'id' => 'PRRT_1',
-                'isResolved' => false,
-                'isOutdated' => false,
-                'path' => 'config/limits.php',
-                'diffSide' => 'RIGHT',
-                'line' => 2,
-                'originalLine' => 2,
-                'comments' => ['nodes' => [[...FakeGithub::comment('hubot', 'Make this configurable.'), 'diffHunk' => '']]],
-            ]]],
+            'reviewThreads' => ['nodes' => [FakeGithub::reviewThread('config/limits.php', 2, FakeGithub::comment('hubot', 'Make this configurable.'))]],
         ]),
     ]);
     syncFromGithub();
@@ -1229,5 +1302,592 @@ it('keeps an address with underscores whole in a link Claude writes', function (
     visit("/pull-requests/{$pullRequest->id}")
         ->assertSee('the package')
         ->assertScript('[...document.querySelectorAll("strong a")].map((link) => link.getAttribute("href"))', ['https://example.com/src/__init__.py'])
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps what you write about the next line while your last comment is still being posted', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $file = 'section[data-file-path="app/Http/Middleware/RateLimit.php"]';
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('// limit requests');
+    holdChanges($page);
+    clickOnce($page, "{$file} [data-line=\"2\"] [data-gutter]");
+    clickOnce($page, 'internal:role=button[name="Comment c"s]')
+        ->fill('textarea[aria-label="Comment"]', 'Limits which requests?');
+    clickOnce($page, "{$file} button[type=\"submit\"]");
+    clickOnce($page, "{$file} [data-line=\"1\"] [data-gutter]")
+        ->assertValue('textarea[aria-label="Comment"]', '')
+        ->fill('textarea[aria-label="Comment"]', 'Declare strict types.');
+
+    releaseChanges($page)
+        ->waitForText('Comment added.')
+        ->waitForText('Limits which requests?')
+        ->assertValue('textarea[aria-label="Comment"]', 'Declare strict types.')
+        ->assertNoJavaScriptErrors();
+    expect($this->github->sent('POST', '/repos/acme/api/pulls/101/comments'))->toHaveCount(1)
+        ->and($this->github->sent('POST', '/repos/acme/api/pulls/101/comments')[0]['line'])->toBe(2);
+});
+
+it('puts a comment back on its line when GitHub refused it after you moved on', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $file = 'section[data-file-path="app/Http/Middleware/RateLimit.php"]';
+    $this->github->refuseNext('/pulls/101/comments', 502);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('// limit requests');
+    holdChanges($page);
+    clickOnce($page, "{$file} [data-line=\"2\"] [data-gutter]");
+    clickOnce($page, 'internal:role=button[name="Comment c"s]')
+        ->fill('textarea[aria-label="Comment"]', 'Limits which requests?');
+    clickOnce($page, "{$file} button[type=\"submit\"]");
+    clickOnce($page, "{$file} [data-line=\"1\"] [data-gutter]")
+        ->assertValue('textarea[aria-label="Comment"]', '');
+
+    releaseChanges($page)
+        ->waitForText('GitHub returned 502')
+        ->assertValue('textarea[aria-label="Comment"]', 'Limits which requests?');
+    clickOnce($page, "{$file} button[type=\"submit\"]")
+        ->waitForText('Comment added.')
+        ->assertNotPresent('textarea[aria-label="Comment"]')
+        ->assertNoJavaScriptErrors();
+    expect(array_column($this->github->sent('POST', '/repos/acme/api/pulls/101/comments'), 'line'))->toBe([2, 2]);
+});
+
+it('leaves you typing where you are when GitHub refuses a comment you sent earlier', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $file = 'section[data-file-path="app/Http/Middleware/RateLimit.php"]';
+    $this->github->refuseNext('/pulls/101/comments', 502);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('// limit requests');
+    holdChanges($page);
+    clickOnce($page, "{$file} [data-line=\"2\"] [data-gutter]");
+    clickOnce($page, 'internal:role=button[name="Comment c"s]')
+        ->fill('textarea[aria-label="Comment"]', 'Limits which requests?');
+    clickOnce($page, "{$file} button[type=\"submit\"]");
+    clickOnce($page, "{$file} [data-line=\"1\"] [data-gutter]")
+        ->assertScript('document.activeElement.getAttribute("aria-label")', 'Comment')
+        ->fill('input[aria-label="Filter files by name"]', 'Rate');
+
+    releaseChanges($page)
+        ->waitForText('GitHub returned 502')
+        ->assertValue('textarea[aria-label="Comment"]', 'Limits which requests?')
+        ->assertScript('document.activeElement.getAttribute("aria-label")', 'Filter files by name')
+        ->assertNoJavaScriptErrors();
+});
+
+it('does not ask you to choose the lines again for a comment that was already on its way', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('// limit requests');
+    holdChanges($page);
+    clickOnce($page, '[data-path="app/Http/Middleware/RateLimit.php"][data-line="2"] [data-gutter]');
+    clickOnce($page, 'internal:role=button[name="Comment c"s]')
+        ->fill('textarea[aria-label="Comment"]', 'Limits which requests?');
+    clickOnce($page, 'section[data-file-path="app/Http/Middleware/RateLimit.php"] button[type="submit"]');
+    $this->github
+        ->withPullRequests('acme/api', [FakeGithub::pullRequest(101, 'Add rate limiting', [
+            ...FakeGithub::requestedFrom('octocat'), 'headRefOid' => 'newhead', 'updatedAt' => '2026-10-03T10:00:00Z',
+        ])])
+        ->withFiles('acme/api', 101, [[
+            'filename' => 'app/Http/Middleware/RateLimit.php', 'status' => 'added', 'sha' => 'newblob', 'patch' => "@@ -0,0 +1,2 @@\n+<?php\n+// limit logins",
+        ]]);
+    clickOnce($page, 'internal:role=button[name="Sync with GitHub"i]')
+        ->waitForText('// limit logins')
+        ->assertDontSee('Select the lines again');
+
+    releaseChanges($page)
+        ->waitForText('Comment added.')
+        ->assertDontSee('Select the lines again')
+        ->assertNoJavaScriptErrors();
+    expect($this->github->sent('POST', '/repos/acme/api/pulls/101/comments')[0]['commit_id'])->toBe('headsha');
+});
+
+it('moves an empty comment box, and one in a file you closed, along with the lines you select', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $this->github->withFiles('acme/api', 101, [
+        ['filename' => 'a.txt', 'status' => 'added', 'patch' => "@@ -0,0 +1,2 @@\n+first of a\n+second of a"],
+        ['filename' => 'b.txt', 'status' => 'added', 'patch' => "@@ -0,0 +1,2 @@\n+first of b\n+second of b"],
+    ]);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('second of b');
+    clickOnce($page, '[data-path="a.txt"][data-line="1"] [data-gutter]');
+    clickOnce($page, 'internal:role=button[name="Comment c"s]')
+        ->assertSeeIn('[data-file-path="a.txt"]', 'line 1');
+    dragAcrossCode($page, 'a.txt', 2)
+        ->assertSeeIn('[data-file-path="a.txt"]', 'line 2')
+        ->fill('textarea[aria-label="Comment"]', 'Say what this is.');
+    clickOnce($page, '[data-file-path="a.txt"] button[aria-expanded="true"]')
+        ->assertNotPresent('textarea[aria-label="Comment"]');
+    dragAcrossCode($page, 'b.txt', 1)
+        ->assertValue('[data-file-path="b.txt"] textarea[aria-label="Comment"]', 'Say what this is.');
+    clickOnce($page, '[data-file-path="b.txt"] button[type="submit"]')
+        ->waitForText('Comment added.')
+        ->assertNoJavaScriptErrors();
+
+    expect($this->github->sent('POST', '/repos/acme/api/pulls/101/comments'))->toHaveCount(1)
+        ->and($this->github->sent('POST', '/repos/acme/api/pulls/101/comments')[0])->path->toBe('b.txt')->line->toBe(1);
+});
+
+it('lets you copy code or go on with the arrow keys while an empty comment box moves along', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    withConfigFileChangedInTwoPlaces($this->github);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $file = 'section[data-file-path="config/limits.php"]';
+    $line = fn (int $number): string => "[data-path=\"config/limits.php\"][data-side=\"RIGHT\"][data-line=\"{$number}\"]";
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('line 12');
+    clickOnce($page, "{$line(1)} [data-gutter]");
+    clickOnce($page, 'internal:role=button[name="Comment c"s]')
+        ->assertScript('document.activeElement.getAttribute("aria-label")', 'Comment');
+    $page->page()->locator("{$line(3)} span.whitespace-pre")->dblclick();
+    $page->assertSeeIn($file, 'Comment on line 3');
+    expect($page->script('getSelection().toString().trim()'))->toBe('3');
+
+    $page->keys(':focus', 'ArrowUp')
+        ->assertSeeIn($file, 'Comment on line 2')
+        ->keys(':focus', 'ArrowUp')
+        ->assertSeeIn($file, 'Comment on line 2 (removed code)')
+        ->keys(':focus', 'c')
+        ->assertScript('document.activeElement.getAttribute("aria-label")', 'Comment')
+        ->assertNoJavaScriptErrors();
+});
+
+it('leaves the comment you wrote in a file you closed alone while you go through the files with j', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $this->github->withFiles('acme/api', 101, array_map(
+        fn (string $path): array => ['filename' => $path, 'status' => 'added', 'patch' => "@@ -0,0 +1 @@\n+line of {$path}"],
+        ['a.txt', 'b.txt', 'c.txt'],
+    ));
+    $pullRequest = PullRequest::firstWhere('number', 101);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('line of c.txt');
+    clickOnce($page, '[data-path="b.txt"][data-line="1"] [data-gutter]');
+    clickOnce($page, 'internal:role=button[name="Comment c"s]')
+        ->fill('textarea[aria-label="Comment"]', 'Say what this is.');
+    clickOnce($page, 'button[title="Side by side"]')
+        ->assertScript('document.activeElement.getAttribute("aria-label")', 'Comment');
+    clickOnce($page, '[data-file-path="b.txt"] button[aria-expanded="true"]');
+    clickOnce($page, 'button[title="Unified"]');
+    clickOnce($page, '[data-path="a.txt"][data-line="1"] span.whitespace-pre')
+        ->keys(':focus', 'j')
+        ->assertAttribute('[data-file-path="b.txt"]', 'aria-current', 'true')
+        ->assertVisible('textarea[aria-label="Comment"]')
+        ->keys(':focus', 'x')
+        ->assertValue('textarea[aria-label="Comment"]', 'Say what this is.')
+        ->assertNoJavaScriptErrors();
+});
+
+it('says what became of a comment after you went on to another page', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('// limit requests');
+    holdChanges($page);
+    clickOnce($page, '[data-path="app/Http/Middleware/RateLimit.php"][data-line="2"] [data-gutter]');
+    clickOnce($page, 'internal:role=button[name="Comment c"s]')
+        ->fill('textarea[aria-label="Comment"]', 'Limits which requests?');
+    clickOnce($page, 'section[data-file-path="app/Http/Middleware/RateLimit.php"] button[type="submit"]');
+    clickOnce($page, '[data-sidebar="menu-button"][href$="/repositories"]')
+        ->waitForText('Manage repositories');
+
+    releaseChanges($page)
+        ->waitForText('Comment added.')
+        ->assertPathIs('/repositories')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps a comment on its line while you scroll with the arrow keys or select code somewhere else to copy it', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('// limit requests');
+    clickOnce($page, '[data-path="app/Http/Middleware/RateLimit.php"][data-line="1"] [data-gutter]');
+    clickOnce($page, 'internal:role=button[name="Comment c"s]')
+        ->fill('textarea[aria-label="Comment"]', 'Say what this does, like');
+    $page->keys('section[data-file-path="app/Http/Middleware/RateLimit.php"] .diff-table', 'ArrowDown');
+    dragAcrossCode($page, 'app/Http/Middleware/RateLimit.php', 2);
+    clickOnce($page, 'section[data-file-path="app/Http/Middleware/RateLimit.php"] button[type="submit"]')
+        ->waitForText('Comment added.')
+        ->assertNoJavaScriptErrors();
+
+    expect($this->github->sent('POST', '/repos/acme/api/pulls/101/comments')[0]['line'])->toBe(1);
+});
+
+it('keeps a half-written reply in the diff when new commits move its line and when you switch to side by side', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $path = 'app/Http/Middleware/RateLimit.php';
+    $question = FakeGithub::comment('hubot', 'Limits which requests?');
+    $reply = "section[data-file-path=\"{$path}\"] textarea[placeholder=\"Write a reply…\"]";
+    $this->github->withPullRequests('acme/api', [FakeGithub::pullRequest(101, 'Add rate limiting', [
+        'reviewThreads' => ['nodes' => [FakeGithub::reviewThread($path, 2, $question)]],
+    ])]);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('Limits which requests?');
+    clickOnce($page, "section[data-file-path=\"{$path}\"] button:has-text(\"Write a reply…\")")
+        ->fill($reply, 'The ones to');
+    $this->github
+        ->withPullRequests('acme/api', [FakeGithub::pullRequest(101, 'Add rate limiting', [
+            'headRefOid' => 'newhead', 'updatedAt' => '2026-10-03T10:00:00Z', 'reviewThreads' => ['nodes' => [FakeGithub::reviewThread($path, 3, $question)]],
+        ])])
+        ->withFiles('acme/api', 101, [[
+            'filename' => $path, 'status' => 'added', 'sha' => 'newblob', 'patch' => "@@ -0,0 +1,3 @@\n+<?php\n+declare(strict_types=1);\n+// limit requests",
+        ]]);
+    clickOnce($page, 'internal:role=button[name="Sync with GitHub"i]')
+        ->waitForText('declare(strict_types=1);')
+        ->assertValue($reply, 'The ones to');
+    clickOnce($page, 'button[title="Side by side"]')
+        ->assertValue($reply, 'The ones to')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps the conversation and a half-written reply on screen when GitHub cannot be reached', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $comment = 'textarea[placeholder="Add a comment to the pull request…"]';
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=conversation")
+        ->waitForText('Should the limit be configurable?')
+        ->fill($comment, 'Yes, because');
+    $this->github->refuseNext('reviewThreads', 403);
+    clickOnce($page, 'internal:role=button[name="Refresh from GitHub"i]')
+        ->waitForText("Couldn't load the conversation from GitHub")
+        ->assertSee('Should the limit be configurable?')
+        ->assertValue($comment, 'Yes, because');
+    clickOnce($page, 'internal:role=button[name="Retry"i]')
+        ->waitForText('Refresh from GitHub')
+        ->assertDontSee("Couldn't load the conversation from GitHub")
+        ->assertValue($comment, 'Yes, because')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps what you wrote while you look something up on another page', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $comment = 'textarea[placeholder="Add a comment to the pull request…"]';
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=conversation")
+        ->waitForText('Should the limit be configurable?')
+        ->fill($comment, 'Yes, because');
+    clickOnce($page, 'internal:role=button[name="Request changes"s]')
+        ->fill('#review-body', 'Add tests for');
+    clickOnce($page, 'internal:role=button[name="Cancel"s]')
+        ->assertNotPresent('#review-body');
+    clickOnce($page, '[data-sidebar="menu-button"][href$="/repositories"]')
+        ->waitForText('Manage repositories')
+        ->back()
+        ->waitForText('Should the limit be configurable?')
+        ->assertNotPresent('[role="dialog"]')
+        ->assertValue($comment, 'Yes, because');
+    clickOnce($page, 'internal:role=button[name="Request changes"s]')
+        ->assertValue('#review-body', 'Add tests for')
+        ->assertNoJavaScriptErrors();
+});
+
+it('says in the dialog why something was refused, in sight in the smallest window', function (Closure $submit, string $reason) {
+    $settings = app(AppSettings::class);
+    $settings->set(AppSettings::ALLOW_POSTING_FINDINGS, true);
+    $settings->set(AppSettings::ALLOW_CODE_CHANGES, true);
+    $settings->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $pullRequest->repository->update(['local_path' => sys_get_temp_dir()]);
+    // Enough findings to choose from to make the dialogs taller than the window.
+    ReviewFinding::factory()->count(8)->for(ReviewRun::factory()->for($pullRequest))->sequence(fn (Sequence $sequence): array => [
+        'pull_request_id' => $pullRequest->id, 'title' => "Finding {$sequence->index}", 'path' => 'app/Http/Middleware/RateLimit.php', 'line' => 2,
+    ])->create();
+    $page = visit("/pull-requests/{$pullRequest->id}")->resize(960, 640);
+
+    $submit($page, $this->github, $pullRequest);
+
+    $page->waitForText($reason)
+        ->assertSeeIn('[role="dialog"] [role="alert"]:visible', $reason)
+        ->assertScript(isInSight('[role="dialog"] [role="alert"]'), true)
+        ->assertScript(isInSight('[role="dialog"] button[type="submit"]'), true)
+        ->assertNoJavaScriptErrors();
+})->with([
+    'your review' => [function (AwaitableWebpage $page, FakeGithub $github) {
+        $github->refuseNext('/pulls/101/reviews', 502);
+        clickOnce($page, 'internal:role=button[name="Comment"s]')->fill('#review-body', 'Add tests, please.');
+        clickOnce($page, '[role="dialog"] button[type="submit"]');
+    }, 'GitHub returned 502'],
+    'a finding you post' => [function (AwaitableWebpage $page, FakeGithub $github) {
+        $github->refuseNext('/pulls/101/comments', 502);
+        clickOnce($page, '[data-finding-row]:has-text("Finding 0") button[title="Post to pull request (p)"]');
+        clickOnce($page, '[role="dialog"] button[type="submit"]');
+    }, 'GitHub returned 502'],
+    'a change you ask Claude for' => [function (AwaitableWebpage $page, FakeGithub $github, PullRequest $pullRequest) {
+        clickOnce($page, 'internal:role=button[name="Fix with Claude"s]')->fill('#fix-instructions', 'Make the limit configurable.');
+        CodeChange::factory()->for($pullRequest)->create(['status' => CodeChangeStatus::Running]);
+        clickOnce($page, '[role="dialog"] button[type="submit"]');
+    }, 'Claude is already working on this pull request.'],
+]);
+
+it('leaves the dialog you opened next alone when what you sent before is done, and shows its message once you close it', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_POSTING_FINDINGS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    [$first, $second] = ReviewFinding::factory()->count(2)->for(ReviewRun::factory()->for($pullRequest))->sequence(
+        ['title' => 'Limit is applied before authentication'],
+        ['title' => 'The limit cannot be changed'],
+    )->create(['pull_request_id' => $pullRequest->id, 'path' => 'app/Http/Middleware/RateLimit.php', 'line' => 2])->all();
+    $post = fn (ReviewFinding $finding): string => "[data-finding-row]:has-text(\"{$finding->title}\") button[title=\"Post to pull request (p)\"]";
+
+    $page = visit("/pull-requests/{$pullRequest->id}")
+        ->assertSee($first->title);
+    // The seconds a message stays go by fifty times as fast.
+    $page->script('() => { const setRealInterval = window.setInterval; window.setInterval = (callback, delay, ...rest) => setRealInterval(callback, delay === 1000 ? 20 : delay, ...rest); }');
+    holdChanges($page);
+    clickOnce($page, $post($first));
+    clickOnce($page, '[role="dialog"] button[type="submit"]');
+    clickOnce($page, 'internal:role=button[name="Cancel"s]')
+        ->assertNotPresent('[role="dialog"]');
+    clickOnce($page, $post($second))
+        ->fill('[role="dialog"] textarea', 'Please make this configurable.');
+
+    releaseChanges($page)
+        ->waitForText('Comment added to the pull request.')
+        ->wait(0.5)
+        ->assertSee('Comment added to the pull request.')
+        ->assertValue('[role="dialog"] textarea', 'Please make this configurable.');
+    clickOnce($page, 'internal:role=button[name="Cancel"s]')
+        ->assertDontSee('Comment added to the pull request.')
+        ->assertNoJavaScriptErrors();
+    expect($first->fresh()->posted_at)->not->toBeNull()
+        ->and($second->fresh()->posted_at)->toBeNull();
+});
+
+it('starts the next review with an empty message, also when the last one was refused at first', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $this->github->refuseNext('/pulls/101/reviews', 502);
+
+    $page = visit("/pull-requests/{$pullRequest->id}");
+    clickOnce($page, 'internal:role=button[name="Request changes"s]')
+        ->fill('#review-body', 'Add tests, please.');
+    clickOnce($page, '[role="dialog"] button[type="submit"]')
+        ->waitForText('GitHub returned 502')
+        ->assertValue('#review-body', 'Add tests, please.');
+    clickOnce($page, '[role="dialog"] button[type="submit"]')
+        ->waitForText('Changes requested.')
+        ->assertNotPresent('[role="dialog"]');
+    clickOnce($page, 'internal:role=button[name="Approve"s]')
+        ->assertValue('#review-body', '')
+        ->assertNoJavaScriptErrors();
+});
+
+it('marks files too short to scroll to one after the other with v', function () {
+    $short = "@@ -0,0 +1 @@\n+one line";
+    $this->github->withFiles('acme/api', 101, [
+        ['filename' => 'a.txt', 'status' => 'added', 'patch' => $short],
+        ['filename' => 'b.txt', 'status' => 'added', 'patch' => $short],
+        ['filename' => 'c.txt', 'status' => 'added', 'patch' => $short],
+    ]);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+
+    $page = visit("/pull-requests/{$pullRequest->id}")
+        ->click('internal:role=tab[name="Files changed"i]')
+        ->waitForText('c.txt');
+    $page->keys('#app', ['j', 'j']);
+    $page->assertAttribute('[data-file-path="b.txt"]', 'aria-current', 'true');
+
+    trackRequests($page);
+    $page->keys('#app', ['v', 'v']);
+    waitForRequests($page);
+
+    $page->assertSee('2 of 3 files viewed')
+        ->assertNoJavaScriptErrors();
+    expect(PullRequestFileView::pluck('path')->sort()->values()->all())->toBe(['b.txt', 'c.txt']);
+});
+
+it('marks the file you are in viewed with v, also when it is too short to scroll to', function (Closure $goToFile) {
+    $short = "@@ -0,0 +1 @@\n+one line";
+    $this->github->withFiles('acme/api', 101, [
+        ['filename' => 'a.txt', 'status' => 'added', 'patch' => $short],
+        ['filename' => 'b.txt', 'status' => 'added', 'patch' => $short],
+        ['filename' => 'c.txt', 'status' => 'added', 'patch' => $short],
+    ]);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('c.txt');
+
+    $goToFile($page);
+    trackRequests($page);
+    $page->keys('#app', 'v');
+    waitForRequests($page);
+
+    $page->assertSee('1 of 3 files viewed')
+        ->assertNoJavaScriptErrors();
+    expect(PullRequestFileView::pluck('path')->all())->toBe(['b.txt']);
+})->with([
+    'after clicking in it' => [fn (AwaitableWebpage $page) => $page->click('[data-path="b.txt"][data-line="1"] span.whitespace-pre')],
+    'after selecting a line in it with the arrow keys' => [fn (AwaitableWebpage $page) => $page->keys('[data-file-path="b.txt"] .diff-table', 'ArrowDown')],
+    'after closing it with the space bar in a page that scrolls' => [fn (AwaitableWebpage $page) => $page->resize(960, 400)->keys('[data-file-path="b.txt"] button[aria-expanded]', ' ')],
+]);
+
+it('keeps what you ask Claude to change as it is while it is being sent, and closes the dialog once it started', function () {
+    Queue::fake([MakeCodeChanges::class]);
+    $settings = app(AppSettings::class);
+    $settings->set(AppSettings::ALLOW_CODE_CHANGES, true);
+    $settings->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $pullRequest->repository->update(['local_path' => sys_get_temp_dir()]);
+    ReviewFinding::factory()->for(ReviewRun::factory()->for($pullRequest))->create(['pull_request_id' => $pullRequest->id, 'title' => 'The limit cannot be changed']);
+
+    $page = visit("/pull-requests/{$pullRequest->id}")
+        ->assertSee('The limit cannot be changed');
+    clickOnce($page, 'internal:role=button[name="Fix with Claude"s]')
+        ->fill('#fix-instructions', 'Make the limit configurable.');
+    holdChanges($page);
+    clickOnce($page, '[role="dialog"] button[type="submit"]')
+        ->assertDisabled('[role="dialog"] [role="checkbox"]')
+        ->assertAttribute('[role="dialog"] [data-target="pull_request_branch"]', 'aria-disabled', 'true');
+    $page->script('() => document.querySelectorAll("[role=dialog] [role=checkbox], [role=dialog] [role=radio], [role=dialog] button.underline-offset-2").forEach((button) => button.click())');
+
+    releaseChanges($page)
+        ->waitForText('Claude is working on the changes')
+        ->assertNotPresent('[role="dialog"]')
+        ->assertNoJavaScriptErrors();
+    expect(CodeChange::sole()->instructions)->toBe('Make the limit configurable.');
+});
+
+it('says that a comment could not be taken out of your review after you closed the dialog', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $comment = PendingReviewComment::factory()->for($pullRequest)->create(['path' => 'app/Http/Middleware/RateLimit.php', 'line' => 2]);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('// limit requests');
+    clickOnce($page, 'internal:role=button[name="Finish your review"i]');
+    holdChanges($page);
+    clickOnce($page, '[role="dialog"] [aria-label="Remove pending comment"]');
+    clickOnce($page, 'internal:role=button[name="Cancel"s]')
+        ->assertNotPresent('[role="dialog"]');
+    $comment->delete();
+
+    releaseChanges($page)
+        ->waitForText('no longer in PRism')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows code in a list Claude writes as code', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewRun::factory()->for($pullRequest)->create(['summary' => <<<'MARKDOWN'
+        1. Reset the window:
+           ```php title="app/RateLimit.php"
+           if ($expired) {
+
+               $this->reset();
+           }
+           ```
+           Then test **that**.
+        2. Rename the class.
+        MARKDOWN]);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertSee('Reset the window:')
+        ->assertScript('[...document.querySelectorAll("ol:has(pre) > li")].map((item) => [...item.childNodes].map((node) => node.textContent))', [
+            ['Reset the window:', "if (\$expired) {\n\n    \$this->reset();\n}", 'Then test ', 'that', '.'],
+            ['Rename the class.'],
+        ])
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps a pending comment in sight when its file is no longer in the pull request, and takes it out of the review', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    PendingReviewComment::factory()->for($pullRequest)->create(['path' => 'config/old-limits.php', 'line' => 2, 'body' => 'Drop this file, please.']);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('Pending comments on files no longer in this pull request')
+        ->assertSeeIn('[data-pending-comment-id]', 'Drop this file, please.');
+    clickOnce($page, 'internal:role=button[name="Finish your review"i]')
+        ->assertSeeIn('[role="dialog"]', 'Drop this file, please.');
+    clickOnce($page, '[role="dialog"] [aria-label="Remove pending comment"]')
+        ->waitForText('Comment removed from your review.')
+        ->assertDontSee('Drop this file, please.')
+        ->assertNoJavaScriptErrors();
+
+    expect(PendingReviewComment::count())->toBe(0);
+});
+
+it('says when a finding you attach was found on an earlier commit', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_POSTING_FINDINGS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewFinding::factory()->for(ReviewRun::factory()->for($pullRequest)->create(['head_sha' => 'olderhead']))->create([
+        'title' => 'Window is never reset', 'path' => 'app/Http/Middleware/RateLimit.php', 'line' => 2,
+    ]);
+
+    $page = visit("/pull-requests/{$pullRequest->id}");
+    clickOnce($page, 'internal:role=button[name="Comment"s]')
+        ->assertSeeIn('[role="dialog"] ul', 'found on an earlier commit')
+        ->assertSeeIn('[role="dialog"]', 'The ones found on an earlier commit are posted on that commit')
+        ->assertNoJavaScriptErrors();
+});
+
+it('brings the whole page up to a commit it first sees in the changed files', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    // Nothing PRism has synced is out of date, so opening the page reads nothing from GitHub.
+    $pullRequest->update(['conversation' => ['threads' => [], 'comments' => [], 'reviews' => []], 'conversation_synced_at' => $pullRequest->github_updated_at]);
+    $this->github->withPullRequests('acme/api', [FakeGithub::pullRequest(101, 'Add rate limiting per client', [
+        'headRefOid' => 'newhead', 'updatedAt' => '2026-10-03T10:00:00Z',
+    ])]);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertSee('Add rate limiting')
+        ->assertDontSee('Add rate limiting per client')
+        ->click('internal:role=tab[name="Files changed"i]')
+        ->waitForText('Add rate limiting per client')
+        ->assertNoJavaScriptErrors();
+
+    expect($pullRequest->fresh())->head_sha->toBe('newhead')->files_head_sha->toBe('newhead');
+});
+
+it('keeps a reply Claude drafted while others comment, until you reply yourself', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $asked = FakeGithub::comment('hubot', 'Should the limit be configurable?');
+    $askedInCode = FakeGithub::comment('hubot', 'Limits which requests?');
+    $onGithub = fn (string $login, string $body): FakeGithub => $this->github->withPullRequests('acme/api', [FakeGithub::pullRequest(101, 'Add rate limiting', [
+        'conversation' => ['nodes' => [$asked, FakeGithub::comment($login, $body)]],
+        'reviewThreads' => ['nodes' => [FakeGithub::reviewThread('app/Http/Middleware/RateLimit.php', 2, $askedInCode, FakeGithub::comment($login, $body))]],
+    ])]);
+    ReplyDraft::factory()->for($pullRequest)->create([
+        'comment_node_id' => $asked['id'], 'comment_type' => CommentKind::Conversation, 'body' => 'Yes, in the config file.',
+    ]);
+    ReplyDraft::factory()->for($pullRequest)->create(['comment_node_id' => $askedInCode['id'], 'body' => 'Only the ones to the API.']);
+
+    $onGithub('hubot', 'Any news?');
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=conversation")
+        ->waitForText('Any news?')
+        ->assertSee('Yes, in the config file.')
+        ->assertSee('Only the ones to the API.');
+
+    $onGithub('octocat', 'It is now.');
+    clickOnce($page, 'internal:role=button[name="Refresh from GitHub"i]')
+        ->waitForText('It is now.')
+        ->assertDontSee('Yes, in the config file.')
+        ->assertDontSee('Only the ones to the API.')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows that a pull request was merged when you refresh it, also without new comments', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=conversation")
+        ->waitForText('Should the limit be configurable?')
+        ->assertDontSee('Merged');
+    $this->github->merge('acme/api', 101);
+    clickOnce($page, 'internal:role=button[name="Refresh from GitHub"i]')
+        ->waitForText('Merged')
         ->assertNoJavaScriptErrors();
 });

@@ -5,6 +5,11 @@ export function cn(...inputs: ClassValue[]) {
     return twMerge(clsx(inputs));
 }
 
+/** Whether a dialog covers the page. */
+export function isDialogOpen(): boolean {
+    return document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]') !== null;
+}
+
 /** A rounded filter chip that takes the accent colour while it's on. Used by every filter row, so they look the same. */
 export function filterChipClass(isActive: boolean): string {
     return cn(

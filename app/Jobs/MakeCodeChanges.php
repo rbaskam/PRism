@@ -104,7 +104,7 @@ class MakeCodeChanges implements ShouldQueue
                 allowedTools: ClaudeCode::EDITING_COMMANDS,
                 timeoutSeconds: ClaudeCode::timeoutBefore($deadline, self::CLAUDE_TIMEOUT),
                 tools: ClaudeCode::EDITING_TOOLS,
-                keepRunning: fn (): bool => ! $this->isCancelled(),
+                keepRunning: fn (): bool => ! $this->isStopped(),
                 repository: $repository,
             );
         } catch (ClaudeStoppedException) {
@@ -112,6 +112,9 @@ class MakeCodeChanges implements ShouldQueue
 
             return;
         }
+
+        // Whatever happens to its work, this is what it cost.
+        $change->update(['cost_usd' => $result->costUsd, 'duration_ms' => $result->durationMs]);
 
         if ($git->hasUncommittedChanges($worktree)) {
             $git->commitAll(
@@ -133,8 +136,8 @@ class MakeCodeChanges implements ShouldQueue
         $diff = $commits === [] ? ['diff' => '', 'files_changed' => 0, 'additions' => 0, 'deletions' => 0] : $git->diffSince($worktree, $base, $head);
         $storedDiff = Str::limit($diff['diff'], self::MAX_STORED_DIFF_BYTES, "\n… diff truncated …");
 
-        // Cancelled just as Claude finished.
-        if ($this->isCancelled()) {
+        // Stopped just as Claude finished.
+        if ($this->isStopped()) {
             if ($commits !== []) {
                 $git->removeWorktree($change->checkout_path, $worktree, $branch);
             }
@@ -152,8 +155,6 @@ class MakeCodeChanges implements ShouldQueue
             'files_changed' => $diff['files_changed'],
             'additions' => $diff['additions'],
             'deletions' => $diff['deletions'],
-            'cost_usd' => $result->costUsd,
-            'duration_ms' => $result->durationMs,
         ]);
 
         $alerts->raise(
@@ -168,9 +169,10 @@ class MakeCodeChanges implements ShouldQueue
     public function failed(?Throwable $exception): void
     {
         $change = $this->codeChange->fresh();
+        $wasStopped = in_array($change?->status, [CodeChangeStatus::Cancelled, CodeChangeStatus::Discarded], true);
 
         // Finished before the queue gave up on the job: the changes, and the worktree they're pushed from, stay.
-        if ($change === null || ! ($change->status->isCancellable() || $change->status === CodeChangeStatus::Cancelled)) {
+        if ($change === null || ! ($wasStopped || $change->status->isCancellable())) {
             return;
         }
 
@@ -179,13 +181,14 @@ class MakeCodeChanges implements ShouldQueue
         }
 
         // The user already stopped it, so there is no failure to report.
-        if ($change->status === CodeChangeStatus::Cancelled) {
+        if ($wasStopped) {
             return;
         }
 
         $change->update([
             'status' => CodeChangeStatus::Failed,
             'error' => ClaudeException::describe($exception),
+            ...ClaudeException::usage($exception),
         ]);
 
         app(Alerts::class)->raise(
@@ -197,9 +200,12 @@ class MakeCodeChanges implements ShouldQueue
         );
     }
 
-    private function isCancelled(): bool
+    /**
+     * Whether the user stopped Claude. They may have removed the stopped change as well by the time this is asked.
+     */
+    private function isStopped(): bool
     {
-        return CodeChange::query()->whereKey($this->codeChange->id)->value('status') === CodeChangeStatus::Cancelled;
+        return CodeChange::query()->whereKey($this->codeChange->id)->value('status') !== CodeChangeStatus::Running;
     }
 
     private function prompt(string $repository): string

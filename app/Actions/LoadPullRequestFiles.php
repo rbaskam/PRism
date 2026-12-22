@@ -12,7 +12,8 @@ use Illuminate\Http\Client\RequestException;
 /**
  * Loads a pull request's changed files from GitHub and works out which ones the user has viewed,
  * combining the app's own records with the viewed state GitHub keeps for the web UI. The files are
- * saved per head commit, so opening the tab again is instant until new commits are pushed.
+ * saved per head commit, so opening the tab again is instant until new commits are pushed. The commit
+ * they are of is saved as the pull request's files_head_sha: GitHub can have a newer one than PRism has synced.
  */
 class LoadPullRequestFiles
 {
@@ -27,11 +28,13 @@ class LoadPullRequestFiles
             ? $pullRequest->files_snapshot
             : null;
         $isNewDiff = $snapshot === null;
+        $headSha = $pullRequest->head_sha;
 
         // A pull request's diff only changes with new commits, so it is fetched once per head commit.
         if ($snapshot === null) {
-            $repository = $pullRequest->repository;
-            $snapshot = ['files' => $this->github->pullRequestFiles($repository->full_name, $pullRequest->number), 'github_viewed_states' => []];
+            $latest = $this->github->pullRequestFiles($pullRequest->repository->full_name, $pullRequest->number);
+            $snapshot = ['files' => $latest['files'], 'github_viewed_states' => []];
+            $headSha = $latest['head_sha'] ?? $headSha;
         }
 
         // Which files are ticked Viewed on github.com can change at any time, so that is read every time; the last
@@ -40,7 +43,7 @@ class LoadPullRequestFiles
 
         if ($isNewDiff || ($latestGithubStates !== null && $latestGithubStates !== $snapshot['github_viewed_states'])) {
             $snapshot['github_viewed_states'] = $latestGithubStates ?? $snapshot['github_viewed_states'];
-            $pullRequest->update(['files_snapshot' => $snapshot, 'files_head_sha' => $pullRequest->head_sha]);
+            $pullRequest->update(['files_snapshot' => $snapshot, 'files_head_sha' => $headSha]);
         }
 
         $views = $pullRequest->fileViews()->get()->keyBy('path');

@@ -7,6 +7,7 @@ import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 import ServerProblemDialog from './components/ServerProblemDialog.vue';
 import { initializeTheme } from './composables/useAppearance';
+import { followDesktopRequests } from './lib/desktop';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
@@ -28,3 +29,5 @@ createInertiaApp({
 
 // This will set light / dark mode on page load...
 initializeTheme();
+
+followDesktopRequests();

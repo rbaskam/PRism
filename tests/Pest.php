@@ -1,5 +1,6 @@
 <?php
 
+use App\Events\PageRequested;
 use App\Jobs\PollNotifications;
 use App\Jobs\SyncGithub;
 use App\Models\GithubAccount;
@@ -178,6 +179,28 @@ function trackedRepository(string $fullName, array $attributes = []): Repository
     [$owner, $name] = explode('/', $fullName);
 
     return Repository::factory()->create(['owner' => $owner, 'name' => $name, 'full_name' => $fullName, ...$attributes]);
+}
+
+/**
+ * Open a page the way the desktop app does: with window.Native, which tells it what happens outside the window.
+ */
+function visitInDesktopApp(string $path): AwaitableWebpage
+{
+    $page = visit('/');
+    $page->page()->context()->addInitScript('window.Native = { on: (event, callback) => ((window.__desktopEvents ??= {})[event] = callback) };');
+
+    return $page->navigate($path);
+}
+
+/**
+ * Click a desktop notification about something at this path of the app. The desktop app then tells the open window to
+ * go there.
+ */
+function clickNotification(AwaitableWebpage $page, string $path): AwaitableWebpage
+{
+    $page->script(sprintf('() => window.__desktopEvents[%s](%s)', json_encode(PageRequested::class), json_encode(new PageRequested($path))));
+
+    return $page;
 }
 
 /**

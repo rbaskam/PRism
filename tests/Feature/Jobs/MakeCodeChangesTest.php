@@ -197,6 +197,24 @@ it('does not offer changes the user cancelled just as Claude finished', function
         ->and(Alert::count())->toBe(0);
 });
 
+it('stays stopped when the user also removed the changes while they were being prepared', function () {
+    onboardedAccount();
+    $change = queuedCodeChange();
+    Process::fake(['*--no-write-fetch-head*' => function () use ($change) {
+        $this->post(route('code-changes.cancel', $change));
+        $this->delete(route('code-changes.destroy', $change));
+
+        return Process::result('');
+    }]);
+    fakeGitAndClaude("abc123\x1ffix: add null check");
+
+    MakeCodeChanges::dispatchSync($change);
+
+    expect($change->fresh())->status->toBe(CodeChangeStatus::Discarded)->commits->toBeNull()
+        ->and(Alert::count())->toBe(0);
+    Process::assertRan(fn (PendingProcess $process): bool => in_array('branch', $process->command, true) && in_array('-D', $process->command, true));
+});
+
 it('does not start Claude for changes cancelled while they waited for the worker', function () {
     $change = queuedCodeChange();
     $change->update(['status' => CodeChangeStatus::Cancelled]);
@@ -207,12 +225,25 @@ it('does not start Claude for changes cancelled while they waited for the worker
     Process::assertNothingRan();
 });
 
-it('leaves cancelled changes alone when the queue gives up on their job', function () {
-    $change = CodeChange::factory()->running()->create(['status' => CodeChangeStatus::Cancelled]);
+it('leaves stopped changes alone when the queue gives up on their job, and removes their worktree', function (CodeChangeStatus $status) {
+    Process::fake();
+    $change = CodeChange::factory()->running()->create(['status' => $status, 'worktree_path' => sys_get_temp_dir()]);
 
     (new MakeCodeChanges($change))->failed(new RuntimeException('Attempted too many times.'));
 
-    expect($change->fresh())->status->toBe(CodeChangeStatus::Cancelled)->error->toBeNull();
+    expect($change->fresh())->status->toBe($status)->error->toBeNull()
+        ->and(Alert::count())->toBe(0);
+    Process::assertRan(fn (PendingProcess $process): bool => in_array('worktree', $process->command, true) && in_array('remove', $process->command, true));
+})->with(['stopped' => CodeChangeStatus::Cancelled, 'stopped and removed' => CodeChangeStatus::Discarded]);
+
+it('keeps what the changes cost when they could not be finished', function () {
+    $change = queuedCodeChange();
+    Process::fake(['*log*--reverse*basesha..headsha*' => Process::result(errorOutput: 'fatal: bad object', exitCode: 128)]);
+    fakeGitAndClaude('');
+
+    expect(fn () => MakeCodeChanges::dispatchSync($change))->toThrow(GitException::class);
+
+    expect($change->fresh())->status->toBe(CodeChangeStatus::Failed)->cost_usd->toBe(0.12)->duration_ms->toBe(60000);
 });
 
 it('keeps finished changes and their worktree when the queue gives up on a job that was already done', function () {

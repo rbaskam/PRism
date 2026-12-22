@@ -6,8 +6,9 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 import type { BreadcrumbItemType, SharedData } from '@/types';
 import { usePage } from '@inertiajs/vue3';
 import { Inbox, Settings } from 'lucide-vue-next';
+import { computed } from 'vue';
 
-withDefaults(
+const props = withDefaults(
     defineProps<{
         breadcrumbs?: BreadcrumbItemType[];
     }>(),
@@ -17,6 +18,11 @@ withDefaults(
 );
 
 const page = usePage<SharedData>();
+
+/** The one that is cut short in a narrow window, usually a repository's name. The others keep their few letters. */
+const longestTitle = computed(() =>
+    props.breadcrumbs.map((item) => item.title).reduce((longest, title) => (title.length > longest.length ? title : longest), ''),
+);
 </script>
 
 <template>
@@ -29,12 +35,12 @@ const page = usePage<SharedData>();
                 <Breadcrumb class="min-w-0">
                     <BreadcrumbList class="flex-nowrap">
                         <template v-for="(item, index) in breadcrumbs" :key="index">
-                            <BreadcrumbItem class="min-w-0">
+                            <BreadcrumbItem :class="item.title === longestTitle ? 'min-w-0' : 'shrink-0'">
                                 <template v-if="index === breadcrumbs.length - 1">
-                                    <BreadcrumbPage class="truncate">{{ item.title }}</BreadcrumbPage>
+                                    <BreadcrumbPage class="truncate" :title="item.title">{{ item.title }}</BreadcrumbPage>
                                 </template>
                                 <template v-else>
-                                    <BreadcrumbLink :href="item.href" class="truncate">
+                                    <BreadcrumbLink :href="item.href" class="truncate" :title="item.title">
                                         {{ item.title }}
                                     </BreadcrumbLink>
                                 </template>

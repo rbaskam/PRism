@@ -110,6 +110,24 @@ it("lets Claude change a fork's branch when its author allows maintainer edits",
     Queue::assertPushed(MakeCodeChanges::class);
 });
 
+it('refuses to change or push the code of a pull request that is done', function (array $state, string $refusal) {
+    Queue::fake([MakeCodeChanges::class, PushCodeChange::class]);
+    onboardedAccount();
+    allowCodeChanges(pushing: true);
+    $pullRequest = PullRequest::factory()->for(Repository::factory()->state(['local_path' => sys_get_temp_dir()]))->create($state);
+    $change = CodeChange::factory()->for($pullRequest)->create();
+
+    $this->post(route('code-changes.push', $change))->assertSessionHas('error', $refusal);
+    $this->post(route('pull-requests.code-changes.store', $pullRequest), ['target' => 'new_pull_request', 'instructions' => 'Rename the helper'])
+        ->assertSessionHasErrors(['target' => $refusal]);
+
+    expect($change->fresh()->status)->toBe(CodeChangeStatus::Ready);
+    Queue::assertNothingPushed();
+})->with([
+    'merged' => [fn (): array => ['state' => 'closed', 'closed_at' => now(), 'merged_at' => now()], 'This pull request is already merged, so changes to it would go nowhere.'],
+    'closed' => [fn (): array => ['state' => 'closed', 'closed_at' => now()], 'This pull request is closed. Reopen it on GitHub to change its code.'],
+]);
+
 it('refuses to push changes that were too big to review in full', function () {
     Queue::fake([PushCodeChange::class]);
     onboardedAccount();

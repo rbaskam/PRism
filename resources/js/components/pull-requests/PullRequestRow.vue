@@ -231,7 +231,7 @@ const hasStatusBadges = computed(
                     <Link
                         data-pull-request-link
                         :href="route('pull-requests.show', { pullRequest: pullRequest.id })"
-                        class="max-w-full truncate rounded-sm text-sm font-medium text-foreground outline-hidden hover:underline focus-visible:underline"
+                        class="line-clamp-2 max-w-full rounded-sm text-sm font-medium wrap-anywhere text-foreground outline-hidden hover:underline focus-visible:underline"
                         :title="pullRequest.title"
                     >
                         {{ pullRequest.title }}

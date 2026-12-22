@@ -62,24 +62,27 @@ class PullRequestFactory extends Factory
     }
 
     /**
-     * Indicate that the connected user was asked to review the pull request directly.
+     * Indicate that the connected user was asked to review the pull request directly, and that a sync saw the request.
      */
     public function awaitingMyReview(): static
     {
         return $this->state(fn (array $attributes) => [
             'is_review_requested_from_me' => true,
             'is_review_requested_directly' => true,
+            'review_requests_handled_until' => now(),
         ]);
     }
 
     /**
-     * Indicate that a team the connected user belongs to was asked to review the pull request.
+     * Indicate that a team the connected user belongs to was asked to review the pull request, and that a sync saw the
+     * request.
      */
     public function awaitingTeamReview(string $team = 'acme/reviewers'): static
     {
         return $this->state(fn (array $attributes) => [
             'is_review_requested_from_me' => true,
             'is_review_requested_directly' => false,
+            'review_requests_handled_until' => now(),
             'requested_via_teams' => [$team],
         ]);
     }

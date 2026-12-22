@@ -8,7 +8,7 @@ import { ChevronRight, ExternalLink as ExternalLinkIcon, Wand2 } from 'lucide-vu
 import { computed } from 'vue';
 import CodeChangeCard from './CodeChangeCard.vue';
 import FixWithClaudeButton from './FixWithClaudeButton.vue';
-import { codeChangeStatusStyles, formatDateTime } from './utils';
+import { codeChangeStatusStyles, excerpt, formatDateTime } from './utils';
 
 /**
  * "Fix with Claude" results: the latest change in full, earlier ones compactly below.
@@ -33,7 +33,7 @@ function describe(change: CodeChange): string {
     const firstLine = text.split('\n').find((line) => line.trim() !== '') ?? '';
 
     if (firstLine) {
-        return firstLine.replace(/^[#>*\-\s]+/, '').slice(0, 140);
+        return excerpt(firstLine.replace(/^[#>*\-\s]+/, ''));
     }
 
     return change.finding_ids.length ? `Fix ${change.finding_ids.length} finding${change.finding_ids.length === 1 ? '' : 's'}` : 'Changes';

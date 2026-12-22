@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use Database\Factories\GithubNotificationFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A GitHub notification thread for the connected user, e.g. a review request or a mention.
@@ -30,6 +32,11 @@ class GithubNotification extends Model
 {
     /** @use HasFactory<GithubNotificationFactory> */
     use HasFactory;
+
+    /**
+     * How many notifications the inbox lists.
+     */
+    public const LISTED = 200;
 
     /**
      * The attributes that are mass assignable.
@@ -70,6 +77,25 @@ class GithubNotification extends Model
     public function pullRequest(): BelongsTo
     {
         return $this->belongsTo(PullRequest::class);
+    }
+
+    /**
+     * Scope the query to the notifications the inbox lists: the latest ones, newest first.
+     *
+     * @param  Builder<GithubNotification>  $query
+     */
+    public function scopeListed(Builder $query): void
+    {
+        $query->orderByDesc('github_updated_at')->orderByDesc('id')->limit(self::LISTED);
+    }
+
+    /**
+     * How many of the notifications the inbox lists are unread. Older ones can't be opened or marked there, so they
+     * don't count.
+     */
+    public static function unreadCount(): int
+    {
+        return DB::query()->fromSub(static::query()->listed(), 'listed')->where('is_unread', true)->count();
     }
 
     /**

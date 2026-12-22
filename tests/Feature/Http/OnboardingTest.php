@@ -1,8 +1,10 @@
 <?php
 
 use App\Enums\AlertType;
+use App\Enums\ClaudeAuthMode;
 use App\Enums\GithubTokenSource;
 use App\Jobs\PollNotifications;
+use App\Jobs\RunPullRequestReview;
 use App\Jobs\SyncGithub;
 use App\Models\Alert;
 use App\Models\GithubAccount;
@@ -12,9 +14,13 @@ use App\Models\PullRequest;
 use App\Models\ReviewRun;
 use App\Services\AppSettings;
 use App\Services\Github\GithubCli;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
 use Mockery\MockInterface;
+use Tests\Browser\Support\FakeGithub;
 
 beforeEach(function () {
     Http::preventStrayRequests();
@@ -32,6 +38,7 @@ it('connects GitHub with a personal access token', function () {
     Http::fake([
         'api.github.com/user' => Http::response(['id' => 42, 'login' => 'octocat', 'name' => 'The Octocat', 'avatar_url' => 'https://avatars.example/octocat'], 200, ['X-OAuth-Scopes' => 'repo, read:org']),
         'api.github.com/user/teams*' => Http::response([['slug' => 'reviewers', 'name' => 'Reviewers', 'organization' => ['login' => 'acme']]]),
+        'api.github.com/search/issues*' => Http::response(['items' => []]),
     ]);
 
     $response = $this->post(route('github.connection.token'), ['token' => ' ghp_abc ']);
@@ -44,6 +51,32 @@ it('connects GitHub with a personal access token', function () {
         ->token_source->toBe(GithubTokenSource::PersonalAccessToken)
         ->scopes->toBe(['repo', 'read:org'])
         ->isMemberOfTeam('acme', 'reviewers')->toBeTrue();
+});
+
+it('suggests the repositories where the user\'s review is requested in the next step', function () {
+    trackedRepository('acme/web');
+    Http::fake([
+        'api.github.com/search/issues*review-requested*' => Http::response(['items' => [
+            ['repository_url' => 'https://api.github.com/repos/acme/api'],
+            ['repository_url' => 'https://api.github.com/repos/acme/web'],
+        ]]),
+        ...githubUserResponses(githubUser(42, 'octocat')),
+    ]);
+
+    $this->followingRedirects()->post(route('github.connection.token'), ['token' => 'ghp_test'])
+        ->assertInertia(fn (Assert $page) => $page->component('onboarding/Repositories')->where('suggested', ['acme/api']));
+});
+
+it('connects GitHub without suggestions when it can\'t be asked for them', function () {
+    Exceptions::fake();
+    Http::fake([
+        'api.github.com/search/issues*' => Http::response(['message' => 'API rate limit exceeded'], 403),
+        ...Arr::except(githubUserResponses(githubUser(42, 'octocat')), 'api.github.com/search/issues*'),
+    ]);
+
+    $this->post(route('github.connection.token'), ['token' => 'ghp_test'])->assertRedirect(route('onboarding.repositories'));
+
+    expect(GithubAccount::sole())->login->toBe('octocat')->untracked_review_requests->toBeNull();
 });
 
 it('rejects a token GitHub does not accept', function () {
@@ -170,6 +203,30 @@ it('forgets the previous account\'s notifications and review requests when a dif
     Queue::assertPushed(SyncGithub::class);
 });
 
+it('starts no AI review of what already awaits a different account when it connects', function () {
+    Http::preventStrayRequests();
+    Queue::fake([RunPullRequestReview::class]);
+    $settings = app(AppSettings::class);
+    $settings->set(AppSettings::AUTO_REVIEW_ON_REQUEST, true);
+    $settings->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    onboardedAccount(['github_id' => 42, 'login' => 'octocat']);
+    $repository = trackedRepository('acme/api', ['synced_at' => now()->subMinutes(5)]);
+    PullRequest::factory()->for($repository)->create(['number' => 1]);
+    Http::fake([
+        ...githubUserResponses(githubUser(7, 'monalisa')),
+        'api.github.com/search/issues*' => Http::response(['items' => []]),
+        'api.github.com/notifications*' => Http::response([]),
+        'api.github.com/graphql' => Http::response(githubOpenPullRequestsResponse([githubPullRequestNode(FakeGithub::requestedFrom('monalisa'))])),
+    ]);
+
+    // The queue is synchronous here, so connecting also runs the sync it starts.
+    $this->post(route('github.connection.token'), ['token' => 'ghp_test'])->assertRedirect(route('settings.github'));
+
+    expect(PullRequest::query()->awaitingMyReview()->count())->toBe(1)
+        ->and($repository->fresh()->synced_at)->not->toBeNull()
+        ->and(ReviewRun::count())->toBe(0);
+});
+
 it('forgets the previous account when a different one connects after it was disconnected', function () {
     Queue::fake([SyncGithub::class, PollNotifications::class]);
     app(AppSettings::class)->set(AppSettings::ONBOARDING_COMPLETED_AT, now()->toIso8601String());
@@ -208,5 +265,6 @@ function githubUserResponses(array $user): array
     return [
         'api.github.com/user' => Http::response(...$user),
         'api.github.com/user/teams*' => Http::response([]),
+        'api.github.com/search/issues*' => Http::response(['items' => []]),
     ];
 }
