@@ -192,7 +192,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Project Rules
 
-- This project contains committed, area-grouped rules in `.ai/rules` when that directory exists, including path-scoped framework guidelines under `.ai/rules/boost`. Before you enter plan mode or create/edit any file, you MUST first: open @.ai/rules/index.md (it maps file globs to rule files), read every rule file whose globs cover the path(s) in scope, and run `grep -rin 'keyword' .ai/rules` to catch what a path match alone misses. Do not write code until you have read and are following every matching rule. If `.ai/rules` does not exist, continue without it.
+- This project can keep committed, area-grouped rules in `.ai/rules`, including path-scoped framework guidelines under `.ai/rules/boost`. If `.ai/rules/index.md` exists, read it before you plan or edit (it maps file globs to rule files), read and follow every rule file whose globs cover the paths in scope, and run `grep -rin 'keyword' .ai/rules` to catch what a path match misses. If it doesn't exist, continue without it.
 
 ## Artisan
 
@@ -221,7 +221,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 # Test Enforcement
 
-- Add or update tests for behavior and logic changes when a test provides meaningful regression coverage.
+- Add or update tests for every behavior or logic change.
 - Pure copy, styling, and layout-only changes do not require new or updated tests.
 - When test coverage applies, run the affected tests and ensure they pass.
 - Test the changed behavior and its important failure modes, but do not add tests beyond them.
@@ -232,13 +232,13 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 # Inertia
 
 - Inertia creates fully client-side rendered SPAs without modern SPA complexity, leveraging existing server-side patterns.
-- Components live in `resources/js/pages` (unless specified in `vite.config.js`). Use `Inertia::render()` for server-side routing instead of Blade views.
-- ALWAYS use `search-docs` tool for version-specific Inertia documentation and updated code examples.
+- Components live in `resources/js/pages` (unless specified in `vite.config.ts`). Use `Inertia::render()` for server-side routing instead of Blade views.
+- Use `search-docs` for version-specific Inertia documentation and code examples, as "Searching Documentation" describes.
 - IMPORTANT: Activate `inertia-vue-development` when working with Inertia Vue client-side patterns.
 
 # Inertia v3
 
-- Use all Inertia features from v1, v2, and v3. Check the documentation before making changes to ensure the correct approach.
+- Inertia v1, v2 and v3 features are all available. Use one when it fits the change, and check the documentation for the correct approach.
 - New v3 features: standalone HTTP requests (`useHttp` hook), optimistic updates with automatic rollback, layout props (`useLayoutProps` hook), instant visits, simplified SSR via `@inertiajs/vite` plugin, custom exception handling for error pages.
 - Carried over from v2: deferred props, infinite scroll, merging props, polling, prefetching, once props, flash data.
 - When using deferred props, add an empty state with a pulsing or animated skeleton.
