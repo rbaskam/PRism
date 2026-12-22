@@ -107,10 +107,10 @@ export function useDraft<T extends object>(key: string, empty: () => T): Draft<T
 }
 
 /**
- * Whether the lock screen is taking the place of the page that's going away. The user comes back to that page, so it
- * should look the way they left it.
+ * Whether the lock screen is showing. The user comes back to the page it takes the place of, so that one should look the
+ * way they left it.
  */
-export function isLocking(): boolean {
+export function isLocked(): boolean {
     return usePage().component === 'Lock';
 }
 
@@ -126,7 +126,7 @@ export function useKeptWhileLocked<T>(key: string, unsaved: () => T | null): T |
 
     reset();
     onBeforeUnmount(() => {
-        if (isLocking()) {
+        if (isLocked()) {
             Object.assign(draft, { unsaved: unsaved() });
         }
     });

@@ -377,7 +377,7 @@ it('forgets a PIN or a key you were typing when it locked itself', function (str
     'a key for Claude' => ['/settings/claude', 'label:has(input[value="api_key"])', '#claude-credential'],
 ]);
 
-it('opens the page of a desktop notification you click while it is locked, and keeps what you were writing', function () {
+it('opens the page of a desktop notification you click while it is locked, and keeps what you were writing and your PIN', function () {
     trackedRepository('acme/api');
     (new FakeGithub)
         ->withPullRequests('acme/api', [FakeGithub::pullRequest(101, 'Add rate limiting', [
@@ -392,8 +392,11 @@ it('opens the page of a desktop notification you click while it is locked, and k
     clickOnce($page, 'internal:role=button[name="Unlock"s]');
     clickOnce($page, 'internal:role=button[name="Request changes"s]')
         ->fill('#review-body', 'Look closely at');
-    clickNotification(comeBackAfterItLocked($page), "{$path}?tab=conversation")
-        ->waitForText('Enter your PIN to continue.')
+    comeBackAfterItLocked($page)->fill('#pin', '24');
+    trackRequests($page);
+    clickNotification($page, "{$path}?tab=conversation");
+    waitForRequests($page);
+    $page->assertValue('#pin', '24')
         ->fill('#pin', '2468');
     clickOnce($page, 'internal:role=button[name="Unlock"s]')
         ->waitForText('Should the limit be configurable?')

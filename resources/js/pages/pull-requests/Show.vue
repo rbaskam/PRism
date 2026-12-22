@@ -25,7 +25,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { isLocking } from '@/composables/useDraft';
+import { isLocked } from '@/composables/useDraft';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type {
     BreadcrumbItem,
@@ -103,7 +103,7 @@ const activeTab = computed({ get: () => view.tab ?? firstTab, set: (tab) => (vie
 
 /** Unlocking the app brings the user back to the tab and dialog they were on. Any other visit starts afresh. */
 onBeforeUnmount(() => {
-    if (!isLocking()) {
+    if (!isLocked()) {
         view.tab = null;
         view.dialog = null;
     }
