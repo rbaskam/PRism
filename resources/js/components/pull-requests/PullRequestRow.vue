@@ -2,6 +2,7 @@
 import ExternalLink from '@/components/ExternalLink.vue';
 import { formatDateTime } from '@/components/pull-request/utils';
 import AttentionBadge from '@/components/pull-requests/AttentionBadge.vue';
+import LabelPill from '@/components/pull-requests/LabelPill.vue';
 import SnoozeMenu from '@/components/pull-requests/SnoozeMenu.vue';
 import UnseenFindingsDot from '@/components/pull-requests/UnseenFindingsDot.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -130,16 +131,7 @@ const updatedAtTitle = computed(() =>
     props.pullRequest.updated_at ? `Updated ${new Date(props.pullRequest.updated_at).toLocaleString()}` : undefined,
 );
 
-/** GitHub sends label colours as hex without the leading "#". */
-function labelColor(color: string | null | undefined): string | null {
-    const hex = (color ?? '').replace(/^#/, '');
-
-    return /^[0-9a-f]{6}$/i.test(hex) ? `#${hex}` : null;
-}
-
-const visibleLabels = computed(() =>
-    props.pullRequest.labels.slice(0, MAX_VISIBLE_LABELS).map((label) => ({ name: label.name, color: labelColor(label.color) })),
-);
+const visibleLabels = computed(() => props.pullRequest.labels.slice(0, MAX_VISIBLE_LABELS));
 const hiddenLabels = computed(() => props.pullRequest.labels.slice(MAX_VISIBLE_LABELS));
 
 /**
@@ -246,18 +238,7 @@ const hasStatusBadges = computed(
                     </Link>
                     <Badge v-if="closedState" :variant="closedState.badge" class="px-1.5 py-0 text-[0.6875rem]">{{ closedState.label }}</Badge>
                     <Badge v-if="pullRequest.is_draft" variant="outline" class="px-1.5 py-0 text-[0.6875rem] text-muted-foreground">Draft</Badge>
-                    <span
-                        v-for="label in visibleLabels"
-                        :key="label.name"
-                        class="inline-flex max-w-40 items-center gap-1 rounded-full border px-1.5 text-[0.6875rem] leading-[1.125rem] text-muted-foreground"
-                        :style="label.color ? { borderColor: `${label.color}80` } : undefined"
-                    >
-                        <span
-                            class="size-2 shrink-0 rounded-full bg-muted-foreground/40"
-                            :style="label.color ? { backgroundColor: label.color } : undefined"
-                        />
-                        <span class="truncate">{{ label.name }}</span>
-                    </span>
+                    <LabelPill v-for="label in visibleLabels" :key="label.name" :label="label" />
                     <span
                         v-if="hiddenLabels.length > 0"
                         class="text-[0.6875rem] text-muted-foreground"

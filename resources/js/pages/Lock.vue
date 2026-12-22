@@ -208,18 +208,18 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
 </script>
 
 <template>
-    <div class="flex min-h-svh flex-col items-center justify-center bg-muted/40 px-4 py-10">
+    <div class="flex min-h-svh flex-col items-center justify-center bg-muted/40 px-4 py-10 short:py-4">
         <Head title="Locked" />
 
         <div class="w-full max-w-sm">
-            <div class="mb-8 flex items-center justify-center gap-2.5">
-                <AppLogoIcon class="size-9" />
+            <div class="mb-8 flex items-center justify-center gap-2.5 short:mb-4">
+                <AppLogoIcon class="size-9 short:size-7" />
                 <span class="font-semibold">{{ page.props.name }}</span>
             </div>
 
-            <div v-if="recovering" class="space-y-6 rounded-xl border bg-background p-6 shadow-xs sm:p-8">
+            <div v-if="recovering" class="space-y-6 rounded-xl border bg-background p-6 shadow-xs sm:p-8 short:space-y-4 short:p-5">
                 <div class="flex flex-col items-center gap-3 text-center">
-                    <div class="flex size-12 items-center justify-center rounded-full bg-muted">
+                    <div class="flex size-12 items-center justify-center rounded-full bg-muted short:hidden">
                         <KeyRound class="size-5" />
                     </div>
                     <div class="space-y-1">
@@ -287,9 +287,9 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                 </Button>
             </div>
 
-            <div v-else class="rounded-xl border bg-background p-6 shadow-xs sm:p-8">
+            <div v-else class="rounded-xl border bg-background p-6 shadow-xs sm:p-8 short:p-5">
                 <div class="flex flex-col items-center gap-3 text-center">
-                    <div class="flex size-12 items-center justify-center rounded-full bg-muted">
+                    <div class="flex size-12 items-center justify-center rounded-full bg-muted short:hidden">
                         <Lock class="size-5" />
                     </div>
                     <div class="space-y-1">
@@ -300,7 +300,7 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                     </div>
                 </div>
 
-                <div v-if="biometrics.enabled" class="space-y-4 mt-6">
+                <div v-if="biometrics.enabled" class="space-y-4 mt-6 short:space-y-3 short:mt-4">
                     <Button type="button" variant="outline" class="h-11 w-full" :disabled="unlockingWithBiometrics" @click="unlockWithBiometrics">
                         <Loader2 v-if="unlockingWithBiometrics" class="animate-spin" />
                         <Fingerprint v-else />
@@ -313,7 +313,7 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                     </div>
                 </div>
 
-                <form class="space-y-4 mt-6" @submit.prevent="unlockWithPin">
+                <form class="space-y-4 mt-6 short:space-y-3 short:mt-4" @submit.prevent="unlockWithPin">
                     <div ref="pinField" class="space-y-2">
                         <Label for="pin" class="sr-only">PIN</Label>
                         <Input
@@ -346,7 +346,7 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                             :key="digit"
                             type="button"
                             variant="secondary"
-                            class="h-12 text-lg font-medium"
+                            class="h-12 text-lg font-medium short:h-10"
                             tabindex="-1"
                             :disabled="isLockedOut"
                             @mousedown.prevent
@@ -358,7 +358,7 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                         <Button
                             type="button"
                             variant="secondary"
-                            class="h-12 text-lg font-medium"
+                            class="h-12 text-lg font-medium short:h-10"
                             tabindex="-1"
                             :disabled="isLockedOut"
                             @mousedown.prevent
@@ -369,7 +369,7 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                         <Button
                             type="button"
                             variant="ghost"
-                            class="h-12"
+                            class="h-12 short:h-10"
                             tabindex="-1"
                             :disabled="isLockedOut || form.pin === ''"
                             @mousedown.prevent
@@ -386,7 +386,7 @@ onBeforeUnmount(() => clearInterval(countdownTimer));
                     </Button>
                 </form>
 
-                <div class="mt-4 text-center">
+                <div class="mt-4 text-center short:mt-1">
                     <Button type="button" variant="link" size="sm" @click="showRecovery">Forgot your PIN?</Button>
                 </div>
             </div>

@@ -400,14 +400,10 @@ function saveCliPath(): void {
             </div>
 
             <div class="space-y-6">
-                <HeadingSmall title="Local code folder" description="Where you keep your clones of these repositories." />
-
-                <p class="text-sm text-muted-foreground">
-                    Point {{ page.props.name }} at the folder where you keep your clones (for example
-                    <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">~/Sites</code>). It finds checkouts of your tracked repositories, so
-                    Claude can read the code at the pull request's exact commit and, if you allow it, make fixes in a separate worktree. Your own
-                    checkouts and branches are never changed.
-                </p>
+                <HeadingSmall
+                    title="Local code folder"
+                    description="Choose the folder where you keep your clones. Claude can then read the code at a pull request's exact commit and, if you allow it, make fixes in a separate worktree. Your own checkouts and branches are never changed."
+                />
 
                 <form class="grid gap-2" @submit.prevent="scanCodeFolder">
                     <Label for="local-code-folder">Folder</Label>
@@ -415,7 +411,7 @@ function saveCliPath(): void {
                         <Input
                             id="local-code-folder"
                             v-model="codeFolder"
-                            class="font-mono"
+                            class="h-9 font-mono"
                             spellcheck="false"
                             autocomplete="off"
                             placeholder="/Users/you/Sites"
@@ -505,9 +501,7 @@ function saveCliPath(): void {
                             </div>
                             <div v-if="repository.counts" class="flex items-center gap-1.5">
                                 <Badge variant="muted">{{ repository.counts.open }} open</Badge>
-                                <Badge :variant="repository.counts.awaiting ? 'danger' : 'muted'">
-                                    {{ repository.counts.awaiting }} awaiting you
-                                </Badge>
+                                <Badge v-if="repository.counts.awaiting > 0" variant="danger"> {{ repository.counts.awaiting }} awaiting you </Badge>
                             </div>
                             <Button
                                 variant="ghost"

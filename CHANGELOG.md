@@ -10,6 +10,20 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Changed
+
+- GitHub labels look the same on a pull request as they do in lists.
+- Settings → GitHub only shows how many pull requests await you when there are some, and explains the local code folder once.
+- The sidebar fades out at the bottom when there is more to scroll to.
+
+### Fixed
+
+- The lock screen fits in the smallest window, so **Unlock** and **Forgot your PIN?** are always in sight.
+- A closed review thread shows a space between the author's name and their comment.
+- An open question to Claude no longer shows the question twice.
+- Charts next to each other on the Stats page line up.
+- The title and **Mark all as read** no longer crowd each other in the notifications panel.
+
 ## [0.35.0] - 2026-12-22
 
 ### Added

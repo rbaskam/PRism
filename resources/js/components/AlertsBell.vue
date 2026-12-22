@@ -115,9 +115,9 @@ async function openAlert(alert: AppAlert): Promise<void> {
 
         <SheetContent side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-md">
             <SheetHeader class="space-y-0 flex-row items-center justify-between gap-2 border-b py-3 pr-12 pl-4 text-left">
-                <div class="space-y-0.5">
+                <div class="space-y-0.5 min-w-0">
                     <SheetTitle>Notifications</SheetTitle>
-                    <SheetDescription class="text-xs">Everything {{ page.props.name }} alerted you about in the last 30 days.</SheetDescription>
+                    <SheetDescription class="text-xs">From the last 30 days</SheetDescription>
                 </div>
                 <Button variant="ghost" size="sm" class="shrink-0" :disabled="unread === 0" @click="markAllAsRead">
                     <CheckCheck />

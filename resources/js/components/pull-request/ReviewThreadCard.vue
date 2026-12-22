@@ -91,9 +91,9 @@ function resolve(): void {
                 <button type="button" class="flex min-w-0 grow basis-48 items-center gap-2 text-left">
                     <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-90': open }" />
                     <span class="shrink-0 font-mono text-xs text-muted-foreground">{{ thread.line ? `Line ${thread.line}` : 'File' }}</span>
-                    <span v-if="!open && firstComment" class="min-w-0 truncate text-xs">
-                        <span class="font-medium">{{ firstComment.author_login }}:</span>
-                        <span class="text-muted-foreground"> {{ excerpt }}</span>
+                    <span v-if="!open && firstComment" class="min-w-0 truncate text-xs text-muted-foreground">
+                        <span class="font-medium text-foreground">{{ firstComment.author_login }}</span>
+                        {{ excerpt }}
                     </span>
                 </button>
             </CollapsibleTrigger>

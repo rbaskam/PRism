@@ -166,7 +166,7 @@ function destroy(): void {
                 <span v-else class="shrink-0 text-xs font-medium">
                     Claude on {{ formatLineRange(root.start_line, root.end_line) }}{{ root.side === 'LEFT' ? ' (removed)' : '' }}
                 </span>
-                <span v-if="!open || showLocation" class="min-w-0 truncate text-xs text-muted-foreground">— {{ root.prompt }}</span>
+                <span v-if="!open" class="min-w-0 truncate text-xs text-muted-foreground">{{ root.prompt }}</span>
             </button>
 
             <div class="ml-auto flex shrink-0 items-center gap-1.5">
