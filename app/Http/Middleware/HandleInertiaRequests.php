@@ -72,7 +72,7 @@ class HandleInertiaRequests extends Middleware
 
         return [
             ...$shared,
-            'github' => fn (): ?array => GithubAccount::current()?->only(['login', 'name', 'avatar_url']),
+            'github' => fn (): ?array => $this->github(),
             'claude' => fn (): array => ['configured' => app(AppSettings::class)->isClaudeConfigured()],
             'appVersion' => fn (): string => app(UpdateChecker::class)->currentVersion(),
             'update' => fn (): ?array => app(UpdateChecker::class)->updateIsAvailable() ? app(UpdateChecker::class)->latestRelease() : null,
@@ -82,6 +82,23 @@ class HandleInertiaRequests extends Middleware
             'claudeActivity' => fn (): array => app(ClaudeActivity::class)->summary(),
             'recentPullRequests' => fn (): array => $this->recentPullRequests(),
             'recentlyAddedPullRequests' => fn (): array => $this->recentlyAddedPullRequests(),
+        ];
+    }
+
+    /**
+     * The connected account, and whether GitHub stopped accepting its token.
+     *
+     * @return array{login: string, name: string|null, avatar_url: string|null, needs_reconnect: bool}|null
+     */
+    private function github(): ?array
+    {
+        $account = GithubAccount::current();
+
+        return $account === null ? null : [
+            'login' => $account->login,
+            'name' => $account->name,
+            'avatar_url' => $account->avatar_url,
+            'needs_reconnect' => $account->token_rejected_at !== null,
         ];
     }
 

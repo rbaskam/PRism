@@ -31,6 +31,8 @@ class PullRequestReviewController extends Controller
                         && blank($request->input('finding_ids'))
                         && ! $pullRequest->pendingReviewComments()->exists())),
             ],
+            // The commit on the page when the user reviewed it: newer ones may have been synced or pushed since.
+            'head_sha' => ['nullable', 'string', 'max:64'],
             'finding_ids' => ['nullable', 'array'],
             'finding_ids.*' => ['integer', Rule::exists('review_findings', 'id')->where('pull_request_id', $pullRequest->id)],
         ]);
@@ -58,7 +60,7 @@ class PullRequestReviewController extends Controller
         }
 
         try {
-            $submit->handle($pullRequest, $event, $validated['body'] ?? null, $pullRequest->findings()->whereKey($findingIds)->get(), $pendingComments);
+            $submit->handle($pullRequest, $event, $validated['body'] ?? null, $pullRequest->findings()->whereKey($findingIds)->get(), $pendingComments, $validated['head_sha'] ?? null);
         } catch (RequestException|ConnectionException $exception) {
             return back()->with('error', GithubClient::describeFailure($exception));
         }

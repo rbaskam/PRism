@@ -303,16 +303,11 @@ function markAllAsRead(): void {
                 <li
                     v-for="notification in visibleNotifications"
                     :key="notification.id"
-                    :class="
-                        cn(
-                            'group flex items-center gap-1 pr-2 transition-colors hover:bg-muted/50',
-                            isUnread(notification) && 'bg-sky-50/40 dark:bg-sky-500/4',
-                        )
-                    "
+                    :class="cn('group relative flex items-center transition-colors hover:bg-muted/50', isUnread(notification) && 'bg-primary/5')"
                 >
                     <button
                         type="button"
-                        class="flex min-w-0 flex-1 items-start gap-3 py-3 pr-2 pl-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-inset"
+                        class="flex min-w-0 flex-1 items-start gap-3 py-3 pr-4 pl-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-inset"
                         @click="open(notification)"
                     >
                         <span :class="cn('mt-1.5 size-2 shrink-0 rounded-full', isUnread(notification) ? 'bg-primary' : 'bg-transparent')">
@@ -338,13 +333,16 @@ function markAllAsRead(): void {
                             v-if="notification.updated_at"
                             :datetime="notification.updated_at"
                             :title="new Date(notification.updated_at).toLocaleString()"
-                            class="shrink-0 pt-0.5 text-xs text-muted-foreground"
+                            class="min-w-18 shrink-0 pt-0.5 text-right text-xs text-muted-foreground group-focus-within:opacity-0 group-hover:opacity-0"
                         >
                             {{ timeAgo(notification.updated_at) }}
                         </time>
                     </button>
 
-                    <div class="flex shrink-0 items-center gap-0.5 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                    <!-- In place of the time while the row is hovered or focused. -->
+                    <div
+                        class="absolute inset-y-0 right-2 flex items-center gap-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+                    >
                         <Button
                             v-if="isUnread(notification)"
                             variant="ghost"

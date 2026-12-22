@@ -287,3 +287,23 @@ it('leaves time to prepare and remove the worktree around the longest review', f
     expect(Git::PREPARE_WORKTREE_TIMEOUT + ClaudeCode::MINIMUM_TIMEOUT_SECONDS + Git::REMOVE_WORKTREE_TIMEOUT + RunPullRequestReview::SAVING_SECONDS)
         ->toBeLessThanOrEqual($job->timeout);
 });
+
+it('records whether the linked checkout could be used', function (?string $localPath, string $fetchedSha, bool $failed) {
+    GithubAccount::factory()->create(['token' => 'ghp_test']);
+    connectClaude();
+    $pullRequest = PullRequest::factory()->for(trackedRepository('acme/app', ['local_path' => $localPath]))->create(['number' => 7]);
+    $run = ReviewRun::factory()->queued()->for($pullRequest)->create(['head_sha' => 'abc123']);
+    Process::fake([
+        '*rev-parse*refs/prism/pr-7*' => Process::result($fetchedSha),
+        '*--output-format*' => Process::result(claudeOutput(['summary' => 's', 'verdict' => 'approve', 'findings' => [], 'previous_findings' => []])),
+        '*' => Process::result(''),
+    ]);
+
+    RunPullRequestReview::dispatchSync($run);
+
+    expect($run->fresh())->status->toBe(AiTaskStatus::Completed)->checkout_failed->toBe($failed);
+})->with([
+    'used' => [sys_get_temp_dir(), 'abc123', false],
+    'new commits were pushed while it waited' => [sys_get_temp_dir(), 'newersha', true],
+    'none is linked' => [null, 'abc123', false],
+]);

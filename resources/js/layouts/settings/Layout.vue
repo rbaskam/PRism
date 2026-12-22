@@ -24,7 +24,7 @@ function isActive(item: NavItem): boolean {
 </script>
 
 <template>
-    <div class="px-4 py-6">
+    <div class="p-4 md:p-6">
         <Heading title="Settings" description="Connections, the AI review prompt and what the app may write to GitHub" />
 
         <div class="flex flex-col lg:flex-row lg:gap-12">

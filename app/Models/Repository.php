@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ReviewAttention;
 use App\Enums\ReviewState;
+use Closure;
 use Database\Factories\RepositoryFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -29,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property-read int|null $open_pull_requests_count
  * @property-read int|null $awaiting_my_review_count
  * @property-read int|null $approved_by_me_count
+ * @property-read int|null $changes_requested_by_me_count
  */
 class Repository extends Model
 {
@@ -127,13 +129,16 @@ class Repository extends Model
      */
     public function scopeWithPullRequestCounts(Builder $query): void
     {
+        $reviewedByMe = fn (ReviewState $state): Closure => fn (Builder $query) => $query
+            ->where('is_review_requested_from_me', false)
+            ->where('my_review_state', $state)
+            ->doesntHave('pendingReviewComments');
+
         $query->withCount([
             'openPullRequests as open_pull_requests_count',
             'pullRequestsAwaitingMyReview as awaiting_my_review_count',
-            'openPullRequests as approved_by_me_count' => fn (Builder $query) => $query
-                ->where('is_review_requested_from_me', false)
-                ->where('my_review_state', ReviewState::Approved)
-                ->doesntHave('pendingReviewComments'),
+            'openPullRequests as approved_by_me_count' => $reviewedByMe(ReviewState::Approved),
+            'openPullRequests as changes_requested_by_me_count' => $reviewedByMe(ReviewState::ChangesRequested),
         ]);
     }
 
@@ -148,6 +153,7 @@ class Repository extends Model
             'open' => (int) $this->open_pull_requests_count,
             ReviewAttention::AwaitingMyReview->value => (int) $this->awaiting_my_review_count,
             ReviewAttention::Approved->value => (int) $this->approved_by_me_count,
+            ReviewAttention::ChangesRequested->value => (int) $this->changes_requested_by_me_count,
         ];
     }
 }

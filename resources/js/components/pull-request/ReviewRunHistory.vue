@@ -48,6 +48,7 @@ defineProps<{
                     <span v-if="run.duration_ms != null" class="tabular-nums">{{ formatDuration(run.duration_ms) }}</span>
                     <span v-if="run.model" class="font-mono">{{ run.model }}</span>
                     <span v-if="run.head_sha" class="font-mono" title="Commit that was reviewed">{{ shortSha(run.head_sha) }}</span>
+                    <span v-if="run.checkout_failed" title="PRism couldn't prepare your local checkout for this review">From the diff alone</span>
                 </div>
 
                 <MarkdownText v-if="run.summary" :text="run.summary" />

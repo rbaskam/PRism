@@ -123,8 +123,8 @@ const otherReviewers = computed(() => requestedReviewers.value.filter((reviewer)
 
 <template>
     <header class="flex flex-col gap-3">
-        <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-            <div class="space-y-2 min-w-0 grow basis-96">
+        <div class="flex items-start justify-between gap-6">
+            <div class="space-y-2 min-w-0 grow">
                 <div class="flex flex-wrap items-center gap-1.5">
                     <Badge :variant="attention.badge">
                         <span class="size-1.5 rounded-full" :class="attention.dot" />
@@ -195,23 +195,14 @@ const otherReviewers = computed(() => requestedReviewers.value.filter((reviewer)
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-                <Button variant="outline" size="sm" as-child>
+            <div class="flex shrink-0 items-center gap-2">
+                <SnoozeMenu :pull-request="pullRequest" :visit-options="pageVisit()" />
+                <Button variant="outline" size="icon" class="size-8" title="Open on GitHub" as-child>
                     <ExternalLink :href="pullRequest.html_url">
                         <ExternalLinkIcon />
-                        Open on GitHub
+                        <span class="sr-only">Open on GitHub</span>
                     </ExternalLink>
                 </Button>
-                <RunReviewButton
-                    :pull-request-id="pullRequest.id"
-                    :review-prompt="reviewPrompt"
-                    :can-run-review="permissions.can_run_review"
-                    :has-runs="hasRuns"
-                    :is-running="isReviewRunning"
-                    :repository="pullRequest.repository"
-                    :variant="isReviewNeeded ? 'default' : 'outline'"
-                />
-                <FixWithClaudeButton :permissions="permissions" :is-working="isChangingCode" @click="emit('fix')" />
             </div>
         </div>
 
@@ -247,7 +238,8 @@ const otherReviewers = computed(() => requestedReviewers.value.filter((reviewer)
                 </span>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <!-- Tight enough to stay on one line in the smallest window. -->
+            <div class="flex flex-wrap items-center gap-1.5 [&_button]:px-2.5" data-pull-request-actions>
                 <Tooltip :disabled="permissions.can_approve">
                     <TooltipTrigger as-child>
                         <span class="inline-flex" :tabindex="permissions.can_approve ? undefined : 0">
@@ -286,7 +278,16 @@ const otherReviewers = computed(() => requestedReviewers.value.filter((reviewer)
                     <MessageSquare />
                     Comment
                 </Button>
-                <SnoozeMenu :pull-request="pullRequest" :visit-options="pageVisit()" />
+                <RunReviewButton
+                    :pull-request-id="pullRequest.id"
+                    :review-prompt="reviewPrompt"
+                    :can-run-review="permissions.can_run_review"
+                    :has-runs="hasRuns"
+                    :is-running="isReviewRunning"
+                    :repository="pullRequest.repository"
+                    :variant="isReviewNeeded ? 'default' : 'outline'"
+                />
+                <FixWithClaudeButton :permissions="permissions" :is-working="isChangingCode" @click="emit('fix')" />
             </div>
         </div>
 

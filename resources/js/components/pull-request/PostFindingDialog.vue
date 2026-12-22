@@ -105,7 +105,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     <p class="text-xs text-muted-foreground">Markdown is supported. Press ⌘/Ctrl + Enter to post.</p>
                 </div>
 
-                <DialogFooter class="gap-2">
+                <DialogFooter pinned class="gap-2">
                     <Button type="button" variant="outline" @click="open = false">Cancel</Button>
                     <Button type="submit" :disabled="form.processing || !form.body.trim()">
                         <Loader2 v-if="form.processing" class="animate-spin" />

@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import type { Repository, RepositoryReviewPrompt } from '@/types';
 import { Link, useForm } from '@inertiajs/vue3';
-import { Loader2, RotateCcw } from 'lucide-vue-next';
+import { Check, Loader2, RotateCcw } from 'lucide-vue-next';
 import { computed, nextTick, ref, watch } from 'vue';
 
 /**
@@ -144,7 +144,8 @@ function handleKeydown(event: KeyboardEvent): void {
 
                 <div class="space-y-2">
                     <p class="text-sm font-medium">
-                        Placeholders <span class="font-normal text-muted-foreground">· click to insert at the cursor</span>
+                        Placeholders
+                        <span class="font-normal text-muted-foreground">· click to insert at the cursor; a tick marks the ones your prompt uses</span>
                     </p>
                     <div class="grid gap-1.5 sm:grid-cols-2">
                         <button
@@ -161,11 +162,17 @@ function handleKeydown(event: KeyboardEvent): void {
                         >
                             <code class="shrink-0 font-mono font-medium">{{ placeholder }}</code>
                             <span class="truncate text-muted-foreground">{{ description }}</span>
+                            <Check
+                                v-if="form.review_prompt.includes(placeholder)"
+                                class="ml-auto size-3.5 shrink-0 text-primary"
+                                aria-label="In your prompt"
+                                role="img"
+                            />
                         </button>
                     </div>
                 </div>
 
-                <DialogFooter class="flex-wrap gap-2 sm:justify-between">
+                <DialogFooter pinned class="flex-wrap gap-2 sm:justify-between">
                     <Button
                         v-if="hasCustomPrompt"
                         type="button"

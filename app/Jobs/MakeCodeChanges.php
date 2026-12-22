@@ -9,6 +9,7 @@ use App\Models\GithubAccount;
 use App\Models\ReviewFinding;
 use App\Services\Alerts;
 use App\Services\Claude\ClaudeCode;
+use App\Services\Claude\ClaudeStoppedException;
 use App\Services\Git\Git;
 use App\Services\Git\PullRequestCheckout;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -18,7 +19,7 @@ use Throwable;
 
 /**
  * Lets Claude change a pull request's code in a worktree and commit the result locally.
- * Nothing is pushed until the user has looked at the diff and approved it.
+ * Nothing is pushed until the user has looked at the diff and approved it. Stops Claude as soon as the user cancels.
  */
 class MakeCodeChanges implements ShouldQueue
 {
@@ -56,6 +57,12 @@ class MakeCodeChanges implements ShouldQueue
     public function handle(ClaudeCode $claude, Git $git, Alerts $alerts): void
     {
         $change = $this->codeChange;
+
+        // Cancelled while it waited for the worker.
+        if ($change->status !== CodeChangeStatus::Queued) {
+            return;
+        }
+
         $pullRequest = $change->pullRequest->load('repository');
         $repository = $pullRequest->repository->full_name;
         $account = GithubAccount::current() ?? throw new \RuntimeException('Connect GitHub before asking Claude to change code.');
@@ -79,24 +86,31 @@ class MakeCodeChanges implements ShouldQueue
         );
         $change->update(['worktree_path' => $worktree, 'branch' => $branch, 'base_sha' => $base]);
 
-        $result = $claude->run(
-            prompt: $this->prompt($repository),
-            jsonSchema: [
-                'type' => 'object',
-                'properties' => [
-                    'summary' => ['type' => 'string', 'description' => 'What you changed and why, in GitHub markdown.'],
-                    'commit_message' => ['type' => 'string', 'description' => 'A conventional commit message for any changes left uncommitted.'],
+        try {
+            $result = $claude->run(
+                prompt: $this->prompt($repository),
+                jsonSchema: [
+                    'type' => 'object',
+                    'properties' => [
+                        'summary' => ['type' => 'string', 'description' => 'What you changed and why, in GitHub markdown.'],
+                        'commit_message' => ['type' => 'string', 'description' => 'A conventional commit message for any changes left uncommitted.'],
+                    ],
+                    'required' => ['summary', 'commit_message'],
                 ],
-                'required' => ['summary', 'commit_message'],
-            ],
-            systemPrompt: 'You are changing code in a git worktree of a pull request for the developer who owns it. Edit files and make local commits only. Never push, never change git remotes or configuration, and never touch files outside the working directory.',
-            workingDirectory: $worktree,
-            githubToken: $account->token,
-            allowedTools: ClaudeCode::EDITING_COMMANDS,
-            timeoutSeconds: ClaudeCode::timeoutBefore($deadline, self::CLAUDE_TIMEOUT),
-            tools: ClaudeCode::EDITING_TOOLS,
-            repository: $repository,
-        );
+                systemPrompt: 'You are changing code in a git worktree of a pull request for the developer who owns it. Edit files and make local commits only. Never push, never change git remotes or configuration, and never touch files outside the working directory.',
+                workingDirectory: $worktree,
+                githubToken: $account->token,
+                allowedTools: ClaudeCode::EDITING_COMMANDS,
+                timeoutSeconds: ClaudeCode::timeoutBefore($deadline, self::CLAUDE_TIMEOUT),
+                tools: ClaudeCode::EDITING_TOOLS,
+                keepRunning: fn (): bool => ! $this->isCancelled(),
+                repository: $repository,
+            );
+        } catch (ClaudeStoppedException) {
+            $git->removeWorktree($change->checkout_path, $worktree, $branch);
+
+            return;
+        }
 
         if ($git->hasUncommittedChanges($worktree)) {
             $git->commitAll(
@@ -117,6 +131,15 @@ class MakeCodeChanges implements ShouldQueue
 
         $diff = $commits === [] ? ['diff' => '', 'files_changed' => 0, 'additions' => 0, 'deletions' => 0] : $git->diffSince($worktree, $base, $head);
         $storedDiff = Str::limit($diff['diff'], self::MAX_STORED_DIFF_BYTES, "\n… diff truncated …");
+
+        // Cancelled just as Claude finished.
+        if ($this->isCancelled()) {
+            if ($commits !== []) {
+                $git->removeWorktree($change->checkout_path, $worktree, $branch);
+            }
+
+            return;
+        }
 
         $change->update([
             'status' => $commits === [] ? CodeChangeStatus::NoChanges : CodeChangeStatus::Ready,
@@ -149,10 +172,20 @@ class MakeCodeChanges implements ShouldQueue
             rescue(fn () => app(Git::class)->removeWorktree($change->checkout_path, $change->worktree_path, $change->branch), report: false);
         }
 
+        // The user already stopped it, so there is no failure to report.
+        if ($change->status === CodeChangeStatus::Cancelled) {
+            return;
+        }
+
         $change->update([
             'status' => CodeChangeStatus::Failed,
             'error' => $exception?->getMessage() ?? 'Claude stopped unexpectedly.',
         ]);
+    }
+
+    private function isCancelled(): bool
+    {
+        return CodeChange::query()->whereKey($this->codeChange->id)->value('status') === CodeChangeStatus::Cancelled;
     }
 
     private function prompt(string $repository): string

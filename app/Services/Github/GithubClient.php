@@ -448,14 +448,19 @@ class GithubClient
 
     /**
      * Submit a review, optionally with inline comments on lines in the diff. Comments are on the new version (RIGHT)
-     * unless they say otherwise.
+     * unless they say otherwise. Pass the commit the user looked at: GitHub otherwise takes the review as one of the
+     * latest commit, which may have been pushed since.
      *
      * @param  list<array{path: string, line: int, body: string, side?: string, start_line?: int, start_side?: string}>  $comments
      * @return array<string, mixed>
      */
-    public function submitReview(string $repository, int $number, SubmitReviewEvent $event, ?string $body, array $comments = []): array
+    public function submitReview(string $repository, int $number, SubmitReviewEvent $event, ?string $body, array $comments = [], ?string $commitSha = null): array
     {
         $payload = ['event' => $event->value];
+
+        if ($commitSha !== null) {
+            $payload['commit_id'] = $commitSha;
+        }
 
         if (filled($body)) {
             $payload['body'] = $body;

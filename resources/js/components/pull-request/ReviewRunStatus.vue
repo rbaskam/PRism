@@ -7,7 +7,7 @@ import { useClock } from '@/composables/useClock';
 import { formatDuration, formatLongDuration, ordinal, timeAgo } from '@/lib/pull-requests';
 import type { PullRequest, ReviewRun, TypicalReviewDuration } from '@/types';
 import { useNow } from '@vueuse/core';
-import { AlertTriangle, Ban, Bot, Clock, GitCommitHorizontal, Loader2, RotateCcw, X, XCircle } from 'lucide-vue-next';
+import { AlertTriangle, Ban, Bot, Clock, GitCommitHorizontal, Info, Loader2, RotateCcw, X, XCircle } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import ElapsedTime from './ElapsedTime.vue';
 import FindingCounts from './FindingCounts.vue';
@@ -276,6 +276,18 @@ function cancel(run: ReviewRun): void {
                     button-class="h-7 border-amber-300 bg-transparent px-2.5 text-xs hover:bg-amber-100 hover:text-amber-950 dark:border-amber-500/40 dark:hover:bg-amber-500/20 dark:hover:text-amber-100 [&_svg]:size-3.5"
                 />
             </div>
+
+            <p
+                v-if="latestCompletedRun.checkout_failed"
+                class="flex items-start gap-2 border-b px-4 py-2 text-xs text-muted-foreground"
+                data-checkout-failed
+            >
+                <Info class="mt-px size-3.5 shrink-0" />
+                <span>
+                    PRism couldn't prepare your local checkout for this review, so Claude worked from the diff alone and may have missed code around
+                    it. This also happens when commits are pushed while a review waits to start.
+                </span>
+            </p>
 
             <MarkdownText v-if="latestCompletedRun.summary" :text="latestCompletedRun.summary" class="px-4 py-3" />
 

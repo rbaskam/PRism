@@ -61,7 +61,7 @@ const mainNavItems = computed<NavItem[]>(() => [
         <SidebarContent>
             <NavMain :items="mainNavItems" />
             <NavRecentlyAddedPullRequests v-if="showRecentlyAdded" />
-            <NavRecentPullRequests v-if="showRecentlyViewed" />
+            <NavRecentPullRequests v-if="showRecentlyViewed" :is-below-recently-added="showRecentlyAdded" />
         </SidebarContent>
 
         <SidebarFooter>

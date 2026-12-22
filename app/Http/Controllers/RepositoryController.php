@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Http\Resources\PullRequestResource;
 use App\Http\Resources\RepositoryResource;
 use App\Models\GithubAccount;
+use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Rules\LocalFolder;
 use App\Services\AppSettings;
+use App\Services\DesktopNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -58,7 +60,7 @@ class RepositoryController extends Controller
      *
      * A review prompt identical to the app-wide one is cleared, so the repository keeps following the app-wide prompt.
      */
-    public function update(Request $request, Repository $repository, AppSettings $settings): RedirectResponse
+    public function update(Request $request, Repository $repository, AppSettings $settings, DesktopNotifier $notifier): RedirectResponse
     {
         $validated = $request->validate([
             'local_path' => ['bail', 'sometimes', 'nullable', 'string', 'max:1024', new LocalFolder],
@@ -73,6 +75,10 @@ class RepositoryController extends Controller
         }
 
         $repository->update($validated);
+
+        if ($repository->wasChanged('is_tracked')) {
+            $notifier->setBadgeCount(PullRequest::query()->awaitingMyReview()->count());
+        }
 
         return back()->with('success', match (true) {
             ! $updatesReviewPrompt => "Updated {$repository->full_name}.",

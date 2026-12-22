@@ -29,10 +29,13 @@ class PollNotifications implements ShouldBeUnique, ShouldQueue
 
         try {
             $poll->handle($account);
+            $account->markTokenAccepted();
         } catch (RequestException $exception) {
             if (! GithubClient::isUnauthorized($exception)) {
                 throw $exception;
             }
+
+            $account->markTokenRejected();
         }
     }
 }

@@ -46,6 +46,7 @@ class ConnectGithubAccount
             'avatar_url' => $user['avatar_url'] ?? null,
             'token' => $token,
             'token_source' => $source,
+            'token_rejected_at' => null,
             'scopes' => $authenticated['scopes'],
         ]);
 

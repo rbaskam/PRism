@@ -145,3 +145,21 @@ it('discards changes straight away and removes their worktree in the queue, not 
     Queue::assertPushedOn('reviews', RemoveCodeChangeWorktree::class);
     Process::assertNothingRan();
 });
+
+it('cancels changes Claude has not finished', function (string $state) {
+    onboardedAccount();
+    $change = CodeChange::factory()->{$state}()->create();
+
+    $this->post(route('code-changes.cancel', $change))->assertSessionHas('success');
+
+    expect($change->fresh()->status)->toBe(CodeChangeStatus::Cancelled);
+})->with(['queued', 'running']);
+
+it('does not cancel changes that are finished or being pushed', function (CodeChangeStatus $status) {
+    onboardedAccount();
+    $change = CodeChange::factory()->create(['status' => $status]);
+
+    $this->post(route('code-changes.cancel', $change))->assertSessionMissing('success');
+
+    expect($change->fresh()->status)->toBe($status);
+})->with([CodeChangeStatus::Ready, CodeChangeStatus::Pushing, CodeChangeStatus::Pushed]);

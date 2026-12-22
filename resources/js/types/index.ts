@@ -64,6 +64,12 @@ export interface GithubUser {
     avatar_url: string | null;
 }
 
+/** The connected account. */
+export interface ConnectedGithubUser extends GithubUser {
+    /** GitHub stopped accepting the token, so nothing syncs until the user reconnects. */
+    needs_reconnect: boolean;
+}
+
 export interface SharedData {
     name: string;
     isNative: boolean;
@@ -71,7 +77,7 @@ export interface SharedData {
     recoversFromServerProblems: boolean;
     /** The web version is running inside Laravel Sail (Docker), so host CLIs and folders aren't available. */
     isContainer: boolean;
-    github: GithubUser | null;
+    github: ConnectedGithubUser | null;
     claude: { configured: boolean };
     /** The app lock from Settings → Security. */
     appLock: { enabled: boolean };
@@ -157,7 +163,7 @@ export interface Repository {
     local_path: string | null;
     synced_at: string | null;
     /** Present when the repository was loaded with pull request counts. */
-    counts?: { open: number; awaiting: number; approved: number };
+    counts?: { open: number; awaiting: number; approved: number; changes_requested: number };
 }
 
 /** A repository the GitHub account can access, as returned by GET /github/repositories. */
@@ -187,6 +193,8 @@ export interface ReviewRun {
     new_findings_count: number;
     repeated_findings_count: number;
     resolved_findings_count: number;
+    /** The linked checkout couldn't be prepared, so Claude worked from the diff alone. */
+    checkout_failed: boolean;
     error: string | null;
     cost_usd: number | null;
     duration_ms: number | null;
@@ -401,6 +409,8 @@ export interface PullRequestFile {
 export interface PullRequestFiles {
     error: string | null;
     files: PullRequestFile[];
+    /** The commit these files are from; null when they couldn't be loaded. */
+    head_sha: string | null;
 }
 
 /** A question about highlighted lines of the diff, answered by Claude. Follow-ups have parent_id = the thread's first question. */
@@ -451,7 +461,7 @@ export interface ChangelogVersion {
     notes: string;
 }
 
-export type CodeChangeStatus = 'queued' | 'running' | 'ready' | 'no_changes' | 'pushing' | 'pushed' | 'discarded' | 'failed';
+export type CodeChangeStatus = 'queued' | 'running' | 'ready' | 'no_changes' | 'pushing' | 'pushed' | 'discarded' | 'failed' | 'cancelled';
 
 /** pull_request_branch = push onto the PR's branch; new_pull_request = push a new branch and open a PR into the PR's branch. */
 export type CodeChangeTarget = 'pull_request_branch' | 'new_pull_request';

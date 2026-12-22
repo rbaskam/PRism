@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\ReviewState;
+use App\Models\PullRequest;
 use App\Models\Repository;
 use Tests\Browser\Support\FakeGithub;
 
@@ -35,6 +37,21 @@ it('lists tracked repositories with their open pull requests and what waits on y
         ->assertSeeIn("a[href$='/repositories/{$web->id}']", 'open pull request')
         ->assertSeeIn("a[href$='/repositories/{$web->id}']", 'Nothing waiting on you')
         ->assertSeeIn("a[href$='/repositories/{$web->id}']", 'Public')
+        ->assertNoJavaScriptErrors();
+});
+
+it('says when you requested changes, and gives every card a border on all sides', function () {
+    $web = Repository::firstWhere('name', 'web');
+    trackedRepository('acme/mobile');
+    PullRequest::factory()->for($web)->create(['my_review_state' => ReviewState::ChangesRequested]);
+
+    visit('/repositories')
+        ->assertSeeIn("a[href$='/repositories/{$web->id}']", '1 changes requested')
+        ->assertDontSeeIn("a[href$='/repositories/{$web->id}']", 'Nothing waiting on you')
+        ->assertScript(<<<'JS'
+            () => [...document.querySelectorAll('main a[href*="/repositories/"]')]
+                .filter((card) => ['transparent', 'rgba(0, 0, 0, 0)'].includes(getComputedStyle(card).borderLeftColor)).length
+            JS, 0)
         ->assertNoJavaScriptErrors();
 });
 

@@ -120,6 +120,7 @@ Route::middleware(EnsureAppIsUnlocked::class)->group(function () {
             Route::post('pull-requests/{pullRequest}/code-questions', [CodeQuestionController::class, 'store'])->name('pull-requests.code-questions.store');
             Route::delete('code-questions/{codeQuestion}', [CodeQuestionController::class, 'destroy'])->name('code-questions.destroy');
             Route::post('pull-requests/{pullRequest}/code-changes', [CodeChangeController::class, 'store'])->name('pull-requests.code-changes.store');
+            Route::post('code-changes/{codeChange}/cancel', [CodeChangeController::class, 'cancel'])->name('code-changes.cancel');
             Route::post('code-changes/{codeChange}/push', [CodeChangeController::class, 'push'])->name('code-changes.push');
             Route::delete('code-changes/{codeChange}', [CodeChangeController::class, 'destroy'])->name('code-changes.destroy');
 

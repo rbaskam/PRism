@@ -20,6 +20,7 @@ use App\Services\AppSettings;
 use App\Services\Claude\PullRequestReviewPrompt;
 use App\Services\ClaudeUsage;
 use App\Services\Github\GithubClient;
+use App\Services\Github\GithubException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
@@ -82,16 +83,16 @@ class PullRequestController extends Controller
                 : Inertia::defer(function () use ($pullRequest, $refresh): array {
                     try {
                         return $refresh->handle($pullRequest, GithubAccount::current());
-                    } catch (RequestException|ConnectionException $exception) {
+                    } catch (RequestException|ConnectionException|GithubException $exception) {
                         return ['error' => GithubClient::describeFailure($exception), 'threads' => [], 'comments' => [], 'reviews' => []];
                     }
                 }),
             // Loaded only when the Files changed tab asks for it, to save GitHub API calls on large pull requests.
             'files' => Inertia::optional(function () use ($pullRequest, $loadFiles): array {
                 try {
-                    return ['error' => null, 'files' => $loadFiles->handle($pullRequest)];
-                } catch (RequestException|ConnectionException $exception) {
-                    return ['error' => GithubClient::describeFailure($exception), 'files' => []];
+                    return ['error' => null, 'files' => $loadFiles->handle($pullRequest), 'head_sha' => $pullRequest->head_sha];
+                } catch (RequestException|ConnectionException|GithubException $exception) {
+                    return ['error' => GithubClient::describeFailure($exception), 'files' => [], 'head_sha' => null];
                 }
             }),
         ]);

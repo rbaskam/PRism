@@ -16,7 +16,7 @@ import FindingLocation from './FindingLocation.vue';
 import FindingTitle from './FindingTitle.vue';
 import SettingsHint from './SettingsHint.vue';
 import SeverityBadge from './SeverityBadge.vue';
-import { failedWithFlash, pageVisit, refreshConversation } from './utils';
+import { failedWithFlash, isOpenFinding, pageVisit, refreshConversation } from './utils';
 
 /**
  * Approve, request changes or comment on the pull request, optionally attaching AI findings as inline comments.
@@ -28,6 +28,8 @@ const props = defineProps<{
     pendingComments: PendingReviewComment[];
     permissions: PullRequestPermissions;
     initialEvent: SubmitReviewEvent;
+    /** The commit the user is looking at, which the review is recorded against. */
+    headSha: string | null;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -80,8 +82,8 @@ const form = useForm<{ event: SubmitReviewEvent; body: string; finding_ids: numb
     finding_ids: [],
 });
 
-/** Findings that can still be attached: not posted before and not fixed since. */
-const attachableFindings = computed(() => props.findings.filter((finding) => !finding.is_posted && !finding.is_resolved));
+/** Findings that can still be attached: not posted before, not fixed since and not dismissed by the user. */
+const attachableFindings = computed(() => props.findings.filter((finding) => !finding.is_posted && isOpenFinding(finding)));
 
 const selectedOption = computed(() => eventOptions.find((option) => option.value === form.event) ?? eventOptions[2]);
 
@@ -132,6 +134,7 @@ function submit(): void {
     form.transform((data) => ({
         event: data.event,
         body: data.body.trim() === '' ? null : data.body,
+        head_sha: props.headSha,
         ...(props.permissions.can_post_findings && data.finding_ids.length > 0 ? { finding_ids: data.finding_ids } : {}),
     })).post(
         route('pull-requests.reviews.store', { pullRequest: props.pullRequest.id }),
@@ -279,7 +282,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     <SettingsHint v-else message="Attaching AI findings is off" />
                 </div>
 
-                <DialogFooter class="gap-2">
+                <DialogFooter pinned class="gap-2">
                     <Button type="button" variant="outline" @click="open = false">Cancel</Button>
                     <Button type="submit" :disabled="!canSubmit" :class="selectedOption.submitClass">
                         <Loader2 v-if="form.processing" class="animate-spin" />

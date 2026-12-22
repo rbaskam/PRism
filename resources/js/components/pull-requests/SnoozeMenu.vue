@@ -21,7 +21,7 @@ import { AlarmClock, AlarmClockOff } from 'lucide-vue-next';
 const props = withDefaults(
     defineProps<{
         pullRequest: PullRequest;
-        /** An icon-only trigger, for pull request rows. */
+        /** A smaller trigger that only shows on hover, for pull request rows. */
         compact?: boolean;
         /** Extra options for the visit, e.g. pageVisit() on the pull request page. */
         visitOptions?: VisitOptions;
@@ -61,9 +61,9 @@ function unsnooze(): void {
                 <AlarmClock class="size-3.5" />
                 <span class="sr-only">Snooze</span>
             </Button>
-            <Button v-else variant="outline" size="sm">
+            <Button v-else variant="outline" size="icon" class="size-8" :title="pullRequest.snoozed_until ? 'Change or end the snooze' : 'Snooze'">
                 <AlarmClock />
-                {{ pullRequest.snoozed_until ? 'Snoozed' : 'Snooze' }}
+                <span class="sr-only">{{ pullRequest.snoozed_until ? 'Snoozed' : 'Snooze' }}</span>
             </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-64">
