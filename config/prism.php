@@ -30,6 +30,34 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Queue workers
+    |--------------------------------------------------------------------------
+    |
+    | The queue workers the desktop app starts when it launches, by name. The
+    | user can ask for more review runners like the "reviews" one under
+    | Settings → PR review.
+    |
+    */
+
+    'queue_workers' => [
+        'default' => [
+            'queues' => ['default'],
+            'memory_limit' => 128,
+            // Long enough for PushCodeChange (its $timeout), so a slow push isn't killed halfway through.
+            'timeout' => 600,
+            'sleep' => 3,
+        ],
+        // Claude Code reviews and reply drafts run for minutes, so they get their own worker.
+        'reviews' => [
+            'queues' => ['reviews'],
+            'memory_limit' => 256,
+            'timeout' => 1800,
+            'sleep' => 3,
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Downloaded updates
     |--------------------------------------------------------------------------
     |

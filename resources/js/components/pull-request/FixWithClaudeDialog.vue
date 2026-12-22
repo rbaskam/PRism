@@ -5,16 +5,17 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useDraft } from '@/composables/useDraft';
 import { useMemeReactions } from '@/composables/useMemeReactions';
 import { cn } from '@/lib/utils';
 import type { CodeChangeTarget, PullRequest, PullRequestConversation, PullRequestPermissions, ReviewFinding, ReviewThread } from '@/types';
-import { useForm } from '@inertiajs/vue3';
 import { GitBranch, GitPullRequestArrow, Info, Loader2, ShieldCheck, Wand2 } from 'lucide-vue-next';
 import { computed, watch } from 'vue';
-import FindingLocation from './FindingLocation.vue';
+import FilePath from './FilePath.vue';
 import FindingTitle from './FindingTitle.vue';
+import { useDialog, usePageView } from './page-view';
 import SeverityBadge from './SeverityBadge.vue';
-import { failedWithFlash, pageVisit, type CodeChangeDraft } from './utils';
+import { excerpt, type CodeChangeDraft } from './utils';
 
 type Target = CodeChangeTarget;
 
@@ -34,14 +35,12 @@ const props = defineProps<{
     /** Undefined while the conversation is still loading. */
     conversation: PullRequestConversation | undefined;
     permissions: PullRequestPermissions;
-    draft: CodeChangeDraft;
+    /** What to start with, e.g. a finding to fix. */
+    start: CodeChangeDraft;
 }>();
 
-const open = defineModel<boolean>('open', { required: true });
-
-const emit = defineEmits<{
-    started: [];
-}>();
+const view = usePageView(props.pullRequest.id);
+const open = useDialog(props.pullRequest.id, 'fix');
 
 const { celebrate } = useMemeReactions();
 
@@ -59,18 +58,28 @@ const defaultTarget = computed<Target>(() => {
     return refusal(preferred) === null ? preferred : (allowedTargets.value[0] ?? preferred);
 });
 
+/** What to change, which stays until Claude starts on it: the user may close the dialog to look something up. */
+const {
+    draft: fix,
+    isSending,
+    errors,
+    send,
+    reset,
+} = useDraft(`pull-request:${props.pullRequest.id}:fix`, () => ({
+    /** Null until the user chooses. */
+    target: null as Target | null,
+    instructions: '',
+    findingIds: [] as number[],
+    threadIds: [] as string[],
+}));
+
+const chosenTarget = computed<Target>(() => (fix.target !== null && refusal(fix.target) === null ? fix.target : defaultTarget.value));
+
 function chooseTarget(target: Target): void {
     if (refusal(target) === null) {
-        form.target = target;
+        fix.target = target;
     }
 }
-
-const form = useForm<{ target: Target; instructions: string; finding_ids: number[]; thread_ids: string[] }>({
-    target: defaultTarget.value,
-    instructions: '',
-    finding_ids: [],
-    thread_ids: [],
-});
 
 /** Findings worth fixing: still present and not dismissed as not useful. */
 const openFindings = computed(() => props.findings.filter((finding) => !finding.is_resolved && finding.status !== 'not_useful'));
@@ -78,7 +87,7 @@ const unresolvedThreads = computed(() => props.conversation?.threads.filter((thr
 
 const selectedComments = computed(() =>
     unresolvedThreads.value
-        .filter((thread) => form.thread_ids.includes(thread.id))
+        .filter((thread) => fix.threadIds.includes(thread.id))
         .flatMap((thread) =>
             thread.comments
                 .filter((comment) => comment.body.trim() !== '')
@@ -91,80 +100,69 @@ const selectedComments = computed(() =>
         ),
 );
 
-const isInstructionsRequired = computed(() => form.finding_ids.length === 0 && selectedComments.value.length === 0);
+const isInstructionsRequired = computed(() => fix.findingIds.length === 0 && selectedComments.value.length === 0);
 const canSubmit = computed(
-    () => !form.processing && refusal(form.target) === null && (!isInstructionsRequired.value || form.instructions.trim() !== ''),
+    () => !isSending.value && refusal(chosenTarget.value) === null && (!isInstructionsRequired.value || fix.instructions.trim() !== ''),
 );
-const otherError = computed(() => Object.entries(form.errors).find(([field]) => field !== 'instructions')?.[1]);
+const otherError = computed(() => Object.entries(errors.value).find(([field]) => field !== 'instructions' && field !== 'target')?.[1]);
 
 /** Whether the attempt being tried again was given one of the thread's comments. */
-function isInDraft(thread: ReviewThread): boolean {
+function isInStart(thread: ReviewThread): boolean {
     return thread.comments.some((comment) =>
-        props.draft.comments?.some(
+        props.start.comments?.some(
             (chosen) =>
                 chosen.author === comment.author_login && chosen.path === thread.path && chosen.body === comment.body.slice(0, MAX_COMMENT_LENGTH),
         ),
     );
 }
 
-/** Start from the draft when it has content (a finding, a retry); otherwise keep what was typed last time. */
+/** Start with what the dialog was opened for (a finding, a retry); without that, keep what was typed last time. */
 watch(open, (isOpen) => {
     if (!isOpen) {
         return;
     }
 
-    const hasDraft = Boolean(props.draft.instructions) || (props.draft.findingIds?.length ?? 0) > 0 || (props.draft.comments?.length ?? 0) > 0;
+    const { instructions, findingIds, comments, target } = props.start;
 
-    if (hasDraft) {
-        form.instructions = props.draft.instructions ?? '';
-        form.finding_ids = (props.draft.findingIds ?? []).filter((id) => openFindings.value.some((finding) => finding.id === id));
-        form.thread_ids = unresolvedThreads.value.filter(isInDraft).map((thread) => thread.id);
+    if (Boolean(instructions) || (findingIds?.length ?? 0) > 0 || (comments?.length ?? 0) > 0) {
+        fix.instructions = instructions ?? '';
+        fix.findingIds = findingIds ?? [];
+        fix.threadIds = unresolvedThreads.value.filter(isInStart).map((thread) => thread.id);
+        fix.target = target ?? null;
     }
 
-    const target = props.draft.target ?? (hasDraft ? defaultTarget.value : form.target);
-    form.target = refusal(target) === null ? target : defaultTarget.value;
-    form.thread_ids = form.thread_ids.filter((id) => unresolvedThreads.value.some((thread) => thread.id === id));
-    form.clearErrors();
+    // Some may have been fixed or resolved since they were chosen.
+    fix.findingIds = fix.findingIds.filter((id) => openFindings.value.some((finding) => finding.id === id));
+    fix.threadIds = fix.threadIds.filter((id) => unresolvedThreads.value.some((thread) => thread.id === id));
+    errors.value = {};
 });
 
 function toggleFinding(id: number, checked: boolean): void {
-    form.finding_ids = checked ? [...form.finding_ids, id] : form.finding_ids.filter((selectedId) => selectedId !== id);
+    fix.findingIds = checked ? [...fix.findingIds, id] : fix.findingIds.filter((selectedId) => selectedId !== id);
 }
 
 function toggleThread(id: string, checked: boolean): void {
-    form.thread_ids = checked ? [...form.thread_ids, id] : form.thread_ids.filter((selectedId) => selectedId !== id);
+    fix.threadIds = checked ? [...fix.threadIds, id] : fix.threadIds.filter((selectedId) => selectedId !== id);
 }
 
-function threadExcerpt(body: string): string {
-    return body.replace(/\s+/g, ' ').trim().slice(0, 120);
-}
-
-function submit(): void {
+async function submit(): Promise<void> {
     if (!canSubmit.value) {
         return;
     }
 
-    form.transform((data) => ({
-        target: data.target,
-        instructions: data.instructions.trim() === '' ? null : data.instructions,
-        ...(data.finding_ids.length > 0 ? { finding_ids: data.finding_ids } : {}),
+    const accepted = await send('POST', route('pull-requests.code-changes.store', { pullRequest: props.pullRequest.id }), {
+        target: chosenTarget.value,
+        instructions: fix.instructions.trim() === '' ? null : fix.instructions,
+        ...(fix.findingIds.length > 0 ? { finding_ids: fix.findingIds } : {}),
         ...(selectedComments.value.length > 0 ? { comments: selectedComments.value.slice(0, MAX_COMMENTS) } : {}),
-    })).post(
-        route('pull-requests.code-changes.store', { pullRequest: props.pullRequest.id }),
-        pageVisit({
-            onSuccess: (page) => {
-                if (failedWithFlash(page)) {
-                    return;
-                }
+    });
 
-                celebrate('FIX_WITH_CLAUDE');
-                form.reset();
-                form.target = defaultTarget.value;
-                open.value = false;
-                emit('started');
-            },
-        }),
-    );
+    if (accepted) {
+        celebrate('FIX_WITH_CLAUDE');
+        reset();
+        open.value = false;
+        view.tab = 'changes';
+    }
 }
 
 function handleKeydown(event: KeyboardEvent): void {
@@ -194,32 +192,33 @@ function handleKeydown(event: KeyboardEvent): void {
                     </Label>
                     <Textarea
                         id="fix-instructions"
-                        v-model="form.instructions"
+                        v-model="fix.instructions"
                         placeholder="e.g. Rename the helper and add a test"
                         class="min-h-24"
+                        :readonly="isSending"
                         @keydown="handleKeydown"
                     />
-                    <InputError :message="form.errors.instructions" />
+                    <InputError :message="errors.instructions" />
                 </div>
 
                 <div v-if="openFindings.length > 0" class="grid gap-2">
                     <div class="flex items-center justify-between gap-2">
                         <p class="text-sm font-medium">
                             AI findings to fix
-                            <span class="font-normal text-muted-foreground">({{ form.finding_ids.length }} of {{ openFindings.length }})</span>
+                            <span class="font-normal text-muted-foreground">({{ fix.findingIds.length }} of {{ openFindings.length }})</span>
                         </p>
                         <div class="flex items-center gap-2 text-xs">
                             <button
                                 type="button"
                                 class="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                                @click="form.finding_ids = openFindings.map((finding) => finding.id)"
+                                @click="fix.findingIds = openFindings.map((finding) => finding.id)"
                             >
                                 Select all
                             </button>
                             <button
                                 type="button"
                                 class="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                                @click="form.finding_ids = []"
+                                @click="fix.findingIds = []"
                             >
                                 None
                             </button>
@@ -230,15 +229,15 @@ function handleKeydown(event: KeyboardEvent): void {
                             <label class="flex cursor-pointer items-start gap-2.5 px-3 py-2 hover:bg-muted/50">
                                 <Checkbox
                                     class="mt-0.5 size-4"
-                                    :checked="form.finding_ids.includes(finding.id)"
+                                    :checked="fix.findingIds.includes(finding.id)"
                                     @update:checked="(checked: boolean) => toggleFinding(finding.id, checked)"
                                 />
-                                <span class="space-y-0.5 min-w-0 flex-1">
+                                <span class="grid min-w-0 flex-1 gap-0.5">
                                     <span class="flex items-start gap-2">
                                         <SeverityBadge :severity="finding.severity" />
                                         <FindingTitle :title="finding.title" class="min-w-0 text-sm leading-5" />
                                     </span>
-                                    <FindingLocation v-if="finding.path" :finding="finding" dimmed class="text-xs text-muted-foreground" />
+                                    <FilePath v-if="finding.path" :path="finding.path" :line="finding.line" class="text-xs text-muted-foreground" />
                                 </span>
                             </label>
                         </li>
@@ -249,7 +248,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     <p class="text-sm font-medium">
                         Review threads to address
                         <span v-if="conversation" class="font-normal text-muted-foreground">
-                            ({{ form.thread_ids.length }} of {{ unresolvedThreads.length }})
+                            ({{ fix.threadIds.length }} of {{ unresolvedThreads.length }})
                         </span>
                     </p>
                     <p v-if="!conversation" class="flex items-center gap-2 text-xs text-muted-foreground">
@@ -262,18 +261,16 @@ function handleKeydown(event: KeyboardEvent): void {
                             <label class="flex cursor-pointer items-start gap-2.5 px-3 py-2 hover:bg-muted/50">
                                 <Checkbox
                                     class="mt-0.5 size-4"
-                                    :checked="form.thread_ids.includes(thread.id)"
+                                    :checked="fix.threadIds.includes(thread.id)"
                                     @update:checked="(checked: boolean) => toggleThread(thread.id, checked)"
                                 />
-                                <span class="space-y-0.5 min-w-0 flex-1">
-                                    <span class="block truncate font-mono text-xs text-muted-foreground">
-                                        {{ thread.path }}{{ thread.line ? `:${thread.line}` : '' }}
-                                    </span>
-                                    <span v-if="thread.comments[0]" class="block text-sm leading-5 wrap-anywhere">
+                                <span class="grid min-w-0 flex-1 gap-0.5">
+                                    <FilePath :path="thread.path" :line="thread.line" class="text-xs text-muted-foreground" />
+                                    <span v-if="thread.comments[0]" class="line-clamp-2 text-sm leading-5 wrap-anywhere">
                                         <span class="font-medium">{{ thread.comments[0].author_login }}:</span>
-                                        {{ threadExcerpt(thread.comments[0].body) }}
+                                        {{ excerpt(thread.comments[0].body) }}
                                     </span>
-                                    <span v-if="thread.comments.length > 1" class="block text-xs text-muted-foreground">
+                                    <span v-if="thread.comments.length > 1" class="text-xs text-muted-foreground">
                                         +{{ thread.comments.length - 1 }} more comment{{ thread.comments.length === 2 ? '' : 's' }}
                                     </span>
                                 </span>
@@ -293,7 +290,7 @@ function handleKeydown(event: KeyboardEvent): void {
                             :key="target"
                             type="button"
                             role="radio"
-                            :aria-checked="form.target === target"
+                            :aria-checked="chosenTarget === target"
                             :aria-disabled="refusal(target) !== null"
                             :aria-describedby="`fix-target-${target}-description`"
                             :data-target="target"
@@ -301,7 +298,7 @@ function handleKeydown(event: KeyboardEvent): void {
                                 cn(
                                     'flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
                                     refusal(target) === null ? 'hover:bg-muted/60' : 'cursor-not-allowed bg-muted/40',
-                                    form.target === target && refusal(target) === null && 'border-primary bg-primary/5 ring-1 ring-primary',
+                                    chosenTarget === target && refusal(target) === null && 'border-primary bg-primary/5 ring-1 ring-primary',
                                 )
                             "
                             @click="chooseTarget(target)"
@@ -340,7 +337,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     <p v-if="allowedTargets.length === 0" class="text-xs text-muted-foreground" role="note">
                         Claude can't make changes for this pull request: there's nowhere PRism may push them.
                     </p>
-                    <InputError :message="form.errors.target" />
+                    <InputError :message="errors.target" />
                 </div>
 
                 <p class="flex items-start gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
@@ -356,7 +353,7 @@ function handleKeydown(event: KeyboardEvent): void {
                 <DialogFooter pinned class="gap-2">
                     <Button type="button" variant="outline" @click="open = false">Cancel</Button>
                     <Button type="submit" :disabled="!canSubmit">
-                        <Loader2 v-if="form.processing" class="animate-spin" />
+                        <Loader2 v-if="isSending" class="animate-spin" />
                         <Wand2 v-else />
                         Start fixing
                     </Button>

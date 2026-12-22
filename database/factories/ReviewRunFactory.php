@@ -22,7 +22,7 @@ class ReviewRunFactory extends Factory
         return [
             'pull_request_id' => PullRequest::factory(),
             'status' => AiTaskStatus::Completed,
-            'head_sha' => fake()->sha1(),
+            'head_sha' => fn (array $attributes) => PullRequest::find($attributes['pull_request_id'])?->head_sha,
             'prompt' => 'Review the pull request.',
             'summary' => fake()->sentence(),
             'verdict' => 'comment',

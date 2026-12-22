@@ -45,8 +45,8 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-        if ($this->isBackgroundReloadWithoutFlash($request)) {
-            // A poll or deferred load that doesn't render flash messages must not use them up before the page that will.
+        if ($this->isRequestWithoutFlash($request)) {
+            // A request that doesn't render flash messages must not use them up before the page that will.
             $request->session()->reflash();
         }
 
@@ -111,7 +111,7 @@ class HandleInertiaRequests extends Middleware
     {
         return [
             'awaiting_review' => PullRequest::query()->awaitingMyReview()->count(),
-            'unread_inbox' => GithubNotification::query()->where('is_unread', true)->count(),
+            'unread_inbox' => GithubNotification::unreadCount(),
             'unread_alerts' => Alert::query()->unread()->count(),
         ];
     }
@@ -184,8 +184,16 @@ class HandleInertiaRequests extends Middleware
         return filled($notes) ? ['version' => $version, 'notes' => $notes] : null;
     }
 
-    private function isBackgroundReloadWithoutFlash(Request $request): bool
+    /**
+     * Whether the answer leaves flash messages and validation errors out: a poll or deferred load of other props, or
+     * one of the page's own JSON requests, such as the one that says the user is still there.
+     */
+    private function isRequestWithoutFlash(Request $request): bool
     {
+        if ($request->expectsJson() && ! $request->header(Header::INERTIA)) {
+            return true;
+        }
+
         $only = array_filter(explode(',', (string) $request->header(Header::PARTIAL_ONLY)));
         $except = array_filter(explode(',', (string) $request->header(Header::PARTIAL_EXCEPT)));
 

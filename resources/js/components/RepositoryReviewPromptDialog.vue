@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useKeptWhileLocked } from '@/composables/useDraft';
 import { cn } from '@/lib/utils';
 import type { Repository, RepositoryReviewPrompt } from '@/types';
 import { Link, useForm } from '@inertiajs/vue3';
@@ -31,6 +32,11 @@ const hasCustomPrompt = computed(() => props.reviewPrompt.custom !== null);
 const error = computed(() => form.errors.review_prompt ?? clearForm.errors.review_prompt);
 const canSave = computed(() => form.isDirty && form.review_prompt.trim() !== '' && !form.processing && !clearForm.processing);
 
+/** The prompt the user was in the middle of changing when the app locked. */
+let unsavedPrompt = useKeptWhileLocked(`repository:${props.repository.id}:review-prompt`, () =>
+    open.value && form.isDirty ? form.review_prompt : null,
+);
+
 watch(
     open,
     (isOpen) => {
@@ -42,9 +48,18 @@ watch(
         form.defaults();
         form.clearErrors();
         clearForm.clearErrors();
+
+        if (unsavedPrompt !== null) {
+            form.review_prompt = unsavedPrompt;
+            unsavedPrompt = null;
+        }
     },
     { immediate: true },
 );
+
+if (unsavedPrompt !== null) {
+    open.value = true;
+}
 
 function textareaElement(): HTMLTextAreaElement | undefined {
     return promptTextarea.value?.$el as HTMLTextAreaElement | undefined;

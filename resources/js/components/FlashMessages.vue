@@ -1,33 +1,13 @@
 <script setup lang="ts">
 import MemeReaction from '@/components/MemeReaction.vue';
+import { useToasts } from '@/composables/useToasts';
 import type { SharedData } from '@/types';
 import { usePage } from '@inertiajs/vue3';
 import { CheckCircle2, X, XCircle } from 'lucide-vue-next';
-import { ref, watch } from 'vue';
-
-interface Toast {
-    id: number;
-    type: 'success' | 'error';
-    message: string;
-}
+import { watch } from 'vue';
 
 const page = usePage<SharedData>();
-const toasts = ref<Toast[]>([]);
-let nextId = 1;
-
-function dismiss(id: number): void {
-    toasts.value = toasts.value.filter((toast) => toast.id !== id);
-}
-
-function push(type: Toast['type'], message: string | null): void {
-    if (!message) {
-        return;
-    }
-
-    const id = nextId++;
-    toasts.value.push({ id, type, message });
-    setTimeout(() => dismiss(id), type === 'error' ? 8000 : 4000);
-}
+const { toasts, showToast, dismissToast } = useToasts();
 
 /*
  * Only a response that carries flash messages brings a new flash object. Background reloads (polls,
@@ -41,8 +21,13 @@ watch(
             return;
         }
 
-        push('success', flash?.success ?? null);
-        push('error', flash?.error ?? null);
+        for (const type of ['success', 'error'] as const) {
+            const message = flash?.[type];
+
+            if (message) {
+                showToast(type, message);
+            }
+        }
     },
     { immediate: true },
 );
@@ -67,7 +52,7 @@ watch(
                 <CheckCircle2 v-if="toast.type === 'success'" class="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-500" />
                 <XCircle v-else class="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-500" />
                 <p class="flex-1">{{ toast.message }}</p>
-                <button type="button" class="rounded text-muted-foreground hover:text-foreground" @click="dismiss(toast.id)">
+                <button type="button" class="rounded text-muted-foreground hover:text-foreground" @click="dismissToast(toast.id)">
                     <X class="size-4" />
                     <span class="sr-only">Dismiss</span>
                 </button>

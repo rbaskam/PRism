@@ -87,23 +87,51 @@ it('passes the saved API key to Claude Code', function () {
     Process::assertRan(fn (PendingProcess $process): bool => $process->environment['ANTHROPIC_API_KEY'] === 'sk-ant-test');
 });
 
-it('marks the run failed with the reason when Claude Code errors', function () {
+it('marks the run failed with the reason and what it cost when Claude Code errors', function (array $result, string $error) {
     GithubAccount::factory()->create();
     connectClaude();
     $run = ReviewRun::factory()->queued()->create();
-    Process::fake(['*' => Process::result(json_encode([
-        'type' => 'result',
-        'subtype' => 'error_max_budget_usd',
-        'is_error' => true,
-        'result' => 'Budget exceeded',
-    ]))]);
+    Process::fake(['*' => Process::result(json_encode(['type' => 'result', 'is_error' => true, 'total_cost_usd' => 5.02, 'duration_ms' => 540000, ...$result]))]);
 
     expect(fn () => RunPullRequestReview::dispatchSync($run))->toThrow(ClaudeException::class);
 
     expect($run->fresh())
         ->status->toBe(AiTaskStatus::Failed)
-        ->error->toContain('Budget exceeded');
+        ->error->toBe($error)
+        ->cost_usd->toBe(5.02)
+        ->duration_ms->toBe(540000);
+})->with([
+    'the spending limit' => [['subtype' => 'error_max_budget_usd', 'errors' => ['Reached maximum budget ($5)']], 'Claude stopped at the maximum spend set in Settings → Claude. Raise it to let Claude finish.'],
+    'an error in words' => [['subtype' => 'success', 'result' => 'Usage limit reached'], 'Claude Code stopped with an error: Usage limit reached'],
+    'a list of errors' => [['subtype' => 'error_during_execution', 'errors' => ['Connection lost']], 'Claude Code stopped with an error: Connection lost'],
+    'only a code' => [['subtype' => 'error_max_turns', 'errors' => []], 'Claude Code stopped with an error: error_max_turns'],
+]);
+
+it('keeps what a review cost when Claude finishes without any findings to read', function () {
+    GithubAccount::factory()->create();
+    connectClaude();
+    $run = ReviewRun::factory()->queued()->create();
+    Process::fake(['*' => Process::result(json_encode(['type' => 'result', 'subtype' => 'success', 'is_error' => false, 'result' => 'I could not read it.', 'total_cost_usd' => 0.5, 'duration_ms' => 4000]))]);
+
+    expect(fn () => RunPullRequestReview::dispatchSync($run))->toThrow(ClaudeException::class);
+
+    expect($run->fresh())->status->toBe(AiTaskStatus::Failed)->cost_usd->toBe(0.5)->duration_ms->toBe(4000);
 });
+
+it('reviews the commits synced while it waited in the queue, and says so', function (?string $syncedSha, string $expected) {
+    GithubAccount::factory()->create();
+    connectClaude();
+    $pullRequest = PullRequest::factory()->create(['head_sha' => $syncedSha]);
+    $run = ReviewRun::factory()->queued()->for($pullRequest)->create(['head_sha' => 'queuedsha']);
+    Process::fake(['*' => Process::result(claudeOutput(['summary' => 's', 'verdict' => 'approve', 'findings' => [], 'previous_findings' => []]))]);
+
+    RunPullRequestReview::dispatchSync($run);
+
+    expect($run->fresh()->head_sha)->toBe($expected);
+})->with([
+    'new commits' => ['syncedsha', 'syncedsha'],
+    'no commit known' => [null, 'queuedsha'],
+]);
 
 it('tells Claude about earlier findings and the user decisions on them', function () {
     GithubAccount::factory()->create();
@@ -216,11 +244,11 @@ it('leaves a cancelled review alone when the queue gives up on its job', functio
     expect(Alert::count())->toBe(0);
 });
 
-it('reviews a worktree of the local checkout at the commit the review was queued for', function () {
+it('reviews a worktree of the local checkout at the commit PRism last synced', function () {
     GithubAccount::factory()->create(['token' => 'ghp_test']);
     connectClaude();
-    $pullRequest = PullRequest::factory()->for(trackedRepository('acme/app', ['local_path' => sys_get_temp_dir()]))->create(['number' => 7]);
-    $run = ReviewRun::factory()->queued()->for($pullRequest)->create(['head_sha' => 'abc123']);
+    $pullRequest = PullRequest::factory()->for(trackedRepository('acme/app', ['local_path' => sys_get_temp_dir()]))->create(['number' => 7, 'head_sha' => 'abc123']);
+    $run = ReviewRun::factory()->queued()->for($pullRequest)->create(['head_sha' => 'queuedsha']);
     Process::fake([
         '*rev-parse*refs/prism/pr-7*' => Process::result('abc123'),
         '*--output-format*' => Process::result(claudeOutput(['summary' => 's', 'verdict' => 'approve', 'findings' => [], 'previous_findings' => []])),
@@ -262,11 +290,11 @@ it('keeps the checkout to itself while it fetches the pull request, so review ru
         ->and(PullRequestCheckout::lock(sys_get_temp_dir())->get())->toBeTrue();
 });
 
-it('reviews from the diff alone when GitHub has a different head than the one queued', function () {
+it('reviews from the diff alone when GitHub has a different head than the one PRism synced', function () {
     GithubAccount::factory()->create(['token' => 'ghp_test']);
     connectClaude();
-    $pullRequest = PullRequest::factory()->for(trackedRepository('acme/app', ['local_path' => sys_get_temp_dir()]))->create(['number' => 7]);
-    $run = ReviewRun::factory()->queued()->for($pullRequest)->create(['head_sha' => 'abc123']);
+    $pullRequest = PullRequest::factory()->for(trackedRepository('acme/app', ['local_path' => sys_get_temp_dir()]))->create(['number' => 7, 'head_sha' => 'abc123']);
+    $run = ReviewRun::factory()->queued()->for($pullRequest)->create();
     Process::fake([
         '*rev-parse*refs/prism/pr-7*' => Process::result('def456'),
         '*--output-format*' => Process::result(claudeOutput(['summary' => 's', 'verdict' => 'approve', 'findings' => [], 'previous_findings' => []])),
@@ -291,8 +319,8 @@ it('leaves time to prepare and remove the worktree around the longest review', f
 it('records whether the linked checkout could be used', function (?string $localPath, string $fetchedSha, bool $failed) {
     GithubAccount::factory()->create(['token' => 'ghp_test']);
     connectClaude();
-    $pullRequest = PullRequest::factory()->for(trackedRepository('acme/app', ['local_path' => $localPath]))->create(['number' => 7]);
-    $run = ReviewRun::factory()->queued()->for($pullRequest)->create(['head_sha' => 'abc123']);
+    $pullRequest = PullRequest::factory()->for(trackedRepository('acme/app', ['local_path' => $localPath]))->create(['number' => 7, 'head_sha' => 'abc123']);
+    $run = ReviewRun::factory()->queued()->for($pullRequest)->create();
     Process::fake([
         '*rev-parse*refs/prism/pr-7*' => Process::result($fetchedSha),
         '*--output-format*' => Process::result(claudeOutput(['summary' => 's', 'verdict' => 'approve', 'findings' => [], 'previous_findings' => []])),

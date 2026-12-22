@@ -3,19 +3,21 @@ import ExternalLink from '@/components/ExternalLink.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import type { PullRequestPermissions, ReplyDraft, ReviewThread } from '@/types';
-import { router } from '@inertiajs/vue3';
+import { sendChange } from '@/lib/changes';
+import type { PullRequestPermissions, ReplyDraft, ReviewThread, SharedData } from '@/types';
+import { usePage } from '@inertiajs/vue3';
 import { CheckCircle2, ChevronRight, ExternalLink as ExternalLinkIcon, Loader2, MessageSquare } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import CommentItem from './CommentItem.vue';
 import DiffHunk from './DiffHunk.vue';
 import ReplyComposer from './ReplyComposer.vue';
 import SettingsHint from './SettingsHint.vue';
-import { failedWithFlash, pageVisit, refreshConversation, type DraftTarget } from './utils';
+import { useUnsentReply } from './unsent-replies';
+import { excerpt, openReplyDrafts, refreshConversation, type DraftTarget } from './utils';
 
 /**
  * A review thread on a line of the diff: its context, comments, reply box and resolve action.
- * Resolved threads start collapsed.
+ * Resolved threads start collapsed, unless the user is replying.
  */
 const props = withDefaults(
     defineProps<{
@@ -31,19 +33,23 @@ const props = withDefaults(
     },
 );
 
-const open = ref(!props.thread.is_resolved);
+const page = usePage<SharedData>();
+
+const firstComment = computed(() => props.thread.comments[0] ?? null);
+const { draft: reply } = useUnsentReply(props.pullRequestId, firstComment.value?.database_id ?? 0);
+
+const open = ref(!props.thread.is_resolved || reply.body !== '');
 const resolving = ref(false);
 
 watch(
     () => props.thread.is_resolved,
     (isResolved) => {
-        if (isResolved) {
+        if (isResolved && reply.body === '') {
             open.value = false;
         }
     },
 );
 
-const firstComment = computed(() => props.thread.comments[0] ?? null);
 const lastComment = computed(() => props.thread.comments[props.thread.comments.length - 1] ?? null);
 
 const draftTarget = computed<DraftTarget | null>(() =>
@@ -59,24 +65,20 @@ const draftTarget = computed<DraftTarget | null>(() =>
         : null,
 );
 
-const drafts = computed(() => (lastComment.value ? props.replyDrafts.filter((draft) => draft.comment_node_id === lastComment.value?.node_id) : []));
+const drafts = computed(() => openReplyDrafts(props.replyDrafts, props.thread.comments, page.props.github?.login));
 
-const excerpt = computed(() => firstComment.value?.body.replace(/\s+/g, ' ').trim().slice(0, 140) ?? '');
+async function resolve(): Promise<void> {
+    resolving.value = true;
 
-function resolve(): void {
-    router.post(
-        route('pull-requests.threads.resolve', { pullRequest: props.pullRequestId }),
-        { thread_id: props.thread.id },
-        pageVisit({
-            onStart: () => (resolving.value = true),
-            onFinish: () => (resolving.value = false),
-            onSuccess: (page) => {
-                if (!failedWithFlash(page)) {
-                    refreshConversation();
-                }
-            },
-        }),
-    );
+    const { accepted } = await sendChange('POST', route('pull-requests.threads.resolve', { pullRequest: props.pullRequestId }), {
+        thread_id: props.thread.id,
+    });
+
+    resolving.value = false;
+
+    if (accepted) {
+        refreshConversation(props.pullRequestId);
+    }
 }
 </script>
 
@@ -93,7 +95,7 @@ function resolve(): void {
                     <span class="shrink-0 font-mono text-xs text-muted-foreground">{{ thread.line ? `Line ${thread.line}` : 'File' }}</span>
                     <span v-if="!open && firstComment" class="min-w-0 truncate text-xs text-muted-foreground">
                         <span class="font-medium text-foreground">{{ firstComment.author_login }}</span>
-                        {{ excerpt }}
+                        {{ excerpt(firstComment.body) }}
                     </span>
                 </button>
             </CollapsibleTrigger>

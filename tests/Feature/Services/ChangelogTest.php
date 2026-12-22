@@ -19,6 +19,9 @@ it('works out the next version from what is waiting to be released', function (s
     'new feature' => ["### Added\n\n- Dark mode", '1.5.0'],
     'removal' => ["### Removed\n\n- Legacy sync", '2.0.0'],
     'breaking change' => ["### Changed\n\n- BREAKING: new settings format", '2.0.0'],
+    'breaking change in bold' => ["### Fixed\n\n- **BREAKING:** new settings format", '2.0.0'],
+    'the word breaking in a fix' => ["### Fixed\n\n- Long names wrap without breaking the page", '1.4.3'],
+    'the word removed in a fix' => ["### Fixed\n\n- Comments on removed files are shown again", '1.4.3'],
 ]);
 
 it('starts at 0.1.0 when nothing has been released yet', function () {

@@ -82,6 +82,13 @@ final class FakeGithub
     private array $repositories = [];
 
     /**
+     * Requests to refuse, by a part of their path or GraphQL query.
+     *
+     * @var list<array{to: string, status: int, times: int}>
+     */
+    private array $refusals = [];
+
+    /**
      * Requests the fake didn't recognise, e.g. "GET /user/emails". BrowserTestCase fails the test when there are any.
      *
      * @var list<string>
@@ -182,6 +189,26 @@ final class FakeGithub
             'createdAt' => '2026-10-03T10:00:00Z',
             'url' => 'https://github.com/acme/api/pull/1#issuecomment-1',
             'author' => ['login' => $login, 'avatarUrl' => null],
+        ];
+    }
+
+    /**
+     * A review thread on a line of the diff, as GitHub's GraphQL API returns it.
+     *
+     * @param  array<string, mixed>  ...$comments  what comment() returns
+     * @return array<string, mixed>
+     */
+    public static function reviewThread(string $path, int $line, array ...$comments): array
+    {
+        return [
+            'id' => 'PRRT_'.Str::random(8),
+            'isResolved' => false,
+            'isOutdated' => false,
+            'path' => $path,
+            'diffSide' => 'RIGHT',
+            'line' => $line,
+            'originalLine' => $line,
+            'comments' => ['nodes' => array_map(fn (array $comment): array => ['diffHunk' => '', ...$comment], $comments)],
         ];
     }
 
@@ -325,6 +352,16 @@ final class FakeGithub
     }
 
     /**
+     * Refuse the next requests whose path or GraphQL query has a text in it, e.g. "/pulls/101/comments".
+     */
+    public function refuseNext(string $to, int $status, int $times = 1): self
+    {
+        $this->refusals[] = ['to' => $to, 'status' => $status, 'times' => $times];
+
+        return $this;
+    }
+
+    /**
      * Route every request to api.github.com through this fake.
      */
     public function fake(): self
@@ -359,6 +396,14 @@ final class FakeGithub
     {
         $path = (string) parse_url($request->url(), PHP_URL_PATH);
 
+        foreach ($this->refusals as $index => $refusal) {
+            if ($refusal['times'] > 0 && str_contains($path === '/graphql' ? (string) $request['query'] : $path, $refusal['to'])) {
+                $this->refusals[$index]['times']--;
+
+                return Http::response(['message' => 'Not now'], $refusal['status']);
+            }
+        }
+
         return match (true) {
             $path === '/graphql' => $this->graphql($request),
             $path === '/user' => Http::response(
@@ -376,7 +421,7 @@ final class FakeGithub
             $path === '/notifications' && $request->method() === 'PUT', str_starts_with($path, '/notifications/threads/') => Http::response(null, 205),
             $path === '/user/repos' => Http::response($this->repositories),
             $path === '/user/orgs' => Http::response([]),
-            (bool) preg_match('#^/repos/(.+)/pulls/(\d+)/files$#', $path, $matches) => Http::response($this->files["{$matches[1]}#{$matches[2]}"] ?? []),
+            (bool) preg_match('#^/repos/(.+)/pulls/(\d+)/files$#', $path, $matches) => Http::response($this->changedFiles($matches[1], (int) $matches[2])),
             (bool) preg_match('#^/repos/.+/git/blobs/([0-9a-f]{40})$#', $path, $matches) && isset($this->blobs[$matches[1]]) => Http::response([
                 'sha' => $matches[1],
                 'size' => strlen($this->blobs[$matches[1]]),
@@ -387,6 +432,21 @@ final class FakeGithub
             $request->method() === 'POST' && preg_match('#^/repos/(.+)/pulls/(\d+)/comments$#', $path, $matches) => $this->createReviewComment($matches[1], (int) $matches[2], $request),
             default => $this->unhandled($request, $path),
         };
+    }
+
+    /**
+     * The changed files, each with a link to it in the newest commit.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function changedFiles(string $repository, int $number): array
+    {
+        $commit = $this->pullRequests[$repository][$number]['headRefOid'] ?? 'headsha';
+
+        return array_map(fn (array $file): array => [
+            ...$file,
+            'contents_url' => GithubClient::BASE_URL."/repos/{$repository}/contents/{$file['filename']}?ref={$commit}",
+        ], $this->files["{$repository}#{$number}"] ?? []);
     }
 
     private function unhandled(Request $request, string $path): PromiseInterface
@@ -497,14 +557,8 @@ final class FakeGithub
         $id = count($threads) + 1;
 
         $threads[] = [
-            'id' => "PRRT_{$id}",
-            'isResolved' => false,
-            'isOutdated' => false,
-            'path' => $request['path'],
+            ...self::reviewThread($request['path'], $request['line'], self::comment($this->login, $request['body'])),
             'diffSide' => $request['side'],
-            'line' => $request['line'],
-            'originalLine' => $request['line'],
-            'comments' => ['nodes' => [[...self::comment($this->login, $request['body']), 'diffHunk' => '']]],
         ];
 
         $this->pullRequests[$repository][$number]['reviewThreads']['nodes'] = $threads;

@@ -80,6 +80,8 @@ final class GraphqlQueries
     public const OPEN_PULL_REQUESTS = <<<'GRAPHQL'
         query ($owner: String!, $name: String!, $cursor: String) {
           repository(owner: $owner, name: $name) {
+            nameWithOwner
+            url
             pullRequests(states: OPEN, first: 50, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) {
               pageInfo { hasNextPage endCursor }
               nodes { ...PullRequestFields }

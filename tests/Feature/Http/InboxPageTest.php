@@ -163,3 +163,28 @@ it('keeps every notification unread when GitHub fails to mark them as read', fun
         ->assertSessionMissing('success');
     expect(GithubNotification::where('is_unread', true)->count())->toBe(2);
 });
+
+it('counts only the unread notifications it lists in the sidebar', function () {
+    GithubNotification::factory()->create(['is_unread' => true, 'github_updated_at' => now()->subDays(20)]);
+    GithubNotification::factory()->count(GithubNotification::LISTED - 1)->create(['is_unread' => false]);
+    GithubNotification::factory()->create(['is_unread' => true]);
+
+    $response = $this->get(route('inbox.index'));
+
+    $response->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('notifications', fn ($notifications): bool => collect($notifications)->where('is_unread', true)->count() === 1)
+        ->where('counts.unread_inbox', 1));
+});
+
+it('leaves notifications that arrived after the page was loaded unread', function () {
+    $listed = GithubNotification::factory()->create(['is_unread' => true, 'github_updated_at' => '2026-10-13 09:00:00']);
+    Http::fake(['api.github.com/notifications' => Http::response(null, 205)]);
+    $upTo = $this->get(route('inbox.index'))->inertiaProps('notifications.0.updated_at');
+    $arrivedSince = GithubNotification::factory()->create(['is_unread' => true, 'github_updated_at' => '2026-10-13 09:05:00']);
+
+    $this->post(route('inbox.read-all'), ['up_to' => $upTo])->assertSessionHas('success');
+
+    expect($listed->fresh()->is_unread)->toBeFalse()
+        ->and($arrivedSince->fresh()->is_unread)->toBeTrue();
+    Http::assertSent(fn (Request $request): bool => $request['last_read_at'] === '2026-10-13T09:00:01Z');
+});

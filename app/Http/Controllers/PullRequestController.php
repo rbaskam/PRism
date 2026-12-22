@@ -46,7 +46,7 @@ class PullRequestController extends Controller
         ]);
 
         // What is left to do comes first: the open findings, then the ones the developer dismissed, then the resolved.
-        $findings = $pullRequest->findings()->get()->sortBy([
+        $findings = $pullRequest->findings()->with(['reviewRun:id,head_sha', 'lastSeenReviewRun:id,head_sha'])->get()->sortBy([
             fn (ReviewFinding $a, ReviewFinding $b): int => ($a->resolved_at !== null) <=> ($b->resolved_at !== null),
             fn (ReviewFinding $a, ReviewFinding $b): int => $a->status->isDismissed() <=> $b->status->isDismissed(),
             fn (ReviewFinding $a, ReviewFinding $b): int => $a->severity->rank() <=> $b->severity->rank(),
@@ -90,7 +90,7 @@ class PullRequestController extends Controller
             // Loaded only when the Files changed tab asks for it, to save GitHub API calls on large pull requests.
             'files' => Inertia::optional(function () use ($pullRequest, $loadFiles): array {
                 try {
-                    return ['error' => null, 'files' => $loadFiles->handle($pullRequest), 'head_sha' => $pullRequest->head_sha];
+                    return ['error' => null, 'files' => $loadFiles->handle($pullRequest), 'head_sha' => $pullRequest->files_head_sha];
                 } catch (RequestException|ConnectionException|GithubException $exception) {
                     return ['error' => GithubClient::describeFailure($exception), 'files' => [], 'head_sha' => null];
                 }

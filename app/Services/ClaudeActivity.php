@@ -155,7 +155,7 @@ class ClaudeActivity
      */
     private function longestJobSeconds(): int
     {
-        return (int) config('nativephp.queue_workers.'.ReviewRunners::FIRST.'.timeout', 1800);
+        return (int) config('prism.queue_workers.'.ReviewRunners::FIRST.'.timeout', 1800);
     }
 
     /**

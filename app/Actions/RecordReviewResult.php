@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\DB;
  *
  * A finding Claude reports again keeps the user's decision, and previous findings Claude
  * says are gone are marked resolved. New findings mark the pull request in lists until the user opens it.
+ *
+ * The run counts the findings that are new, still present and resolved. Ones the user dismissed aren't counted as still
+ * present, the way they aren't counted as open anywhere else.
  */
 class RecordReviewResult
 {
@@ -26,8 +29,9 @@ class RecordReviewResult
             $pullRequest = $run->pullRequest;
             $existing = $pullRequest->findings()->get()->keyBy('fingerprint');
             $newCount = 0;
-            $repeatedCount = 0;
+            $stillPresent = [];
             $resolvedCount = 0;
+            $placesInThisRun = [];
 
             foreach ($output['findings'] ?? [] as $item) {
                 $category = FindingCategory::tryFrom((string) ($item['category'] ?? '')) ?? FindingCategory::Other;
@@ -38,7 +42,6 @@ class RecordReviewResult
                     continue;
                 }
 
-                $fingerprint = ReviewFinding::fingerprintFor($path, $category, $title);
                 $attributes = [
                     'last_seen_review_run_id' => $run->id,
                     'severity' => FindingSeverity::tryFrom((string) ($item['severity'] ?? '')) ?? FindingSeverity::Medium,
@@ -48,9 +51,20 @@ class RecordReviewResult
                     'resolved_at' => null,
                 ];
 
+                // The same thing on another line is a finding of its own. On the same line, Claude is repeating itself.
+                $place = $attributes['line'] ?? $attributes['body'];
+                $sameTitle = ReviewFinding::fingerprintFor($path, $category, $title);
+
+                if (in_array($place, $placesInThisRun[$sameTitle] ?? [], true)) {
+                    continue;
+                }
+
+                $placesInThisRun[$sameTitle][] = $place;
+                $fingerprint = ReviewFinding::fingerprintFor($path, $category, $title, count($placesInThisRun[$sameTitle]));
+
                 if ($finding = $existing->get($fingerprint)) {
                     $finding->update($attributes);
-                    $repeatedCount++;
+                    $stillPresent[$finding->id] = ! $finding->status->isDismissed();
 
                     continue;
                 }
@@ -83,6 +97,7 @@ class RecordReviewResult
                         // New commits can move the code a finding is about.
                         ...(is_int($check['line'] ?? null) && $check['line'] > 0 ? ['line' => $check['line']] : []),
                     ]);
+                    $stillPresent[$finding->id] = ! $finding->status->isDismissed();
                 } elseif ($finding->resolved_at === null) {
                     $finding->update(['resolved_at' => now()]);
                     $resolvedCount++;
@@ -97,7 +112,7 @@ class RecordReviewResult
                 'summary' => $output['summary'] ?? null,
                 'verdict' => $output['verdict'] ?? null,
                 'new_findings_count' => $newCount,
-                'repeated_findings_count' => $repeatedCount,
+                'repeated_findings_count' => count(array_filter($stillPresent)),
                 'resolved_findings_count' => $resolvedCount,
             ]);
         });

@@ -8,6 +8,7 @@ use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Services\AppSettings;
 use App\Services\Github\GithubException;
+use Database\Factories\PullRequestFactory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -555,3 +556,43 @@ it('records when the user or one of their teams was last asked to review, and ke
     expect($pullRequests[1]->review_requested_at?->toIso8601String())->toBe('2026-10-03T08:30:00+00:00')
         ->and($pullRequests[2]->review_requested_at)->toBeNull();
 });
+
+it('takes the name of a repository that was renamed or moved on GitHub, unless another one still has it', function (?string $takenBy, string $fullName) {
+    $account = GithubAccount::factory()->create();
+    $repository = trackedRepository('acme/old-name');
+
+    if ($takenBy !== null) {
+        trackedRepository($takenBy);
+    }
+
+    $response = githubOpenPullRequestsResponse([]);
+    $response['data']['repository'] += ['nameWithOwner' => 'octo-org/new-name', 'url' => 'https://github.com/octo-org/new-name'];
+    Http::fake(['api.github.com/graphql' => Http::response($response)]);
+
+    app(SyncRepositoryPullRequests::class)->handle($repository, $account);
+
+    expect($repository->fresh())
+        ->full_name->toBe($fullName)
+        ->synced_at->not->toBeNull()
+        ->and("{$repository->fresh()->owner}/{$repository->fresh()->name}")->toBe($fullName);
+})->with([
+    'renamed' => [null, 'octo-org/new-name'],
+    'another repository in PRism has that name' => ['octo-org/new-name', 'acme/old-name'],
+]);
+
+it('keeps a pull request the user was asked to review in their lists once someone else merges it', function (PullRequestFactory $factory) {
+    $account = GithubAccount::factory()->create(['login' => 'octocat']);
+    $repository = Repository::factory()->create(['synced_at' => now()->subMinutes(5)]);
+    $pullRequest = $factory->for($repository)->create();
+    Http::fakeSequence('api.github.com/graphql')
+        ->push(githubOpenPullRequestsResponse([]))
+        ->push(['data' => ['nodes' => [['id' => $pullRequest->node_id, 'state' => 'MERGED', 'closedAt' => now()->toIso8601ZuluString(), 'mergedAt' => now()->toIso8601ZuluString()]]]]);
+
+    app(SyncRepositoryPullRequests::class)->handle($repository, $account);
+
+    expect(PullRequest::query()->involvingMe()->pluck('id')->all())->toBe([$pullRequest->id])
+        ->and(PullRequest::query()->awaitingMyReview()->exists())->toBeFalse();
+})->with([
+    'asked by name' => fn () => PullRequest::factory()->awaitingMyReview(),
+    'asked through a team' => fn () => PullRequest::factory()->awaitingTeamReview(),
+]);

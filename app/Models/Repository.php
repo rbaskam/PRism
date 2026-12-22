@@ -97,6 +97,22 @@ class Repository extends Model
     }
 
     /**
+     * Take the name GitHub has for the repository now, after it was renamed or moved to another owner there. GitHub
+     * still answers to the old name, but its notifications and review requests come under the new one. A name that
+     * another repository in PRism still has is left for a later sync, once that one took its own new name.
+     */
+    public function takeNameFromGithub(string $fullName, string $htmlUrl): void
+    {
+        if ($fullName === $this->full_name || ! str_contains($fullName, '/') || static::query()->where('full_name', $fullName)->exists()) {
+            return;
+        }
+
+        [$owner, $name] = explode('/', $fullName, 2);
+
+        $this->update(['owner' => $owner, 'name' => $name, 'full_name' => $fullName, 'html_url' => $htmlUrl]);
+    }
+
+    /**
      * Get the local checkout Claude can read for extra context, if one is configured and exists.
      */
     public function localCheckoutPath(): ?string
@@ -120,6 +136,17 @@ class Repository extends Model
     public function scopeTracked(Builder $query): void
     {
         $query->where('is_tracked', true);
+    }
+
+    /**
+     * The repositories in a list of "owner/name" that aren't tracked yet.
+     *
+     * @param  list<string>  $fullNames
+     * @return list<string>
+     */
+    public static function onlyUntracked(array $fullNames): array
+    {
+        return array_values(array_diff($fullNames, self::query()->tracked()->pluck('full_name')->all()));
     }
 
     /**

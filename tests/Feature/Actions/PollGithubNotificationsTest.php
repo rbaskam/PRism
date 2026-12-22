@@ -372,3 +372,47 @@ it('reads every page of notifications after a while away', function () {
     expect(GithubNotification::count())->toBe(51)
         ->and(Alert::sole()->title)->toBe('Review requested');
 });
+
+it('lists the alerts from one check newest first', function () {
+    Queue::fake([SyncRepository::class]);
+    $account = onboardedAccount(['notifications_polled_at' => now()->subDays(2)]);
+    Http::fake([
+        // GitHub sends the newest first.
+        'api.github.com/notifications*' => Http::response([
+            githubNotificationThread('3', 'review_requested', 3, '2026-10-13T11:00:00Z'),
+            githubNotificationThread('2', 'mention', 2, '2026-10-13T10:00:00Z'),
+            githubNotificationThread('1', 'review_requested', 1, '2026-10-13T09:00:00Z'),
+        ]),
+        '*/api/notification' => Http::response(['reference' => 'x']),
+    ]);
+
+    app(PollGithubNotifications::class)->handle($account);
+
+    $openedByAlert = collect($this->getJson(route('alerts.index'))->json('alerts'))->pluck('url');
+    expect($openedByAlert->all())->toBe(GithubNotification::query()->latest('github_updated_at')->get()
+        ->map(fn (GithubNotification $notification): string => route('inbox.open', $notification, absolute: false))->all());
+});
+
+it('has the conversation read again when something new happened on a pull request that no longer syncs', function () {
+    Queue::fake([SyncRepository::class]);
+    $account = GithubAccount::factory()->create(['notifications_polled_at' => now()->subMinute()]);
+    $merged = PullRequest::factory()->for(trackedRepository('acme/app'))->closed()->create([
+        'number' => 12,
+        'github_updated_at' => '2026-10-13 08:00:00',
+        'conversation' => ['threads' => [], 'comments' => [], 'reviews' => []],
+        'conversation_synced_at' => '2026-10-13 08:00:00',
+    ]);
+    Http::fake([
+        'api.github.com/notifications*' => Http::response([githubNotificationThread('100', 'mention', updatedAt: '2026-10-13T12:00:00Z')]),
+        '*/api/notification' => Http::response(['reference' => 'x']),
+    ]);
+    expect($merged->hasCurrentConversation())->toBeTrue();
+
+    app(PollGithubNotifications::class)->handle($account);
+
+    expect($merged->fresh()->hasCurrentConversation())->toBeFalse();
+    // Read again since: the same notification, seen once more, doesn't make it out of date.
+    $merged->fresh()->update(['github_updated_at' => '2026-10-13 11:59:58', 'conversation_synced_at' => '2026-10-13 11:59:58']);
+    app(PollGithubNotifications::class)->handle($account);
+    expect($merged->fresh()->hasCurrentConversation())->toBeTrue();
+});

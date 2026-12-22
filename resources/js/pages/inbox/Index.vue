@@ -180,10 +180,11 @@ function markAsRead(notification: GithubNotification): void {
     );
 }
 
+/** Up to the newest one listed, also when the filters hide it: ones that arrived since the page loaded stay unread. */
 function markAllAsRead(): void {
     router.post(
         route('inbox.read-all'),
-        {},
+        { up_to: props.notifications[0]?.updated_at ?? null },
         {
             preserveScroll: true,
             onStart: () => (markingAll.value = true),

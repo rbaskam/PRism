@@ -6,7 +6,7 @@ use App\Jobs\SyncGithub;
 use App\Models\GithubAccount;
 use App\Services\AppLock;
 use App\Services\AppSettings;
-use App\Services\ReviewRunners;
+use App\Services\DesktopWorkers;
 use Native\Desktop\Contracts\ProvidesPhpIni;
 use Native\Desktop\Facades\Window;
 
@@ -26,8 +26,9 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             app(AppLock::class)->lockEverywhere();
         }
 
-        // NativePHP starts the first review runner from config/nativephp.php; start the others the user asked for.
-        app(ReviewRunners::class)->start();
+        $workers = app(DesktopWorkers::class);
+        $workers->stopLeftovers();
+        $workers->start();
 
         // Catch up on what changed on GitHub while PRism was closed, rather than at the next scheduled sync.
         if (GithubAccount::query()->exists()) {

@@ -90,14 +90,18 @@ class AnswerCodeQuestion implements ShouldQueue
             return;
         }
 
+        // Whatever happens to its answer, this is what it cost.
+        $question->update([
+            'cost_usd' => $result->costUsd,
+            'duration_ms' => $result->durationMs ?? (int) ((hrtime(true) - $startedAt) / 1_000_000),
+        ]);
+
         $answer = $result->structuredOutput['answer'] ?? throw new ClaudeException('Claude did not return an answer.');
 
         $question->update([
             'status' => AiTaskStatus::Completed,
             'answer' => trim($answer),
             'suggested_code' => filled($result->structuredOutput['suggested_code'] ?? null) ? $result->structuredOutput['suggested_code'] : null,
-            'cost_usd' => $result->costUsd,
-            'duration_ms' => $result->durationMs ?? (int) ((hrtime(true) - $startedAt) / 1_000_000),
         ]);
 
         $alerts->raise(AlertType::ReviewFinished, 'Claude answered your question', $question->location(), Alerts::pullRequestUrl($pullRequest, 'questions'), $pullRequest);
@@ -115,6 +119,7 @@ class AnswerCodeQuestion implements ShouldQueue
         $question->update([
             'status' => AiTaskStatus::Failed,
             'error' => ClaudeException::describe($exception),
+            ...ClaudeException::usage($exception),
         ]);
 
         app(Alerts::class)->raise(AlertType::ReviewFinished, "Claude couldn't answer your question", $question->location(), Alerts::pullRequestUrl($question->pullRequest, 'questions'), $question->pullRequest);

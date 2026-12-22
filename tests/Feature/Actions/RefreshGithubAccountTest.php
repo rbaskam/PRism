@@ -4,6 +4,7 @@ use App\Actions\RefreshGithubAccount;
 use App\Models\GithubAccount;
 use App\Models\Repository;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -86,3 +87,19 @@ it('counts the user as a member of the teams above their nested teams', function
     expect(collect($account->refresh()->teams)->pluck('slug')->all())
         ->toBe(['backend', 'engineering', 'everyone', 'payments', 'squads']);
 });
+
+it('keeps the user\'s teams when GitHub refuses to list them because too many requests were made', function (string $message, array $headers) {
+    $account = GithubAccount::factory()->inTeam('acme', 'reviewers')->create();
+    Http::fake([
+        'api.github.com/user/teams*' => Http::response(['message' => $message], 403, $headers),
+        'api.github.com/search/issues*' => Http::response(['items' => []]),
+    ]);
+
+    expect(fn () => app(RefreshGithubAccount::class)->handle($account))->toThrow(RequestException::class);
+
+    expect($account->fresh()->isMemberOfTeam('acme', 'reviewers'))->toBeTrue();
+})->with([
+    'the hourly limit' => ['API rate limit exceeded for user ID 1.', ['X-RateLimit-Limit' => '5000', 'X-RateLimit-Remaining' => '0']],
+    'too many at once' => ['You have exceeded a secondary rate limit.', ['X-RateLimit-Remaining' => '4000']],
+    'asked to wait' => ['Slow down.', ['Retry-After' => '60']],
+]);

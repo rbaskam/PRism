@@ -59,7 +59,8 @@ class GithubClient
 
     /**
      * Get the teams the authenticated user belongs to, including the parents of nested teams: a review requested from
-     * a parent team is one for the members of its child teams too.
+     * a parent team is one for the members of its child teams too. A token that may not read organisations has none;
+     * being refused because too many requests were made says nothing about the teams, so that fails instead.
      *
      * @return list<array{organization: string, slug: string, name: string}>
      */
@@ -67,7 +68,7 @@ class GithubClient
     {
         $response = $this->readRequest()->get('/user/teams', ['per_page' => 100]);
 
-        if ($response->forbidden()) {
+        if ($response->forbidden() && ! $this->isRateLimited($response)) {
             return [];
         }
 
@@ -259,9 +260,10 @@ class GithubClient
     }
 
     /**
-     * Get every open pull request in a repository.
+     * Get every open pull request in a repository, and the name GitHub has for the repository now: it still answers to
+     * the old name of one that was renamed or moved to another owner.
      *
-     * @return list<array<string, mixed>>
+     * @return array{full_name: ?string, html_url: ?string, pull_requests: list<array<string, mixed>>}
      */
     public function openPullRequests(string $owner, string $name): array
     {
@@ -269,18 +271,23 @@ class GithubClient
         $cursor = null;
 
         do {
-            $connection = $this->graphql(GraphqlQueries::OPEN_PULL_REQUESTS, [
+            $repository = $this->graphql(GraphqlQueries::OPEN_PULL_REQUESTS, [
                 'owner' => $owner,
                 'name' => $name,
                 'cursor' => $cursor,
-            ])['repository']['pullRequests'];
+            ])['repository'];
+            $connection = $repository['pullRequests'];
 
             array_push($pullRequests, ...$connection['nodes']);
 
             $cursor = $connection['pageInfo']['endCursor'];
         } while ($connection['pageInfo']['hasNextPage']);
 
-        return $pullRequests;
+        return [
+            'full_name' => $repository['nameWithOwner'] ?? null,
+            'html_url' => $repository['url'] ?? null,
+            'pull_requests' => $pullRequests,
+        ];
     }
 
     /**
@@ -326,13 +333,16 @@ class GithubClient
     }
 
     /**
-     * Get the files changed in a pull request, including each file's patch when GitHub provides one.
+     * Get the files changed in a pull request, including each file's patch when GitHub provides one, and the commit
+     * they are of: the newest one on GitHub, which PRism may not have synced yet. That is null when only the pull
+     * request's removed files are left to tell it by.
      *
-     * @return list<array{path: string, previous_path: ?string, status: string, additions: int, deletions: int, sha: ?string, patch: ?string}>
+     * @return array{head_sha: ?string, files: list<array{path: string, previous_path: ?string, status: string, additions: int, deletions: int, sha: ?string, patch: ?string}>}
      */
     public function pullRequestFiles(string $repository, int $number): array
     {
         $files = [];
+        $headSha = null;
 
         for ($page = 1; $page <= self::MAX_PULL_REQUEST_FILE_PAGES; $page++) {
             $batch = $this->readRequest()
@@ -350,6 +360,12 @@ class GithubClient
                     'sha' => $file['sha'] ?? null,
                     'patch' => $file['patch'] ?? null,
                 ];
+
+                // The link to a removed file is to the version before the pull request.
+                if ($headSha === null && $file['status'] !== 'removed') {
+                    parse_str((string) parse_url($file['contents_url'] ?? '', PHP_URL_QUERY), $query);
+                    $headSha = is_string($query['ref'] ?? null) ? $query['ref'] : null;
+                }
             }
 
             if (count($batch) < 100) {
@@ -357,7 +373,20 @@ class GithubClient
             }
         }
 
-        return $files;
+        return ['head_sha' => $headSha, 'files' => $files];
+    }
+
+    /**
+     * Get the text of a file as it is in a commit. Null when it can't be read, for example because the commit doesn't
+     * have it.
+     */
+    public function fileAt(string $repository, string $path, string $commitSha): ?string
+    {
+        $response = $this->readRequest()
+            ->replaceHeaders(['Accept' => 'application/vnd.github.raw+json'])
+            ->get("/repos/{$repository}/contents/".implode('/', array_map(rawurlencode(...), explode('/', $path))), ['ref' => $commitSha]);
+
+        return $response->successful() ? $response->body() : null;
     }
 
     /**
@@ -654,6 +683,16 @@ class GithubClient
                 || ($exception instanceof RequestException && $exception->response->serverError()),
             throw: false,
         );
+    }
+
+    /**
+     * Determine whether GitHub refused a request because too many were made, which it answers with 403 as well as 429.
+     */
+    private function isRateLimited(Response $response): bool
+    {
+        return $response->header('X-RateLimit-Remaining') === '0'
+            || $response->header('Retry-After') !== ''
+            || str_contains(strtolower((string) $response->json('message')), 'rate limit');
     }
 
     /**

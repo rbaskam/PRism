@@ -6,6 +6,7 @@ import type {
     CodeChangeTarget,
     PullRequest,
     PullRequestPermissions,
+    ReplyDraft,
     ReviewFinding,
     ReviewRun,
     SharedData,
@@ -51,14 +52,45 @@ export function isOnEarlierCommit(written: { head_sha: string | null }, headSha:
     return written.head_sha !== null && headSha !== null && written.head_sha !== headSha;
 }
 
-/** Whether the redirect back carried an error flash, e.g. GitHub rejected the request. */
+/** Whether the redirect back carried an error flash, e.g. Claude isn't connected. */
 export function failedWithFlash(page: Page): boolean {
     return Boolean((page.props as unknown as SharedData).flash?.error);
 }
 
-/** Re-reads the conversation from GitHub while keeping the current one on screen. */
-export function refreshConversation(): void {
-    router.reload({ only: ['conversation'] });
+/**
+ * PRism reads the pull request itself again along with its conversation, so show that too once the conversation is in.
+ */
+export function showRefreshedPullRequest(): void {
+    router.reload({ only: ['pullRequest', 'bodyHtml', 'reviewPrompt'] });
+}
+
+/**
+ * Re-reads a pull request and its conversation from GitHub while keeping the current one on screen. Does nothing when
+ * the user has gone to another page in the meantime.
+ */
+export function refreshConversation(pullRequestId: number, options: Pick<VisitOptions, 'onStart' | 'onFinish'> = {}): void {
+    if (window.location.pathname === new URL(route('pull-requests.show', { pullRequest: pullRequestId })).pathname) {
+        router.reload({ only: ['conversation'], onSuccess: showRefreshedPullRequest, ...options });
+    }
+}
+
+/**
+ * The replies Claude drafted for a discussion, latest first, as long as they are still to be sent. A draft belongs to
+ * the comment that was the last one when it was asked for. It stays when others comment after that, and is done with
+ * once the user does.
+ */
+export function openReplyDrafts(
+    drafts: ReplyDraft[],
+    comments: { node_id: string; author_login: string }[],
+    login: string | undefined,
+): ReplyDraft[] {
+    const lastOwnComment = comments.findLastIndex((comment) => comment.author_login === login);
+
+    return drafts.filter((draft) => {
+        const position = comments.findIndex((comment) => comment.node_id === draft.comment_node_id);
+
+        return position !== -1 && position >= lastOwnComment;
+    });
 }
 
 /** Queues an AI review of the pull request. */
@@ -119,6 +151,14 @@ export function formatCost(cost: number | null | undefined): string {
     return value > 0 && value < 0.01 ? '<$0.01' : `$${value.toFixed(2)}`;
 }
 
+/**
+ * The start of a longer text on one line, for a row that cuts it short. It is longer than any row is wide, so the row
+ * always shows that there is more.
+ */
+export function excerpt(text: string): string {
+    return text.replace(/\s+/g, ' ').trim().slice(0, 400);
+}
+
 /** "app/Models/User.php:42", or null for general findings. */
 export function findingLocation(finding: Pick<ReviewFinding, 'path' | 'line'>): string | null {
     if (!finding.path) {
@@ -126,22 +166,6 @@ export function findingLocation(finding: Pick<ReviewFinding, 'path' | 'line'>): 
     }
 
     return finding.line ? `${finding.path}:${finding.line}` : finding.path;
-}
-
-/**
- * A finding's location in two parts, so a long path can lose the middle of its folders and keep what tells findings
- * apart: `{ directory: 'app/Models', file: '/User.php:42' }`. A file at the top of the repository has no directory.
- */
-export function findingLocationParts(finding: Pick<ReviewFinding, 'path' | 'line'>): { directory: string; file: string } | null {
-    const location = findingLocation(finding);
-
-    if (!location || !finding.path) {
-        return null;
-    }
-
-    const lastSlash = finding.path.lastIndexOf('/');
-
-    return lastSlash <= 0 ? { directory: '', file: location } : { directory: location.slice(0, lastSlash), file: location.slice(lastSlash) };
 }
 
 /** The user decided a finding doesn't need doing: "Not useful" or "Not a blocker". */

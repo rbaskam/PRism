@@ -9,6 +9,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useClaudeActivity } from '@/composables/useClaudeActivity';
+import { useKeptWhileLocked } from '@/composables/useDraft';
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
@@ -44,6 +45,11 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'PR review settings', href: rout
 const MAX_PROMPT_LENGTH = 20000;
 
 const form = useForm({ ...props.settings });
+
+Object.assign(
+    form,
+    useKeptWhileLocked('settings:review', () => (form.isDirty ? form.data() : null)),
+);
 
 useUnsavedChangesGuard(() => form.isDirty);
 

@@ -63,7 +63,9 @@ class FindNotificationPullRequest
 
         if ($repository === null) {
             $details = $this->github->repository($repositoryFullName);
-            $repository = Repository::query()->updateOrCreate(['github_id' => $details['github_id']], [...$details, 'is_tracked' => false]);
+            $repository = Repository::query()->firstOrCreate(['github_id' => $details['github_id']], [...$details, 'is_tracked' => false]);
+            // One PRism already has under its old name stays tracked, with the name it has now.
+            $repository->takeNameFromGithub($details['full_name'], $details['html_url']);
         }
 
         $node = $this->github->pullRequest($repository->owner, $repository->name, $number);

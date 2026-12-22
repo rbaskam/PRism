@@ -181,7 +181,7 @@ async function openAlert(alert: AppAlert): Promise<void> {
                             <component :is="icons[alert.type] ?? Bell" class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                             <span class="space-y-0.5 min-w-0 flex-1">
                                 <span :class="cn('block text-sm', alert.is_read ? 'text-muted-foreground' : 'font-semibold')">{{ alert.title }}</span>
-                                <span v-if="alert.body" class="block truncate text-xs text-muted-foreground">{{ alert.body }}</span>
+                                <span v-if="alert.body" class="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{{ alert.body }}</span>
                             </span>
                             <time v-if="alert.created_at" :datetime="alert.created_at" class="shrink-0 pt-0.5 text-xs text-muted-foreground">
                                 {{ timeAgo(alert.created_at) }}

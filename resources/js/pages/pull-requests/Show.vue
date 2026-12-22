@@ -6,6 +6,7 @@ import FilesChangedPanel from '@/components/pull-request/FilesChangedPanel.vue';
 import FindingsPanel from '@/components/pull-request/FindingsPanel.vue';
 import FixWithClaudeDialog from '@/components/pull-request/FixWithClaudeDialog.vue';
 import GithubMarkdown from '@/components/pull-request/GithubMarkdown.vue';
+import { usePageView } from '@/components/pull-request/page-view';
 import PostFindingDialog from '@/components/pull-request/PostFindingDialog.vue';
 import PullRequestHeader from '@/components/pull-request/PullRequestHeader.vue';
 import PullRequestStickyBar from '@/components/pull-request/PullRequestStickyBar.vue';
@@ -18,11 +19,13 @@ import {
     isReviewOutOfDate,
     latestCompletedReviewRun,
     refreshConversation,
+    showRefreshedPullRequest,
     type CodeChangeDraft,
 } from '@/components/pull-request/utils';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { isLocking } from '@/composables/useDraft';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type {
     BreadcrumbItem,
@@ -42,7 +45,7 @@ import type {
 import { Deferred, Head, router, usePage, usePoll } from '@inertiajs/vue3';
 import { useIntersectionObserver, useResizeObserver, useScroll } from '@vueuse/core';
 import { Clock, FileDiff, FileText, History, Loader2, MessageSquareCode, MessagesSquare, Sparkles, Wand2 } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 const props = defineProps<{
     pullRequest: PullRequest;
@@ -93,7 +96,18 @@ const tabs = ['findings', 'files', 'questions', 'changes', 'conversation', 'desc
 
 /** Alerts link straight to a tab, e.g. ?tab=conversation for a new comment. */
 const requestedTab = new URL(usePage().url, window.location.origin).searchParams.get('tab');
-const activeTab = ref(requestedTab !== null && tabs.includes(requestedTab) ? requestedTab : 'findings');
+const firstTab = requestedTab !== null && tabs.includes(requestedTab) ? requestedTab : 'findings';
+
+const view = usePageView(props.pullRequest.id);
+const activeTab = computed({ get: () => view.tab ?? firstTab, set: (tab) => (view.tab = tab) });
+
+/** Unlocking the app brings the user back to the tab and dialog they were on. Any other visit starts afresh. */
+onBeforeUnmount(() => {
+    if (!isLocking()) {
+        view.tab = null;
+        view.dialog = null;
+    }
+});
 
 /** In a narrow window the tabs scroll sideways; the edges fade where more tabs are hidden, so they can be found. */
 const tabScroller = ref<HTMLElement | null>(null);
@@ -172,10 +186,17 @@ const shownFiles = computed<PullRequestFiles | undefined>((previous) =>
 const filesCount = computed(() => shownFiles.value?.files.length || props.pullRequest.changed_files);
 const questionThreadCount = computed(() => props.codeQuestions.filter((question) => question.parent_id === null).length);
 
-const conversationCount = computed(() =>
-    props.conversation ? props.conversation.threads.length + props.conversation.comments.length + props.conversation.reviews.length : null,
+function countConversation({ threads, comments, reviews }: PullRequestConversation): number {
+    return threads.length + comments.length + reviews.length;
+}
+
+/** The conversation on screen, which stays like the files do when reading a newer one fails. */
+const shownConversation = computed<PullRequestConversation | undefined>((previous) =>
+    props.conversation?.error && previous && countConversation(previous) > 0 ? { ...previous, error: props.conversation.error } : props.conversation,
 );
-const unresolvedThreadCount = computed(() => props.conversation?.threads.filter((thread) => !thread.is_resolved).length ?? 0);
+
+const conversationCount = computed(() => (shownConversation.value ? countConversation(shownConversation.value) : null));
+const unresolvedThreadCount = computed(() => shownConversation.value?.threads.filter((thread) => !thread.is_resolved).length ?? 0);
 
 /*
  * Poll while Claude is reviewing, drafting a reply, answering a question or changing code, so results show up without a refresh.
@@ -189,13 +210,13 @@ const { start: startPolling, stop: stopPolling } = usePoll(
 watch(hasActiveWork, (isActive) => (isActive ? startPolling() : stopPolling()), { immediate: true });
 
 /*
- * Loading the conversation also re-reads the pull request from GitHub, so refresh the header once it arrives.
+ * The conversation arrives after the rest of the page when it had to be read from GitHub.
  */
 watch(
     () => props.conversation,
     (conversation, previous) => {
-        if (conversation && conversation !== previous) {
-            router.reload({ only: ['pullRequest', 'bodyHtml', 'reviewPrompt'] });
+        if (conversation && !previous) {
+            showRefreshedPullRequest();
         }
     },
 );
@@ -216,7 +237,20 @@ watch(
     () => props.pullRequest.updated_at,
     () => {
         if (props.conversation && !props.pullRequest.is_conversation_current) {
-            refreshConversation();
+            refreshConversation(props.pullRequest.id);
+        }
+    },
+);
+
+/*
+ * The diff comes straight from GitHub, so it can have commits PRism hasn't synced yet. Reading the conversation reads
+ * the pull request too, which brings the rest of the page up to the same commit.
+ */
+watch(
+    () => props.files?.head_sha,
+    (headSha) => {
+        if (headSha && headSha !== props.pullRequest.head_sha) {
+            refreshConversation(props.pullRequest.id);
         }
     },
 );
@@ -226,31 +260,29 @@ watch(
  */
 watch(latestCodeChange, (latest, previous) => {
     if (latest && previous && latest.id === previous.id && previous.status === 'pushing' && latest.status === 'pushed') {
-        refreshConversation();
+        refreshConversation(props.pullRequest.id);
     }
 });
 
 /*
  * "Fix with Claude"
  */
-const fixDialogOpen = ref(false);
-const fixDraft = ref<CodeChangeDraft>({});
+const fixStart = ref<CodeChangeDraft>({});
 
-function openFixDialog(draft: CodeChangeDraft = {}): void {
-    fixDraft.value = draft;
-    fixDialogOpen.value = true;
+function openFixDialog(start: CodeChangeDraft = {}): void {
+    fixStart.value = start;
+    view.dialog = 'fix';
 }
 
 function retryCodeChange(change: CodeChange): void {
     openFixDialog({ instructions: change.instructions, findingIds: change.finding_ids, comments: change.comments, target: change.target });
 }
 
-const reviewDialogOpen = ref(false);
 const reviewEvent = ref<SubmitReviewEvent>('COMMENT');
 
 function openReviewDialog(event: SubmitReviewEvent): void {
     reviewEvent.value = event;
-    reviewDialogOpen.value = true;
+    view.dialog = 'review';
 }
 
 /*
@@ -263,12 +295,11 @@ function showQuestionInDiff(question: CodeQuestion): void {
     revealTarget.value = { path: question.path, side: question.side, line: question.end_line, nonce: Date.now() };
 }
 
-const postDialogOpen = ref(false);
-const findingToPost = ref<ReviewFinding | null>(null);
+const findingToPost = computed(() => props.findings.find((finding) => finding.id === view.findingId) ?? null);
 
 function openPostDialog(finding: ReviewFinding): void {
-    findingToPost.value = finding;
-    postDialogOpen.value = true;
+    view.findingId = finding.id;
+    view.dialog = 'post-finding';
 }
 </script>
 
@@ -407,7 +438,7 @@ function openPostDialog(finding: ReviewFinding): void {
                             :files="shownFiles"
                             :pull-request="pullRequest"
                             :code-questions="codeQuestions"
-                            :review-threads="conversation?.threads ?? []"
+                            :review-threads="shownConversation?.threads ?? []"
                             :findings="findings"
                             :pending-comments="pendingComments"
                             :reply-drafts="replyDrafts"
@@ -478,8 +509,8 @@ function openPostDialog(finding: ReviewFinding): void {
                             </template>
 
                             <ConversationPanel
-                                v-if="conversation"
-                                :conversation="conversation"
+                                v-if="shownConversation"
+                                :conversation="shownConversation"
                                 :pull-request="pullRequest"
                                 :permissions="permissions"
                                 :reply-drafts="replyDrafts"
@@ -502,7 +533,6 @@ function openPostDialog(finding: ReviewFinding): void {
         </div>
 
         <SubmitReviewDialog
-            v-model:open="reviewDialogOpen"
             :pull-request="pullRequest"
             :findings="findings"
             :pending-comments="pendingComments"
@@ -511,16 +541,14 @@ function openPostDialog(finding: ReviewFinding): void {
             :head-sha="shownFiles?.head_sha ?? pullRequest.head_sha"
         />
 
-        <PostFindingDialog v-model:open="postDialogOpen" :finding="findingToPost" />
+        <PostFindingDialog :pull-request-id="pullRequest.id" :finding="findingToPost" />
 
         <FixWithClaudeDialog
-            v-model:open="fixDialogOpen"
             :pull-request="pullRequest"
             :findings="findings"
-            :conversation="conversation"
+            :conversation="shownConversation"
             :permissions="permissions"
-            :draft="fixDraft"
-            @started="activeTab = 'changes'"
+            :start="fixStart"
         />
     </AppLayout>
 </template>

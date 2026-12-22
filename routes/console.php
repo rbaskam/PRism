@@ -8,6 +8,7 @@ use App\Jobs\PollNotifications;
 use App\Jobs\SyncGithub;
 use App\Models\Alert;
 use App\Models\GithubAccount;
+use App\Services\DesktopWorkers;
 use App\Services\UpdateChecker;
 use Illuminate\Support\Facades\Schedule;
 
@@ -29,6 +30,14 @@ Schedule::call(function (): void {
 })
     ->everyMinute()
     ->name('restart-app-if-server-stopped')
+    ->when(fn (): bool => (bool) config('nativephp-internal.running'));
+// NativePHP gives up on a worker that is slow to start, e.g. during a virus scan. Without it PRism wouldn't sync or
+// review until the next launch, so start any worker that isn't running.
+Schedule::call(function (): void {
+    app(DesktopWorkers::class)->start();
+})
+    ->everyMinute()
+    ->name('start-desktop-workers')
     ->when(fn (): bool => (bool) config('nativephp-internal.running'));
 // A review left running when PRism quit would otherwise show as reviewing until the queue gives up on it.
 Schedule::call(function (): void {

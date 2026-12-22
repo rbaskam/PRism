@@ -9,6 +9,7 @@ use App\Services\Github\GithubClient;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Native\Desktop\Facades\Shell;
@@ -21,14 +22,8 @@ class InboxController extends Controller
 {
     public function index(): Response
     {
-        $notifications = GithubNotification::query()
-            ->orderByDesc('github_updated_at')
-            ->orderByDesc('id')
-            ->limit(200)
-            ->get();
-
         return Inertia::render('inbox/Index', [
-            'notifications' => GithubNotificationResource::collection($notifications)->resolve(),
+            'notifications' => GithubNotificationResource::collection(GithubNotification::query()->listed()->get())->resolve(),
         ]);
     }
 
@@ -69,16 +64,23 @@ class InboxController extends Controller
         return back();
     }
 
-    public function markAllAsRead(GithubClient $github): RedirectResponse
+    /**
+     * Mark the notifications the user sees as read. The page says up to which time that is, because more can have
+     * arrived since it was loaded.
+     */
+    public function markAllAsRead(Request $request, GithubClient $github): RedirectResponse
     {
-        $newest = GithubNotification::query()->latest('github_updated_at')->first()?->github_updated_at;
+        $request->validate(['up_to' => ['nullable', 'date']]);
+
+        $newest = $request->date('up_to')?->setTimezone(config('app.timezone'))
+            ?? GithubNotification::query()->latest('github_updated_at')->first()?->github_updated_at;
 
         if ($newest === null) {
             return back();
         }
 
         try {
-            // A second later than the newest one here, so that one is included.
+            // A second later than the newest one the user sees, so that one is included.
             $github->markAllNotificationsAsRead($newest->copy()->addSecond());
         } catch (RequestException|ConnectionException $exception) {
             return back()->with('error', GithubClient::describeFailure($exception));

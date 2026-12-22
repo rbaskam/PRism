@@ -5,12 +5,14 @@ use App\Models\Alert;
 use App\Providers\NativeAppServiceProvider;
 use App\Services\AppSettings;
 use App\Services\DesktopNotifier;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Native\Desktop\DataObjects\QueueConfig;
 use Native\Desktop\Events\Notifications\NotificationClicked;
 use Native\Desktop\Facades\QueueWorker;
 use Native\Desktop\Facades\Window;
+use Native\Desktop\Fakes\QueueWorkerFake;
 use Native\Desktop\Windows\Window as NativeWindow;
 
 beforeEach(function () {
@@ -30,13 +32,35 @@ it('syncs with GitHub when the app starts', function () {
     Queue::assertPushed(SyncGithub::class);
 });
 
-it('starts the review runners the user chose beyond the first, which NativePHP starts itself', function () {
+it('starts a worker per queue when the app starts, and the review runners the user chose beyond the first', function () {
     app(AppSettings::class)->set(AppSettings::REVIEW_RUNNERS, 3);
 
     app(NativeAppServiceProvider::class)->boot();
 
-    expect(collect($this->queueWorkers->ups)->map(fn (QueueConfig $config): string => $config->alias)->all())->toBe(['reviews-2', 'reviews-3']);
-    $this->queueWorkers->assertUp(fn (QueueConfig $config): bool => $config->queuesToConsume === ['reviews'] && $config->timeout === 1800);
+    expect(collect($this->queueWorkers->ups)->map(fn (QueueConfig $config): array => [$config->alias, $config->queuesToConsume, $config->timeout])->all())->toBe([
+        ['default', ['default'], 600],
+        ['reviews', ['reviews'], 1800],
+        ['reviews-2', ['reviews'], 1800],
+        ['reviews-3', ['reviews'], 1800],
+    ]);
+});
+
+it('tells workers left by an earlier launch to stop before it starts its own, which would stop too otherwise', function () {
+    $workers = new class extends QueueWorkerFake
+    {
+        /** @var array<int, bool> */
+        public array $startedAfterSignal = [];
+
+        public function up(string|QueueConfig $config): void
+        {
+            $this->startedAfterSignal[] = Cache::has('illuminate:queue:restart');
+        }
+    };
+    QueueWorker::swap($workers);
+
+    app(NativeAppServiceProvider::class)->boot();
+
+    expect($workers->startedAfterSignal)->not->toBeEmpty()->not->toContain(false);
 });
 
 it('waits for GitHub to be connected before syncing', function () {

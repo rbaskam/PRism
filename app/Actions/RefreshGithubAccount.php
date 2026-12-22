@@ -17,15 +17,10 @@ class RefreshGithubAccount
 
     public function handle(GithubAccount $account): void
     {
-        $tracked = Repository::query()->tracked()->pluck('full_name');
-
         $account->update([
             'teams' => $this->github->teams(),
             'teams_synced_at' => now(),
-            'untracked_review_requests' => collect($this->github->repositoriesWithReviewRequests())
-                ->reject(fn (string $repository): bool => $tracked->contains($repository))
-                ->values()
-                ->all(),
+            'untracked_review_requests' => Repository::onlyUntracked($this->github->repositoriesWithReviewRequests()),
             'mentioned_in' => $this->github->openPullRequestUrls('mentions:@me'),
             'commented_in' => $this->github->openPullRequestUrls('commenter:@me'),
         ]);

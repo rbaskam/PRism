@@ -61,19 +61,20 @@ it('marks a notification as read on GitHub', function () {
         ->and(GithubNotification::firstWhere('github_id', '2')->is_unread)->toBeFalse();
 });
 
-it('marks everything as read on GitHub', function () {
-    $page = visit('/inbox');
+it('marks everything on the page as read on GitHub, and nothing that arrived since it was opened', function () {
+    $page = visit('/inbox')->assertSee('Add rate limiting');
+    $arrivedSince = GithubNotification::factory()->create(['github_updated_at' => '2026-10-13 09:30:00', 'subject_title' => 'Add an export']);
     trackRequests($page);
     clickOnce($page, 'internal:role=button[name="Mark all as read"i]');
     waitForRequests($page);
 
     $page->navigate('/inbox')
-        ->assertSee('All')
-        ->assertDontSee('No notifications yet')
+        ->assertSee('Add an export')
+        ->assertVisible('internal:role=button[name="Unread 1"s]')
         ->assertNoJavaScriptErrors();
 
-    expect($this->github->sent('PUT', '/notifications'))->toHaveCount(1)
-        ->and(GithubNotification::query()->where('is_unread', true)->count())->toBe(0);
+    expect($this->github->sent('PUT', '/notifications'))->toBe([['read' => true, 'last_read_at' => '2026-10-13T09:00:01Z']])
+        ->and(GithubNotification::query()->where('is_unread', true)->pluck('id')->all())->toBe([$arrivedSince->id]);
 });
 
 it('opens a pull request notification in the app', function () {

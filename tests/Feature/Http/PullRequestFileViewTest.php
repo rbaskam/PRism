@@ -5,6 +5,7 @@ use App\Models\PullRequest;
 use App\Models\PullRequestFileView;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     Http::preventStrayRequests();
@@ -134,6 +135,38 @@ it('falls back to the last known viewed states when GitHub cannot be reached', f
     $files = app(LoadPullRequestFiles::class)->handle($pullRequest);
 
     expect($files[0]['is_viewed'])->toBeTrue();
+});
+
+it('keeps the diff with the commit GitHub says it is of, which PRism may not have synced yet', function (array $file, string $expected) {
+    Http::preventStrayRequests();
+    onboardedAccount();
+    $pullRequest = PullRequest::factory()->for(trackedRepository('acme/api'))->create(['number' => 9, 'head_sha' => 'synced']);
+    $changed = ['status' => 'modified', 'additions' => 1, 'deletions' => 0, 'sha' => 'b', 'patch' => '@@ -1 +1 @@'];
+    Http::fake([
+        'api.github.com/repos/acme/api/pulls/9/files*' => Http::response([
+            [...$changed, 'filename' => 'app/Old.php', 'status' => 'removed', 'contents_url' => 'https://api.github.com/repos/acme/api/contents/app%2FOld.php?ref=before'],
+            [...$changed, 'filename' => 'app/New.php', ...$file],
+        ]),
+        'api.github.com/graphql' => Http::response(githubViewedStatesResponse('app/New.php', 'UNVIEWED')),
+    ]);
+
+    $this->get(route('pull-requests.show', $pullRequest))
+        ->assertInertia(fn (Assert $page) => $page->reloadOnly('files', fn (Assert $reload) => $reload->where('files.head_sha', $expected)));
+
+    expect($pullRequest->fresh()->files_head_sha)->toBe($expected);
+})->with([
+    'pushed since the last sync' => [['contents_url' => 'https://api.github.com/repos/acme/api/contents/app%2FNew.php?ref=pushed'], 'pushed'],
+    'not told' => [[], 'synced'],
+]);
+
+it('fetches the diff again once the pull request goes into another branch', function () {
+    $pullRequest = pullRequestWithSavedDiff();
+
+    $pullRequest->update(['base_ref' => $pullRequest->base_ref, 'title' => 'New title']);
+    expect($pullRequest->files_head_sha)->toBe('abc');
+
+    $pullRequest->update(['base_ref' => 'release/2.0']);
+    expect($pullRequest->files_head_sha)->toBeNull();
 });
 
 it('fetches the diff again after new commits', function () {

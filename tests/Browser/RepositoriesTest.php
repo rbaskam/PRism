@@ -33,10 +33,10 @@ it('lists tracked repositories with their open pull requests and what waits on y
         ->assertSeeIn("a[href$='/repositories/{$api->id}']", 'open pull requests')
         ->assertSeeIn("a[href$='/repositories/{$api->id}']", '1 awaiting your review')
         ->assertSeeIn("a[href$='/repositories/{$api->id}']", '1 approved by you')
-        ->assertSeeIn("a[href$='/repositories/{$api->id}']", 'Private')
+        ->assertPresent("a[href$='/repositories/{$api->id}'] [aria-label='Private']")
         ->assertSeeIn("a[href$='/repositories/{$web->id}']", 'open pull request')
         ->assertSeeIn("a[href$='/repositories/{$web->id}']", 'Nothing waiting on you')
-        ->assertSeeIn("a[href$='/repositories/{$web->id}']", 'Public')
+        ->assertNotPresent("a[href$='/repositories/{$web->id}'] [aria-label='Private']")
         ->assertNoJavaScriptErrors();
 });
 

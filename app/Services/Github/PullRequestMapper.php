@@ -77,9 +77,10 @@ class PullRequestMapper
             'my_review_state' => $myReview['state'] ?? null,
             'my_review_submitted_at' => isset($myReview['submittedAt']) ? Carbon::parse($myReview['submittedAt']) : null,
             'my_review_commit_sha' => $myReview['commit']['oid'] ?? null,
-            // GitHub keeps review requests on closed pull requests, but they no longer need anyone.
+            // GitHub keeps review requests on closed pull requests. They no longer need anyone, but they are why the
+            // pull request stays among the user's recently closed ones (see PullRequest::scopeInvolvingMe()).
             'is_review_requested_from_me' => $isOpen && ($isRequestedDirectly || $myTeams !== [] || $isMyReviewDismissed || $hasMyPendingReview),
-            'is_review_requested_directly' => $isOpen && $isRequestedDirectly,
+            'is_review_requested_directly' => $isRequestedDirectly,
             'requested_via_teams' => $myTeams,
             'answered_team_requests' => $isAuthoredByMe ? [] : $this->answeredTeamRequests($node, $account, $requestsForMe),
             'requested_reviewers' => $requestedReviewers,
@@ -90,8 +91,6 @@ class PullRequestMapper
             'is_authored_by_me' => $isAuthoredByMe,
             'is_assigned_to_me' => collect($this->nodes($node, 'assignees'))
                 ->contains(fn (array $assignee): bool => strcasecmp($assignee['login'], $myLogin) === 0),
-            'is_mentioned' => $this->isAmong($node, $account->mentioned_in),
-            'has_my_comments' => $this->isAmong($node, $account->commented_in),
             'has_my_pending_review' => $hasMyPendingReview,
             'github_created_at' => Carbon::parse($node['createdAt']),
             'github_updated_at' => Carbon::parse($node['updatedAt']),
@@ -102,6 +101,17 @@ class PullRequestMapper
 
         if (array_key_exists('bodyHTML', $node)) {
             $attributes['body_html'] = $node['bodyHTML'];
+        }
+
+        // GitHub's search only covers open pull requests, so a closed one keeps what was known when it was open.
+        if ($isOpen) {
+            $attributes['is_mentioned'] = $this->isAmong($node, $account->mentioned_in);
+            $attributes['has_my_comments'] = $this->isAmong($node, $account->commented_in);
+        }
+
+        // Answered or taken back: the next request is a new one (see SyncRepositoryPullRequests).
+        if (! $this->isRequestedOnGithub($node, $account)) {
+            $attributes['is_review_request_handled'] = false;
         }
 
         // GitHub only sends a pull request's latest review requests, so one that has scrolled out of them keeps the

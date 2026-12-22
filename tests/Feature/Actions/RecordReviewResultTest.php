@@ -69,9 +69,10 @@ it('keeps the user decision when a re-run reports the same finding again', funct
         ->status->toBe(FindingStatus::NotUseful)
         ->last_seen_review_run_id->toBe($secondRun->id)
         ->line->toBe(12);
+    // One the user dismissed isn't counted as still present, just as it isn't counted as open.
     expect($secondRun->fresh())
         ->new_findings_count->toBe(0)
-        ->repeated_findings_count->toBe(1)
+        ->repeated_findings_count->toBe(0)
         ->and($secondRun->pullRequest->fresh()->hasUnseenFindings())->toBeFalse();
 });
 
@@ -93,7 +94,38 @@ it('marks earlier findings resolved when Claude says they are fixed', function (
 
     expect($fixed->fresh()->resolved_at)->not->toBeNull()
         ->and($stillThere->fresh()->resolved_at)->toBeNull()
-        ->and($secondRun->fresh()->resolved_findings_count)->toBe(1);
+        ->and($secondRun->fresh())
+        ->resolved_findings_count->toBe(1)
+        ->repeated_findings_count->toBe(1);
+});
+
+it('counts each finding that is still present once, except the ones the user dismissed', function () {
+    $firstRun = ReviewRun::factory()->create();
+    $finding = fn (string $title, FindingStatus $status = FindingStatus::Read) => ReviewFinding::factory()->for($firstRun)->create([
+        'path' => 'app/Foo.php',
+        'category' => FindingCategory::Bug,
+        'title' => $title,
+        'fingerprint' => ReviewFinding::fingerprintFor('app/Foo.php', FindingCategory::Bug, $title),
+        'status' => $status,
+    ]);
+    $reportedTwice = $finding('Loop skips the last item');
+    $onlyChecked = $finding('Total is rounded twice');
+    $dismissed = $finding('Variable could be shorter', FindingStatus::NotUseful);
+    $secondRun = ReviewRun::factory()->create(['pull_request_id' => $firstRun->pull_request_id]);
+
+    app(RecordReviewResult::class)->handle($secondRun, [
+        'findings' => [['category' => 'bug', 'severity' => 'high', 'path' => 'app/Foo.php', 'line' => 9, 'title' => 'Loop skips the last item', 'body' => 'x', 'suggestion' => null]],
+        'previous_findings' => [
+            ['id' => $reportedTwice->id, 'still_present' => true],
+            ['id' => $onlyChecked->id, 'still_present' => true],
+            ['id' => $dismissed->id, 'still_present' => true],
+        ],
+    ]);
+
+    expect($secondRun->fresh())
+        ->new_findings_count->toBe(0)
+        ->repeated_findings_count->toBe(2)
+        ->resolved_findings_count->toBe(0);
 });
 
 it('ignores previous finding ids that belong to another pull request', function () {
@@ -123,6 +155,37 @@ it('stores a finding once when Claude repeats it within the same review', functi
 
     expect($run->pullRequest->findings()->count())->toBe(1);
 });
+
+it('keeps findings apart that have the same title on different lines, or a title in another script', function (array $first, array $second) {
+    $pullRequestId = ReviewRun::factory()->create()->pull_request_id;
+    $output = ['findings' => array_map(fn (array $finding): array => ['category' => 'security', 'severity' => 'high', 'path' => 'app/Foo.php', 'suggestion' => null, ...$finding], [$first, $second]), 'previous_findings' => []];
+    $firstRun = ReviewRun::factory()->create(['pull_request_id' => $pullRequestId]);
+    $secondRun = ReviewRun::factory()->create(['pull_request_id' => $pullRequestId]);
+
+    app(RecordReviewResult::class)->handle($firstRun, $output);
+    app(RecordReviewResult::class)->handle($secondRun, $output);
+
+    expect(ReviewFinding::query()->orderBy('id')->get()->map->only(['title', 'line', 'body'])->all())->toBe([$first, $second])
+        ->and($firstRun->fresh()->new_findings_count)->toBe(2)
+        ->and($secondRun->fresh())->new_findings_count->toBe(0)->repeated_findings_count->toBe(2);
+})->with([
+    'the same title on two lines' => [
+        ['title' => 'Missing authorization check', 'line' => 20, 'body' => 'Anyone can delete it.'],
+        ['title' => 'Missing authorization check', 'line' => 80, 'body' => 'Anyone can rename it.'],
+    ],
+    'the same title for the whole file' => [
+        ['title' => 'Missing tests', 'line' => null, 'body' => 'Nothing covers deleting.'],
+        ['title' => 'Missing tests', 'line' => null, 'body' => 'Nothing covers renaming.'],
+    ],
+    'titles in Japanese' => [
+        ['title' => '認可チェックがありません', 'line' => 20, 'body' => 'x'],
+        ['title' => '入力が検証されていません', 'line' => 20, 'body' => 'x'],
+    ],
+    'titles that differ in a vowel mark' => [
+        ['title' => 'की', 'line' => 20, 'body' => 'x'],
+        ['title' => 'कु', 'line' => 20, 'body' => 'x'],
+    ],
+]);
 
 it('keeps the dot of a hidden folder or file in the path of a finding', function (string $reported, string $stored) {
     $run = ReviewRun::factory()->create();

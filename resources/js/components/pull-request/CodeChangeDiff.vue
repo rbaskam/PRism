@@ -4,6 +4,7 @@ import { AlertTriangle, ChevronRight, ChevronsDownUp, ChevronsUpDown, FileWarnin
 import { computed, reactive, watch } from 'vue';
 import { countPatchLines, parsePatch, splitUnifiedDiff, type DiffLine, type UnifiedDiffFile } from './diff';
 import DiffTable from './DiffTable.vue';
+import FilePath from './FilePath.vue';
 
 /** Files longer than this, or past the first few, start collapsed. */
 const AUTO_OPEN_MAX_LINES = 400;
@@ -96,12 +97,12 @@ function setAll(value: boolean): void {
                 @click="toggle(file, index)"
             >
                 <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-90': isOpen(file, index) }" />
-                <span class="min-w-0 flex-1 truncate font-mono text-xs" :title="file.path">
+                <span class="flex min-w-0 flex-1 text-xs text-muted-foreground">
                     <template v-if="file.previousPath">
-                        <span class="text-muted-foreground line-through decoration-muted-foreground/40">{{ file.previousPath }}</span>
-                        <span class="px-1 text-muted-foreground">→</span>
+                        <FilePath :path="file.previousPath" class="line-through decoration-muted-foreground/40" />
+                        <span class="shrink-0 px-1 font-mono">→</span>
                     </template>
-                    <span class="font-semibold">{{ file.path }}</span>
+                    <FilePath :path="file.path" name-class="font-semibold text-foreground" />
                 </span>
                 <Badge :variant="statusStyles[file.status].badge" class="px-1.5 text-[0.625rem]">{{ statusStyles[file.status].label }}</Badge>
                 <span class="shrink-0 font-mono text-xs tabular-nums">

@@ -354,8 +354,9 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
                                         <span aria-hidden="true">·</span>
                                         <span class="shrink-0">{{ item.pullRequest.author_login ?? 'unknown' }}</span>
                                         <template v-if="item.pullRequest.head_ref">
-                                            <span aria-hidden="true">·</span>
-                                            <span class="truncate font-mono text-[0.6875rem]">{{ item.pullRequest.head_ref }}</span>
+                                            <span class="min-w-0 flex-1 truncate font-mono text-[0.6875rem]"
+                                                ><span aria-hidden="true">· </span>{{ item.pullRequest.head_ref }}</span
+                                            >
                                         </template>
                                     </span>
                                 </span>

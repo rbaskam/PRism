@@ -79,7 +79,7 @@ it('drafts a reply to a conversation comment without a file or instructions', fu
 it('marks the draft failed with the reason when Claude Code errors', function () {
     $draft = ReplyDraft::factory()->create(['status' => AiTaskStatus::Queued, 'body' => null]);
     Process::fake(['*' => Process::result(json_encode([
-        'type' => 'result', 'subtype' => 'error_max_budget_usd', 'is_error' => true, 'result' => 'Budget exceeded',
+        'type' => 'result', 'subtype' => 'error_during_execution', 'is_error' => true, 'errors' => ['Usage limit reached'],
     ]))]);
 
     expect(fn () => DraftCommentReply::dispatchSync($draft, [['author' => 'reviewer', 'body' => 'Why?']]))
@@ -87,7 +87,7 @@ it('marks the draft failed with the reason when Claude Code errors', function ()
 
     expect($draft->fresh())
         ->status->toBe(AiTaskStatus::Failed)
-        ->error->toBe('Claude Code stopped with an error: Budget exceeded')
+        ->error->toBe('Claude Code stopped with an error: Usage limit reached')
         ->body->toBeNull();
 });
 

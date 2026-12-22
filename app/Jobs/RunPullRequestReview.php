@@ -68,7 +68,13 @@ class RunPullRequestReview implements ShouldQueue
         $pullRequest = $run->pullRequest->load('repository');
 
         $deadline = now()->addSeconds($this->timeout - self::SAVING_SECONDS);
-        $run->update(['status' => AiTaskStatus::Running, 'started_at' => now(), 'error' => null]);
+        $run->update([
+            'status' => AiTaskStatus::Running,
+            'started_at' => now(),
+            'error' => null,
+            // Commits synced while it waited are in the diff Claude reads, so they are part of what gets reviewed.
+            'head_sha' => $pullRequest->head_sha ?? $run->head_sha,
+        ]);
 
         try {
             $result = $checkout->using($pullRequest, function (?string $worktree) use ($claude, $prompt, $run, $pullRequest, $deadline): ClaudeResult {
@@ -95,6 +101,14 @@ class RunPullRequestReview implements ShouldQueue
             return;
         }
 
+        // Whatever happens to its answer, this is what it cost.
+        $run->update([
+            'raw_output' => $result->rawOutput,
+            'cost_usd' => $result->costUsd,
+            'duration_ms' => $result->durationMs,
+            'session_id' => $result->sessionId,
+        ]);
+
         // Cancelled just as Claude finished.
         if ($this->isCancelled($run)) {
             return;
@@ -106,14 +120,7 @@ class RunPullRequestReview implements ShouldQueue
 
         $recordResult->handle($run, $result->structuredOutput);
 
-        $run->update([
-            'status' => AiTaskStatus::Completed,
-            'raw_output' => $result->rawOutput,
-            'cost_usd' => $result->costUsd,
-            'duration_ms' => $result->durationMs,
-            'session_id' => $result->sessionId,
-            'finished_at' => now(),
-        ]);
+        $run->update(['status' => AiTaskStatus::Completed, 'finished_at' => now()]);
 
         $alerts->raise(
             AlertType::ReviewFinished,
@@ -135,6 +142,7 @@ class RunPullRequestReview implements ShouldQueue
             'status' => AiTaskStatus::Failed,
             'error' => ClaudeException::describe($exception),
             'finished_at' => now(),
+            ...ClaudeException::usage($exception),
         ]);
 
         $pullRequest = $this->reviewRun->pullRequest;

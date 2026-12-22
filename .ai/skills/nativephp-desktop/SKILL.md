@@ -132,18 +132,20 @@ MenuBar::create()                         // PendingCreateMenuBar; calling again
 - The scheduler stops on system suspend and restarts on resume. Nothing runs while the app is closed, and missed runs are not caught up.
 - A killed `->withoutOverlapping()` keeps its lock for 24h by default, so pass an expiry: `->withoutOverlapping(10)`.
 
-## 7. Queue workers (`config/nativephp.php`)
+## 7. Queue workers (`queue_workers` in `config/prism.php`)
 
 ```php
 'queue_workers' => [
-    'default' => ['queues' => ['default'], 'memory_limit' => 128, 'timeout' => 60, 'sleep' => 3],
-    'reviews' => ['queues' => ['reviews'], 'memory_limit' => 512, 'timeout' => 1800, 'sleep' => 3],
+    'default' => ['queues' => ['default'], 'memory_limit' => 128, 'timeout' => 600, 'sleep' => 3],
+    'reviews' => ['queues' => ['reviews'], 'memory_limit' => 256, 'timeout' => 1800, 'sleep' => 3],
 ],
 // ReviewPullRequest::dispatch($pr)->onQueue('reviews');
 ```
 
+- **PRism starts its own workers:** `App\Services\DesktopWorkers::start()`, called from `NativeAppServiceProvider::boot()` when the app launches and from the scheduler every minute. **Keep `queue_workers` in `config/nativephp.php` empty.** NativePHP asks for the workers listed there on every web request (`NativeServiceProvider::fireUpQueueWorkers()`), including the window-closed event Electron sends while the app quits. That started a worker nothing ever stopped, so after every update an old version's worker went on taking jobs beside the new one.
+- **Leftovers:** `DesktopWorkers::stopLeftovers()` sends `queue:restart` at launch, before the new workers start, so a worker from an earlier launch stops once it finishes its job. On macOS, look for one with `ps -axo pid,ppid,lstart,command | grep queue:work`: its parent process id is 1.
 - **Parsing:** `Native\Desktop\DataObjects\QueueConfig::fromConfigArray()`. Defaults are `queues ['default']`, `memory_limit 128`, `timeout 60`, `sleep 3`.
-- **Startup:** `NativeServiceProvider::fireUpQueueWorkers()` runs on PHP-server requests and calls `Native\Desktop\QueueWorker::up()`. That calls `ChildProcess::artisan([...], 'queue_{key}', persistent: true, iniSettings: ['memory_limit' => "{n}M"])`. It is idempotent per alias, and Electron restarts a worker 1s after it exits.
+- **Starting one:** `Native\Desktop\QueueWorker::up()` calls `ChildProcess::artisan([...], 'queue_{key}', persistent: true, iniSettings: ['memory_limit' => "{n}M"])`. It is idempotent per alias, and Electron restarts a worker 1s after it exits.
 - **Command:** `queue:listen` when `app()->isLocal()` (dev), else `queue:work`, with `--name={key} --queue=… --memory --timeout --sleep --quiet`. There is no `--connection`, so it uses the forced `database` connection on sqlite `nativephp`. There is no `--tries`, so tries is 1.
 - **Timeout:**
   - Dev: the `queue:listen` Symfony Process timeout applies per job.

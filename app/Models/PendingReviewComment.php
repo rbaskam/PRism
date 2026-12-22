@@ -65,6 +65,14 @@ class PendingReviewComment extends Model
     }
 
     /**
+     * The commit its lines are numbered in.
+     */
+    public function commitSha(): ?string
+    {
+        return $this->head_sha;
+    }
+
+    /**
      * The comment as GitHub's "create a review" API takes it.
      *
      * @return array{path: string, line: int, side: string, body: string, start_line?: int, start_side?: string}

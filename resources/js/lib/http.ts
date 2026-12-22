@@ -1,21 +1,30 @@
 /** What the server answers with when the app has locked itself. */
 export const LOCKED = 423;
 
+/** What the server answers with when the page's token is from a session that has ended. */
+export const SESSION_EXPIRED = 419;
+
+/** What the server answers with when something was removed since the page was read. */
+export const NOT_FOUND = 404;
+
 /** A request the server refused, with a message the UI can show as is. */
 export class HttpError extends Error {
     constructor(
         message: string,
         public readonly status: number,
+        /** The reason in the server's own words, if it gave one. */
+        public readonly reason: string | null = null,
+        /** What is wrong with each field, when the server checked what was sent. */
+        public readonly errors: Record<string, string[]> = {},
     ) {
         super(message);
     }
 }
 
-function httpError(status: number, body: { message?: unknown } | null, failureLabel: string): HttpError {
-    const message =
-        typeof body?.message === 'string' && body.message !== '' ? `${failureLabel}: ${body.message}` : `${failureLabel} (error ${status}).`;
+function httpError(status: number, body: { message?: unknown; errors?: Record<string, string[]> } | null, failureLabel: string): HttpError {
+    const reason = typeof body?.message === 'string' && body.message !== '' ? body.message : null;
 
-    return new HttpError(message, status);
+    return new HttpError(reason === null ? `${failureLabel} (error ${status}).` : `${failureLabel}: ${reason}`, status, reason, body?.errors);
 }
 
 /** Read Laravel's XSRF-TOKEN cookie so plain fetch requests pass CSRF protection. */
@@ -64,7 +73,7 @@ export async function sendJson<T>(
 
     const body = await response.json().catch(() => null);
 
-    if (response.status === 419) {
+    if (response.status === SESSION_EXPIRED) {
         throw new HttpError('Your session expired. Reload the page and try again.', response.status);
     }
 

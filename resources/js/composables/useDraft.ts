@@ -1,0 +1,109 @@
+import { sendChange, type ChangeMethod } from '@/lib/changes';
+import { usePage } from '@inertiajs/vue3';
+import { onBeforeUnmount, onScopeDispose, reactive, ref, type Ref } from 'vue';
+
+export interface Draft<T extends object> {
+    draft: T;
+    isSending: Ref<boolean>;
+    /** What is wrong with each field, after the server refused it. */
+    errors: Ref<Record<string, string>>;
+    /** Sends it, and resolves to whether it was accepted. Reset the draft then; otherwise it is still there. */
+    send: (method: ChangeMethod, url: string, data: Record<string, unknown>) => Promise<boolean>;
+    reset: () => void;
+}
+
+interface StoredDraft extends Draft<object> {
+    /** How many boxes on the page are for this draft. */
+    boxes: number;
+    isEmpty: () => boolean;
+}
+
+const drafts = new Map<string, StoredDraft>();
+
+function createDraft(empty: () => object): StoredDraft {
+    const draft = reactive(empty());
+    const isSending = ref(false);
+    const errors = ref<Record<string, string>>({});
+
+    return {
+        draft,
+        isSending,
+        errors,
+        boxes: 0,
+        isEmpty: () => JSON.stringify(draft) === JSON.stringify(empty()),
+        async send(method, url, data) {
+            if (isSending.value) {
+                return false;
+            }
+
+            isSending.value = true;
+            errors.value = {};
+
+            const outcome = await sendChange(method, url, data);
+
+            errors.value = outcome.errors;
+            isSending.value = false;
+
+            return outcome.accepted;
+        },
+        reset() {
+            Object.assign(draft, empty());
+            errors.value = {};
+        },
+    };
+}
+
+/**
+ * What the user has written and not sent yet, kept under a key that says where they wrote it.
+ *
+ * It outlives the box it is written in, which goes away more often than it seems: the app locks itself, new commits
+ * move the line it is under, the diff changes layout, or the user looks something up on another page. Boxes with the
+ * same key, such as those of one thread in the conversation and under its line in the diff, share it.
+ *
+ * It is only kept in memory. On disk, text written behind the app lock could be read without the PIN. Never use it for
+ * tokens, keys or PINs.
+ */
+export function useDraft<T extends object>(key: string, empty: () => T): Draft<T> {
+    const stored = drafts.get(key) ?? createDraft(empty);
+
+    stored.boxes++;
+    drafts.set(key, stored);
+
+    onScopeDispose(() => {
+        stored.boxes--;
+
+        if (stored.boxes === 0 && !stored.isSending.value && stored.isEmpty()) {
+            drafts.delete(key);
+        }
+    });
+
+    return stored as unknown as Draft<T>;
+}
+
+/**
+ * Whether the lock screen is taking the place of the page that's going away. The user comes back to that page, so it
+ * should look the way they left it.
+ */
+export function isLocking(): boolean {
+    return usePage().component === 'Lock';
+}
+
+/**
+ * Keeps unsaved changes, such as those to a form, while the app is locked, and hands them back to the page the user
+ * unlocks to. When they leave the page themselves, the changes are gone like in any form.
+ *
+ * Returns what was kept, or null.
+ */
+export function useKeptWhileLocked<T>(key: string, unsaved: () => T | null): T | null {
+    const { draft, reset } = useDraft(key, () => ({ unsaved: null as T | null }));
+    const kept = draft.unsaved as T | null;
+
+    reset();
+    onBeforeUnmount(() => {
+        if (isLocking()) {
+            Object.assign(draft, { unsaved: unsaved() });
+        }
+    });
+
+    return kept;
+}

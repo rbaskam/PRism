@@ -90,6 +90,21 @@ it('says when Claude could not answer, in words that mean something', function (
     'no reason' => [null, 'Claude stopped unexpectedly.'],
 ]);
 
+it('keeps what a question cost when Claude could not answer it', function (array $result) {
+    $question = CodeQuestion::factory()->queued()->create();
+    Process::fake(['*' => Process::result(json_encode(['type' => 'result', 'total_cost_usd' => 0.75, 'duration_ms' => 6000, ...$result]))]);
+
+    expect(fn () => AnswerCodeQuestion::dispatchSync($question))->toThrow(ClaudeException::class);
+
+    expect($question->fresh())
+        ->status->toBe(AiTaskStatus::Failed)
+        ->cost_usd->toBe(0.75)
+        ->duration_ms->toBe(6000);
+})->with([
+    'stopped by an error' => [['subtype' => 'error_max_budget_usd', 'is_error' => true, 'errors' => []]],
+    'finished without an answer' => [['subtype' => 'success', 'is_error' => false, 'result' => 'No idea.']],
+]);
+
 it('keeps the answer when the queue gives up on a question that was already answered', function () {
     $question = CodeQuestion::factory()->create(['answer' => 'It sums prices.']);
 

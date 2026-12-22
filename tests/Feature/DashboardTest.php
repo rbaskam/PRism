@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\RefreshPullRequest;
 use App\Enums\FindingSeverity;
 use App\Enums\FindingStatus;
 use App\Enums\ReviewState;
@@ -11,6 +12,7 @@ use App\Models\ReviewRun;
 use App\Services\AppSettings;
 use Database\Factories\PullRequestFactory;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('lists open pull requests involving the user in tracked repositories, most recently updated first', function () {
@@ -216,4 +218,35 @@ it('does not say how long a pull request has waited when that is not known, or i
         'review_requested_at' => now()->subDays(3),
     ]),
     'closed' => fn () => PullRequest::factory()->awaitingMyReview()->closed()->state(['review_requested_at' => now()->subDays(3)]),
+]);
+
+it('does not say there are new commits since the user\'s review on their own pull request', function () {
+    onboardedAccount();
+    // GitHub keeps a comment review of their own pull request when they reply to a comment on its code.
+    PullRequest::factory()->authoredByMe()->create(['my_review_state' => ReviewState::Commented, 'my_review_commit_sha' => 'oldsha', 'head_sha' => 'newsha']);
+
+    $response = $this->get(route('dashboard'));
+
+    $response->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('pullRequests.0.attention', 'authored')
+        ->where('pullRequests.0.has_commits_since_my_review', false));
+});
+
+it('keeps a merged pull request the user commented on, or that mentions them, listed after it is opened', function (PullRequestFactory $factory) {
+    $account = onboardedAccount(['login' => 'octocat', 'mentioned_in' => [], 'commented_in' => []]);
+    $merged = $factory->closed()->create();
+    Http::fake(['api.github.com/graphql' => Http::response(['data' => ['repository' => ['pullRequest' => githubPullRequestNode([
+        'number' => $merged->number, 'state' => 'MERGED', 'closedAt' => now()->toIso8601ZuluString(), 'mergedAt' => now()->toIso8601ZuluString(),
+    ])]]])]);
+
+    // What opening its page does.
+    app(RefreshPullRequest::class)->handle($merged, $account);
+
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->has('pullRequests', 1)
+        ->where('pullRequests.0.id', $merged->id));
+})->with([
+    'commented on' => fn () => PullRequest::factory()->commentedOnByMe(),
+    'mentions them' => fn () => PullRequest::factory()->mentioningMe(),
+    'asked to review' => fn () => PullRequest::factory()->awaitingMyReview()->state(['is_mentioned' => true]),
 ]);

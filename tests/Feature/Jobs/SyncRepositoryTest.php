@@ -1,17 +1,23 @@
 <?php
 
+use App\Actions\RefreshPullRequest;
+use App\Enums\AiTaskStatus;
 use App\Enums\AlertType;
 use App\Enums\ClaudeAuthMode;
 use App\Jobs\RunPullRequestReview;
 use App\Jobs\SyncRepository;
 use App\Models\Alert;
 use App\Models\GithubAccount;
+use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\ReviewRun;
 use App\Services\AppSettings;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
+use Tests\Browser\Support\FakeGithub;
 
 it('starts an AI review when the user is newly asked to review and auto review is on', function () {
     Http::preventStrayRequests();
@@ -71,4 +77,81 @@ it('sends a desktop alert for a new pull request when that alert is switched on'
         ->type->toBe(AlertType::NewPullRequests)
         ->pull_request_id->toBe($pullRequest->id)
         ->url->toBe("/pull-requests/{$pullRequest->id}");
+});
+
+describe('automatic AI reviews of one pull request over several syncs', function () {
+    beforeEach(function () {
+        Http::preventStrayRequests();
+        Queue::fake([RunPullRequestReview::class]);
+        $settings = app(AppSettings::class);
+        $settings->set(AppSettings::AUTO_REVIEW_ON_REQUEST, true);
+        $settings->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+        $this->account = GithubAccount::factory()->create(['login' => 'octocat']);
+        $this->repository = Repository::factory()->create(['synced_at' => now()->subMinutes(5)]);
+        $this->node = githubPullRequestNode();
+        Http::fake(['api.github.com/graphql' => fn (Request $request) => Http::response(str_contains($request['query'], 'states: OPEN')
+            ? githubOpenPullRequestsResponse([$this->node])
+            : ['data' => ['repository' => ['pullRequest' => $this->node]]])]);
+        // How many reviews were started by the time the pull request looks like this on GitHub.
+        $this->reviewsAfter = function (array ...$fields): int {
+            $this->node = githubPullRequestNode(array_merge(...$fields));
+            SyncRepository::dispatchSync($this->repository->fresh());
+            ReviewRun::query()->update(['status' => AiTaskStatus::Completed]);
+
+            return ReviewRun::count();
+        };
+    });
+
+    it('starts one when the user is asked again after GitHub dismissed their review', function () {
+        $dismissed = FakeGithub::reviewedBy('octocat', 'DISMISSED');
+
+        expect(($this->reviewsAfter)(FakeGithub::reviewedBy('octocat', 'APPROVED')))->toBe(0)
+            ->and(($this->reviewsAfter)($dismissed))->toBe(0)
+            ->and(($this->reviewsAfter)($dismissed, FakeGithub::requestedFrom('octocat', '2026-10-03T10:00:00Z')))->toBe(1);
+    });
+
+    it('starts one when the draft they were asked to review becomes ready', function () {
+        $requested = FakeGithub::requestedFrom('octocat');
+
+        expect(($this->reviewsAfter)($requested, ['isDraft' => true]))->toBe(0)
+            ->and(($this->reviewsAfter)($requested))->toBe(1)
+            ->and(($this->reviewsAfter)($requested))->toBe(1);
+    });
+
+    it('starts one when opening the pull request brought the request in before the sync', function () {
+        $pullRequest = PullRequest::factory()->for($this->repository)->create(['number' => 1]);
+        $this->node = githubPullRequestNode(FakeGithub::requestedFrom('octocat'));
+        app(RefreshPullRequest::class)->handle($pullRequest, $this->account);
+        expect($pullRequest->fresh()->is_review_requested_from_me)->toBeTrue();
+
+        expect(($this->reviewsAfter)(FakeGithub::requestedFrom('octocat')))->toBe(1);
+    });
+
+    it('starts no second one when a team is asked as well while the user is still being asked', function () {
+        $this->account->update(['teams' => [['organization' => 'acme', 'slug' => 'reviewers', 'name' => 'Reviewers']]]);
+        $byName = FakeGithub::requestedFrom('octocat');
+        $byTeam = FakeGithub::requestedFromTeam('acme', 'reviewers');
+
+        expect(($this->reviewsAfter)($byName))->toBe(1)
+            ->and(($this->reviewsAfter)(array_merge_recursive($byName, $byTeam)))->toBe(1);
+    });
+
+    it('starts another when the user reviewed and is asked again', function () {
+        expect(($this->reviewsAfter)(FakeGithub::requestedFrom('octocat')))->toBe(1)
+            ->and(($this->reviewsAfter)(FakeGithub::reviewedBy('octocat', 'CHANGES_REQUESTED'), FakeGithub::onceRequestedFrom('octocat')))->toBe(1)
+            ->and(($this->reviewsAfter)(FakeGithub::reviewedBy('octocat', 'CHANGES_REQUESTED'), FakeGithub::requestedFrom('octocat', '2026-10-03T10:00:00Z')))->toBe(2);
+    });
+});
+
+it('does not take review requests that were open before PRism remembered them for new ones', function () {
+    $awaiting = PullRequest::factory()->awaitingMyReview()->create();
+    $draft = PullRequest::factory()->awaitingMyReview()->create(['is_draft' => true]);
+    $other = PullRequest::factory()->create();
+    Schema::table('pull_requests', fn (Blueprint $table) => $table->dropColumn('is_review_request_handled'));
+
+    (require database_path('migrations/2026_12_22_123403_add_is_review_request_handled_to_pull_requests_table.php'))->up();
+
+    expect($awaiting->fresh()->is_review_request_handled)->toBeTrue()
+        ->and($draft->fresh()->is_review_request_handled)->toBeFalse()
+        ->and($other->fresh()->is_review_request_handled)->toBeFalse();
 });

@@ -41,6 +41,7 @@ use App\Http\Controllers\StatsController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\SyncOnReturnController;
 use App\Http\Controllers\TrackedRepositoryController;
+use App\Http\Middleware\AnswerWithOutcome;
 use App\Http\Middleware\EnsureAppIsUnlocked;
 use App\Http\Middleware\EnsureGithubIsConnected;
 use App\Http\Middleware\EnsureOnboardingIsComplete;
@@ -106,26 +107,32 @@ Route::middleware(EnsureAppIsUnlocked::class)->group(function () {
             Route::post('review-runs', [ReviewRunController::class, 'bulkStore'])->name('review-runs.bulk-store');
             Route::post('review-runs/{reviewRun}/cancel', [ReviewRunController::class, 'cancel'])->name('review-runs.cancel');
             Route::patch('pull-requests/{pullRequest}/findings', [ReviewFindingController::class, 'bulkUpdate'])->name('pull-requests.findings.bulk-update');
-            Route::post('pull-requests/{pullRequest}/reviews', [PullRequestReviewController::class, 'store'])->name('pull-requests.reviews.store');
             Route::post('pull-requests/{pullRequest}/snooze', [PullRequestSnoozeController::class, 'store'])->name('pull-requests.snooze.store');
             Route::delete('pull-requests/{pullRequest}/snooze', [PullRequestSnoozeController::class, 'destroy'])->name('pull-requests.snooze.destroy');
-            Route::post('pull-requests/{pullRequest}/comments', [PullRequestCommentController::class, 'store'])->name('pull-requests.comments.store');
-            Route::post('pull-requests/{pullRequest}/pending-comments', [PendingReviewCommentController::class, 'store'])->name('pull-requests.pending-comments.store');
-            Route::patch('pending-comments/{pendingComment}', [PendingReviewCommentController::class, 'update'])->name('pending-comments.update');
-            Route::delete('pending-comments/{pendingComment}', [PendingReviewCommentController::class, 'destroy'])->name('pending-comments.destroy');
-            Route::post('pull-requests/{pullRequest}/threads/resolve', [ReviewThreadController::class, 'resolve'])->name('pull-requests.threads.resolve');
             Route::post('pull-requests/{pullRequest}/reply-drafts', [ReplyDraftController::class, 'store'])->name('pull-requests.reply-drafts.store');
             Route::put('pull-requests/{pullRequest}/file-views', [PullRequestFileViewController::class, 'update'])->name('pull-requests.file-views.update');
             Route::get('pull-requests/{pullRequest}/file-contents', PullRequestFileContentController::class)->name('pull-requests.file-contents.show');
-            Route::post('pull-requests/{pullRequest}/code-questions', [CodeQuestionController::class, 'store'])->name('pull-requests.code-questions.store');
-            Route::delete('code-questions/{codeQuestion}', [CodeQuestionController::class, 'destroy'])->name('code-questions.destroy');
-            Route::post('pull-requests/{pullRequest}/code-changes', [CodeChangeController::class, 'store'])->name('pull-requests.code-changes.store');
             Route::post('code-changes/{codeChange}/cancel', [CodeChangeController::class, 'cancel'])->name('code-changes.cancel');
             Route::post('code-changes/{codeChange}/push', [CodeChangeController::class, 'push'])->name('code-changes.push');
             Route::delete('code-changes/{codeChange}', [CodeChangeController::class, 'destroy'])->name('code-changes.destroy');
 
+            /*
+             * What the user writes on a pull request. The page sends it on its own and gets the outcome as the answer.
+             */
+            Route::middleware(AnswerWithOutcome::class)->group(function () {
+                Route::post('pull-requests/{pullRequest}/reviews', [PullRequestReviewController::class, 'store'])->name('pull-requests.reviews.store');
+                Route::post('pull-requests/{pullRequest}/comments', [PullRequestCommentController::class, 'store'])->name('pull-requests.comments.store');
+                Route::post('pull-requests/{pullRequest}/pending-comments', [PendingReviewCommentController::class, 'store'])->name('pull-requests.pending-comments.store');
+                Route::patch('pending-comments/{pendingComment}', [PendingReviewCommentController::class, 'update'])->name('pending-comments.update');
+                Route::delete('pending-comments/{pendingComment}', [PendingReviewCommentController::class, 'destroy'])->name('pending-comments.destroy');
+                Route::post('pull-requests/{pullRequest}/threads/resolve', [ReviewThreadController::class, 'resolve'])->name('pull-requests.threads.resolve');
+                Route::post('pull-requests/{pullRequest}/code-questions', [CodeQuestionController::class, 'store'])->name('pull-requests.code-questions.store');
+                Route::delete('code-questions/{codeQuestion}', [CodeQuestionController::class, 'destroy'])->name('code-questions.destroy');
+                Route::post('pull-requests/{pullRequest}/code-changes', [CodeChangeController::class, 'store'])->name('pull-requests.code-changes.store');
+                Route::post('findings/{finding}/post', [PostedFindingController::class, 'store'])->name('findings.post');
+            });
+
             Route::patch('findings/{finding}', [ReviewFindingController::class, 'update'])->name('findings.update');
-            Route::post('findings/{finding}/post', [PostedFindingController::class, 'store'])->name('findings.post');
 
             Route::get('inbox', [InboxController::class, 'index'])->name('inbox.index');
             Route::post('inbox/read-all', [InboxController::class, 'markAllAsRead'])->name('inbox.read-all');

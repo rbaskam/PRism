@@ -37,6 +37,9 @@ import {
 import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue';
 import { groupQuestionThreads, threadsByPath, type QuestionThread, type RevealTarget } from './code-questions';
 import DiffFile from './DiffFile.vue';
+import FilePath from './FilePath.vue';
+import { useLineDraft, type LineBox } from './line-draft';
+import PendingCommentCard from './PendingCommentCard.vue';
 import { isOpenFinding } from './utils';
 
 /**
@@ -80,13 +83,10 @@ const viewedError = ref<string | null>(null);
 const syncWarning = ref<string | null>(null);
 const retrying = ref(false);
 
-const selection = ref<{ path: string; anchor: number; focus: number } | null>(null);
-const composer = ref<'ask' | 'comment' | null>(null);
-const composerPrompt = ref('');
-const commentBody = ref('');
+/** The lines the user selected and what they are writing about them. */
+const { draft: lineDraft, select, openBox, closeBox, checkSelection, resume } = useLineDraft(props.pullRequest.id);
 
-/** Told when new commits changed the file the user was writing about, since its lines have to be chosen again. */
-const interrupted = ref<string | null>(null);
+resume();
 
 /**
  * Seed local state from the server whenever the file list is (re)loaded. A file that is the same as before stays open
@@ -108,18 +108,17 @@ watch(
             changedSinceViewed[file.path] = file.changed_since_viewed;
         }
 
-        const path = selection.value?.path;
-
-        // The selection counts rows of the diff, so in a changed diff it would point at other lines.
-        if (path !== undefined && before.get(path)?.patch !== files.files.find((file) => file.path === path)?.patch) {
-            const isWriting = (composer.value === 'comment' ? commentBody.value : composer.value === 'ask' ? composerPrompt.value : '').trim() !== '';
-
-            interrupted.value = isWriting ? path : null;
-            clearSelection();
-        }
+        checkSelectedLines();
     },
     { immediate: true },
 );
+
+/** Without a list of files, e.g. while GitHub can't be reached, there's no telling whether the lines are still the same. */
+function checkSelectedLines(): void {
+    if (!props.files.error || props.files.files.length > 0) {
+        checkSelection(props.files.files);
+    }
+}
 
 const allFiles = computed(() => props.files.files);
 const totalAdditions = computed(() => allFiles.value.reduce((total, file) => total + file.additions, 0));
@@ -180,11 +179,13 @@ const reviewThreadsForPath = computed(() => {
 
     return byPath;
 });
-const threadsOnRemovedFiles = computed(() => {
-    const paths = new Set(allFiles.value.map((file) => file.path));
+const paths = computed(() => new Set(allFiles.value.map((file) => file.path)));
+const threadsOnRemovedFiles = computed(() => threads.value.filter((thread) => !paths.value.has(thread.root.path)).length);
 
-    return threads.value.filter((thread) => !paths.has(thread.root.path)).length;
-});
+/** They are still posted with the review, so they stay in sight. Without a list of files there's no telling. */
+const pendingCommentsOnRemovedFiles = computed(() =>
+    props.files.error && allFiles.value.length === 0 ? [] : props.pendingComments.filter((comment) => !paths.value.has(comment.path)),
+);
 
 function showAllFiles(): void {
     filter.value = '';
@@ -201,10 +202,57 @@ function fileCard(path: string): HTMLElement | null {
     return document.querySelector<HTMLElement>(`[data-file-path="${CSS.escape(path)}"]`);
 }
 
-function jumpTo(file: PullRequestFile): void {
-    expanded[file.path] = true;
+/** Make sure a file's diff is on the page, also when the file is filtered out, collapsed or not drawn yet. */
+function showDiff(path: string): void {
+    if (!visibleFiles.value.some((file) => file.path === path)) {
+        showAllFiles();
+    }
+
+    expanded[path] = true;
+    diffRequested[path] = true;
+    forceRendered[path] = true;
+}
+
+/** The user comes back to lines they were writing about, e.g. after unlocking the app or when GitHub refused a comment. */
+watch(
+    () => lineDraft.selection,
+    () => {
+        checkSelectedLines();
+
+        if (lineDraft.selection) {
+            showDiff(lineDraft.selection.path);
+        }
+    },
+    { immediate: true },
+);
+
+/*
+ * The file j, k, v or the file list last moved to. The last files of a pull request can't scroll up to the toolbar, so
+ * there the scroll position doesn't tell which one the user is on. Scrolling by hand lets go of it.
+ */
+const currentPath = ref<string | null>(null);
+let isScrollingToFile = false;
+
+function moveTo(file: PullRequestFile): void {
+    currentPath.value = file.path;
+    isScrollingToFile = true;
     nextTick(() => fileCard(file.path)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
 }
+
+function jumpTo(file: PullRequestFile): void {
+    expanded[file.path] = true;
+    moveTo(file);
+}
+
+useEventListener(window, 'scrollend', () => (isScrollingToFile = false), { capture: true, passive: true });
+useEventListener(window, ['wheel', 'touchmove'], () => (currentPath.value = null), { passive: true });
+useEventListener(window, 'pointerdown', (event: PointerEvent) => {
+    const card = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-file-path]') : null;
+
+    if (card?.dataset.filePath !== currentPath.value) {
+        currentPath.value = null;
+    }
+});
 
 async function setViewed(file: PullRequestFile, value: boolean): Promise<void> {
     const previous = { viewed: viewed[file.path], expanded: expanded[file.path], changed: changedSinceViewed[file.path] };
@@ -216,8 +264,8 @@ async function setViewed(file: PullRequestFile, value: boolean): Promise<void> {
     if (value) {
         changedSinceViewed[file.path] = false;
 
-        if (selection.value?.path === file.path) {
-            clearSelection();
+        if (lineDraft.selection?.path === file.path) {
+            select(null);
         }
 
         showNextUnviewed(file);
@@ -249,16 +297,13 @@ function showNextUnviewed(file: PullRequestFile): void {
     const next = allFiles.value.slice(index + 1).find((candidate) => !viewed[candidate.path] && visibleFiles.value.includes(candidate));
 
     if (next) {
-        expanded[next.path] = true;
+        jumpTo(next);
+
+        return;
     }
 
+    currentPath.value = file.path;
     nextTick(() => {
-        if (next) {
-            fileCard(next.path)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-
-            return;
-        }
-
         const card = fileCard(file.path);
 
         if (card && card.getBoundingClientRect().top < (toolbar.value?.getBoundingClientRect().bottom ?? 0)) {
@@ -278,48 +323,30 @@ function retry(): void {
 /*
  * Line selection: one range at a time, in one file.
  */
-function selectLine(path: string, index: number, extend: boolean): void {
-    const current = selection.value;
+function selectLine({ path, patch }: PullRequestFile, index: number, extend: boolean): void {
+    const current = lineDraft.selection;
 
     if (extend && current?.path === path) {
-        selection.value = { ...current, focus: index };
-    } else if (current?.path === path && current.anchor === index && current.focus === index && composer.value === null) {
-        selection.value = null;
+        select({ ...current, focus: index }, patch);
+    } else if (current?.path === path && current.anchor === index && current.focus === index && lineDraft.box === null) {
+        select(null);
     } else {
-        selection.value = { path, anchor: index, focus: index };
+        select({ path, anchor: index, focus: index }, patch);
     }
 }
 
-watch(selection, (selected) => {
-    if (selected) {
-        interrupted.value = null;
+/** While the user is writing, selecting code is for copying it. A click on a line number does move the box. */
+function selectRows({ path, patch }: PullRequestFile, fromIndex: number, toIndex: number): void {
+    if (lineDraft.box === null) {
+        select({ path, anchor: fromIndex, focus: toIndex }, patch);
     }
-});
-
-function selectRows(path: string, fromIndex: number, toIndex: number): void {
-    selection.value = { path, anchor: fromIndex, focus: toIndex };
-}
-
-function clearSelection(): void {
-    selection.value = null;
-    composer.value = null;
 }
 
 /** Asking Claude needs Claude connected. The comment box opens either way, and says when commenting is turned off. */
-function openComposer(type: 'ask' | 'comment'): void {
-    if (selection.value && (type === 'comment' || props.permissions.can_run_review)) {
-        composer.value = type;
+function openComposer(box: LineBox): void {
+    if (box === 'comment' || props.permissions.can_run_review) {
+        openBox(box);
     }
-}
-
-function questionAsked(): void {
-    composerPrompt.value = '';
-    clearSelection();
-}
-
-function commentAdded(): void {
-    commentBody.value = '';
-    clearSelection();
 }
 
 function isTyping(target: EventTarget | null): boolean {
@@ -329,11 +356,23 @@ function isTyping(target: EventTarget | null): boolean {
     );
 }
 
-/** The file whose header is at the top of the list, or the first one when the list hasn't been scrolled to yet. */
+/**
+ * The file the user moved to, as long as it's in sight. Otherwise the one whose header is at the top of the list, or -1
+ * when the list hasn't been scrolled to yet.
+ */
 function currentFileIndex(): number {
     // A file scrolled to sits just below the toolbar, which itself sits below the pull request's bar.
     const toolbarBottom = toolbar.value?.getBoundingClientRect().bottom ?? 0;
+    const movedTo = visibleFiles.value.findIndex((file) => file.path === currentPath.value);
     let current = -1;
+
+    if (movedTo !== -1) {
+        const card = fileCard(visibleFiles.value[movedTo].path)?.getBoundingClientRect();
+
+        if (isScrollingToFile || (card && card.bottom > toolbarBottom && card.top < window.innerHeight)) {
+            return movedTo;
+        }
+    }
 
     visibleFiles.value.forEach((file, index) => {
         const top = fileCard(file.path)?.getBoundingClientRect().top;
@@ -356,7 +395,7 @@ function moveToFile(step: 1 | -1): void {
     }
 }
 
-/** v marks the file at the top as viewed (or not), which moves on to the next file. */
+/** v marks the file the user is on as viewed (or not), which moves on to the next file. */
 function toggleCurrentViewed(): void {
     const file = visibleFiles.value[Math.max(0, currentFileIndex())];
 
@@ -365,12 +404,22 @@ function toggleCurrentViewed(): void {
     }
 }
 
+const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '];
+
 useEventListener(document, 'keydown', (event: KeyboardEvent) => {
-    if (!props.isActive || isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) {
+    if (!props.isActive || isTyping(event.target)) {
         return;
     }
 
-    if (!selection.value || composer.value === null) {
+    if (SCROLL_KEYS.includes(event.key)) {
+        currentPath.value = null;
+    }
+
+    if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+    }
+
+    if (lineDraft.box === null) {
         const fileShortcuts: Record<string, () => void> = { j: () => moveToFile(1), k: () => moveToFile(-1), v: toggleCurrentViewed };
 
         if (fileShortcuts[event.key] && !(event.target instanceof HTMLElement && event.target.closest('[data-finding-id]'))) {
@@ -381,23 +430,23 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
         }
     }
 
-    if (!selection.value) {
+    if (!lineDraft.selection) {
         return;
     }
 
-    if (event.key === 'a' && composer.value === null && props.permissions.can_run_review) {
+    if (event.key === 'a' && lineDraft.box === null && props.permissions.can_run_review) {
         event.preventDefault();
         openComposer('ask');
-    } else if (event.key === 'c' && composer.value === null) {
+    } else if (event.key === 'c' && lineDraft.box === null) {
         event.preventDefault();
         openComposer('comment');
     } else if (event.key === 'Escape') {
         event.preventDefault();
 
-        if (composer.value !== null) {
-            composer.value = null;
+        if (lineDraft.box !== null) {
+            closeBox();
         } else {
-            clearSelection();
+            select(null);
         }
     }
 });
@@ -420,13 +469,7 @@ watch(
             return;
         }
 
-        if (!visibleFiles.value.some((file) => file.path === target.path)) {
-            showAllFiles();
-        }
-
-        expanded[target.path] = true;
-        diffRequested[target.path] = true;
-        forceRendered[target.path] = true;
+        showDiff(target.path);
 
         await nextTick();
         requestAnimationFrame(() => {
@@ -472,6 +515,17 @@ watch(
                 <RotateCcw v-else />
                 Retry
             </Button>
+        </div>
+
+        <div v-if="pendingCommentsOnRemovedFiles.length > 0" class="grid gap-2 rounded-lg border bg-muted/30 px-3 py-3">
+            <p class="text-xs font-medium text-muted-foreground">Pending comments on files no longer in this pull request</p>
+            <PendingCommentCard
+                v-for="comment in pendingCommentsOnRemovedFiles"
+                :key="comment.id"
+                :comment="comment"
+                :head-sha="files.head_sha"
+                show-location
+            />
         </div>
 
         <template v-if="allFiles.length > 0">
@@ -586,16 +640,16 @@ watch(
             </p>
 
             <p
-                v-if="interrupted"
+                v-if="lineDraft.interrupted"
                 class="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
                 role="alert"
             >
                 <AlertTriangle class="mt-px size-3.5 shrink-0" />
                 <span class="min-w-0 flex-1">
-                    New commits changed <span class="font-mono break-all">{{ interrupted }}</span>. Select the lines again to carry on: what you wrote
-                    is kept.
+                    New commits changed <span class="font-mono break-all">{{ lineDraft.interrupted }}</span>. Select the lines again to carry on: what
+                    you wrote is kept.
                 </span>
-                <button type="button" class="opacity-75 hover:opacity-100" @click="interrupted = null">
+                <button type="button" class="opacity-75 hover:opacity-100" @click="lineDraft.interrupted = null">
                     <X class="size-3.5" />
                     <span class="sr-only">Dismiss</span>
                 </button>
@@ -641,7 +695,11 @@ watch(
                     >
                         {{ file.status === 'removed' ? 'D' : file.status.charAt(0).toUpperCase() }}
                     </span>
-                    <span class="min-w-0 flex-1 truncate font-mono" :class="{ 'text-muted-foreground': viewed[file.path] }">{{ file.path }}</span>
+                    <FilePath
+                        :path="file.path"
+                        class="flex-1 text-muted-foreground"
+                        :name-class="viewed[file.path] ? undefined : 'text-foreground'"
+                    />
                     <span
                         v-if="findingsForPath.get(file.path)?.length"
                         class="inline-flex shrink-0 items-center gap-0.5 text-violet-600 dark:text-violet-400"
@@ -670,8 +728,6 @@ watch(
                 <DiffFile
                     v-for="file in visibleFiles"
                     :key="file.path"
-                    v-model:prompt="composerPrompt"
-                    v-model:comment="commentBody"
                     :file="file"
                     :head-sha="files.head_sha"
                     :pull-request="pullRequest"
@@ -680,25 +736,24 @@ watch(
                     :expanded="expanded[file.path] ?? true"
                     :diff-requested="diffRequested[file.path] ?? false"
                     :force-render="forceRendered[file.path] ?? false"
+                    :current="currentPath === file.path"
                     :threads="threadsForPath.get(file.path) ?? NO_THREADS"
                     :review-threads="reviewThreadsForPath.get(file.path) ?? NO_REVIEW_THREADS"
                     :findings="findingsForPath.get(file.path) ?? NO_FINDINGS"
                     :pending-comments="pendingCommentsForPath.get(file.path) ?? NO_PENDING_COMMENTS"
                     :reply-drafts="replyDrafts"
-                    :selection="selection?.path === file.path ? selection : null"
-                    :composer="selection?.path === file.path ? composer : null"
+                    :selection="lineDraft.selection?.path === file.path ? lineDraft.selection : null"
+                    :composer="lineDraft.selection?.path === file.path ? lineDraft.box : null"
                     :permissions="permissions"
                     :layout="layout"
                     @toggle-viewed="(value: boolean) => setViewed(file, value)"
                     @toggle-expanded="expanded[file.path] = !(expanded[file.path] ?? true)"
                     @load-diff="diffRequested[file.path] = true"
-                    @line-click="(index: number, extend: boolean) => selectLine(file.path, index, extend)"
-                    @select-rows="(fromIndex: number, toIndex: number) => selectRows(file.path, fromIndex, toIndex)"
+                    @line-click="(index: number, extend: boolean) => selectLine(file, index, extend)"
+                    @select-rows="(fromIndex: number, toIndex: number) => selectRows(file, fromIndex, toIndex)"
                     @open-composer="openComposer"
-                    @close-composer="composer = null"
-                    @clear-selection="clearSelection"
-                    @question-asked="questionAsked"
-                    @comment-added="commentAdded"
+                    @close-composer="closeBox"
+                    @clear-selection="select(null)"
                 />
             </div>
 

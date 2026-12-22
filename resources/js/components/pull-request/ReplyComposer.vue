@@ -4,10 +4,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import type { ReplyDraft } from '@/types';
-import { router, useForm } from '@inertiajs/vue3';
+import { router } from '@inertiajs/vue3';
 import { AlertTriangle, Loader2, RotateCcw, Send, Sparkles, X } from 'lucide-vue-next';
 import { computed, nextTick, ref } from 'vue';
 import ElapsedTime from './ElapsedTime.vue';
+import { useUnsentReply } from './unsent-replies';
 import { failedWithFlash, pageVisit, refreshConversation, type DraftTarget } from './utils';
 
 /**
@@ -41,13 +42,13 @@ const props = withDefaults(
 const MAX_CONTEXT_COMMENTS = 50;
 const MAX_CONTEXT_BODY_LENGTH = 20000;
 
-const form = useForm({ body: '' });
+const { draft: reply, isSending, errors, send } = useUnsentReply(props.pullRequestId, props.inReplyTo);
 const container = ref<HTMLElement | null>(null);
-const expanded = ref(!props.collapsible);
+/** Whether the user opened the box here. One with text in it is always open, also when that was written elsewhere. */
+const opened = ref(!props.collapsible || reply.body !== '');
+const isExpanded = computed(() => opened.value || reply.body !== '');
 const showDraftOptions = ref(false);
-const instructions = ref('');
 const requestingDraft = ref(false);
-const dismissedDraftId = ref<number | null>(null);
 
 /** The discussion sent to Claude, trimmed to what the draft endpoint accepts. */
 const draftContext = computed(() =>
@@ -59,26 +60,23 @@ const draftContext = computed(() =>
 
 const draftingAvailable = computed(() => props.canDraft && props.draftTarget !== null && draftContext.value.length > 0);
 const latestDraft = computed(() => props.drafts[0] ?? null);
-const visibleDraft = computed(() => (latestDraft.value && latestDraft.value.id !== dismissedDraftId.value ? latestDraft.value : null));
+const visibleDraft = computed(() => (latestDraft.value && latestDraft.value.id !== reply.dismissedDraftId ? latestDraft.value : null));
 const isDrafting = computed(() => requestingDraft.value || latestDraft.value?.is_active === true);
 
 async function expand(): Promise<void> {
-    expanded.value = true;
+    opened.value = true;
     await nextTick();
     container.value?.querySelector('textarea')?.focus();
 }
 
-function collapse(): void {
-    if (props.collapsible && form.body.trim() === '') {
-        expanded.value = false;
+function clear(): void {
+    reply.body = '';
+    errors.value = {};
+
+    if (props.collapsible) {
+        opened.value = false;
         showDraftOptions.value = false;
     }
-}
-
-function cancel(): void {
-    form.reset();
-    form.clearErrors();
-    collapse();
 }
 
 function openDraftOptions(): void {
@@ -86,28 +84,20 @@ function openDraftOptions(): void {
     expand();
 }
 
-function submit(): void {
-    if (form.processing || form.body.trim() === '') {
+async function submit(): Promise<void> {
+    if (reply.body.trim() === '') {
         return;
     }
 
-    form.transform((data) => ({
-        body: data.body,
+    const accepted = await send('POST', route('pull-requests.comments.store', { pullRequest: props.pullRequestId }), {
+        body: reply.body,
         ...(props.inReplyTo ? { in_reply_to: props.inReplyTo } : {}),
-    })).post(
-        route('pull-requests.comments.store', { pullRequest: props.pullRequestId }),
-        pageVisit({
-            onSuccess: (page) => {
-                if (failedWithFlash(page)) {
-                    return;
-                }
+    });
 
-                form.reset();
-                collapse();
-                refreshConversation();
-            },
-        }),
-    );
+    if (accepted) {
+        clear();
+        refreshConversation(props.pullRequestId);
+    }
 }
 
 function requestDraft(): void {
@@ -123,7 +113,7 @@ function requestDraft(): void {
             comment_node_id: target.nodeId,
             comment_database_id: target.databaseId,
             comment_type: target.type,
-            instructions: instructions.value.trim() || null,
+            instructions: reply.instructions.trim() || null,
             conversation: draftContext.value,
             path: target.path ?? null,
             diff_hunk: target.diffHunk ? target.diffHunk.slice(-MAX_CONTEXT_BODY_LENGTH) : null,
@@ -134,7 +124,7 @@ function requestDraft(): void {
             onSuccess: (page) => {
                 if (!failedWithFlash(page)) {
                     showDraftOptions.value = false;
-                    dismissedDraftId.value = null;
+                    reply.dismissedDraftId = null;
                 }
             },
         }),
@@ -142,8 +132,8 @@ function requestDraft(): void {
 }
 
 function applyDraft(draft: ReplyDraft): void {
-    form.body = draft.body ?? '';
-    dismissedDraftId.value = draft.id;
+    reply.body = draft.body ?? '';
+    reply.dismissedDraftId = draft.id;
     expand();
 }
 
@@ -153,9 +143,9 @@ function handleKeydown(event: KeyboardEvent): void {
         submit();
     }
 
-    if (event.key === 'Escape' && props.collapsible && form.body.trim() === '') {
+    if (event.key === 'Escape' && props.collapsible && reply.body.trim() === '') {
         event.preventDefault();
-        collapse();
+        clear();
     }
 }
 </script>
@@ -184,7 +174,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     type="button"
                     class="ml-auto rounded p-0.5 opacity-75 hover:opacity-100"
                     title="Dismiss draft"
-                    @click="dismissedDraftId = visibleDraft.id"
+                    @click="reply.dismissedDraftId = visibleDraft.id"
                 >
                     <X class="size-3.5" />
                     <span class="sr-only">Dismiss draft</span>
@@ -211,13 +201,18 @@ function handleKeydown(event: KeyboardEvent): void {
                 <p v-if="visibleDraft.error" class="mt-0.5 font-mono wrap-break-word whitespace-pre-wrap">{{ visibleDraft.error }}</p>
             </div>
             <Button type="button" variant="ghost" size="sm" class="h-6 px-2 text-xs" :disabled="isDrafting" @click="requestDraft">Try again</Button>
-            <button type="button" class="rounded p-0.5 opacity-75 hover:opacity-100" title="Dismiss" @click="dismissedDraftId = visibleDraft.id">
+            <button
+                type="button"
+                class="rounded p-0.5 opacity-75 hover:opacity-100"
+                title="Dismiss"
+                @click="reply.dismissedDraftId = visibleDraft.id"
+            >
                 <X class="size-3.5" />
                 <span class="sr-only">Dismiss</span>
             </button>
         </div>
 
-        <div v-if="!expanded" class="flex items-center gap-2">
+        <div v-if="!isExpanded" class="flex items-center gap-2">
             <button
                 type="button"
                 class="h-8 flex-1 rounded-md border bg-background px-3 text-left text-sm text-muted-foreground transition-colors hover:border-foreground/30"
@@ -232,18 +227,25 @@ function handleKeydown(event: KeyboardEvent): void {
         </div>
 
         <form v-else class="space-y-2" @submit.prevent="submit">
-            <Textarea v-model="form.body" :placeholder="placeholder" class="min-h-24 text-sm" @keydown="handleKeydown" />
-            <InputError :message="form.errors.body" />
+            <Textarea
+                v-model="reply.body"
+                :placeholder="placeholder"
+                class="min-h-24 text-sm"
+                :readonly="isSending"
+                @focus="opened = true"
+                @keydown="handleKeydown"
+            />
+            <InputError :message="errors.body" />
 
             <div
                 v-if="showDraftOptions && draftingAvailable"
                 class="flex flex-col gap-2 rounded-md border border-dashed p-2 sm:flex-row sm:items-center"
             >
                 <Input
-                    :model-value="instructions"
+                    :model-value="reply.instructions"
                     placeholder="Optional: tell Claude what to say, e.g. “agree, I'll fix it in a follow-up”"
                     class="h-8 text-xs"
-                    @update:model-value="instructions = String($event)"
+                    @update:model-value="reply.instructions = String($event)"
                     @keydown.enter.prevent="requestDraft"
                 />
                 <div class="flex shrink-0 items-center gap-1">
@@ -271,9 +273,11 @@ function handleKeydown(event: KeyboardEvent): void {
                 </Button>
                 <span class="hidden text-xs text-muted-foreground sm:inline">⌘/Ctrl + Enter to send</span>
                 <div class="ml-auto flex items-center gap-2">
-                    <Button v-if="collapsible" type="button" variant="ghost" size="sm" class="h-8" @click="cancel">Cancel</Button>
-                    <Button type="submit" size="sm" class="h-8" :disabled="form.processing || form.body.trim() === ''">
-                        <Loader2 v-if="form.processing" class="animate-spin" />
+                    <Button v-if="collapsible" type="button" variant="ghost" size="sm" class="h-8" :disabled="isSending" @click="clear"
+                        >Cancel</Button
+                    >
+                    <Button type="submit" size="sm" class="h-8" :disabled="isSending || reply.body.trim() === ''">
+                        <Loader2 v-if="isSending" class="animate-spin" />
                         <Send v-else />
                         {{ submitLabel }}
                     </Button>

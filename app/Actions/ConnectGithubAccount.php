@@ -11,6 +11,7 @@ use App\Models\GithubAccount;
 use App\Models\GithubNotification;
 use App\Models\PendingReviewComment;
 use App\Models\PullRequest;
+use App\Models\Repository;
 use App\Services\AppSettings;
 use App\Services\Github\GithubClient;
 
@@ -24,7 +25,8 @@ class ConnectGithubAccount
     /**
      * When the token belongs to a different GitHub account from the one connected before, even one disconnected
      * since, what belonged to that account is forgotten first. Once onboarding is done, a sync starts straight away so
-     * the lists catch up with the account and its token.
+     * the lists catch up with the account and its token. Before that, the next step chooses what to sync, and suggests
+     * the repositories where the user's review is requested.
      *
      * @return array{account: GithubAccount, switched_account: bool}
      */
@@ -62,6 +64,11 @@ class ConnectGithubAccount
         if ($this->settings->hasCompletedOnboarding()) {
             SyncGithub::dispatch();
             PollNotifications::dispatch();
+        } else {
+            // Only suggestions, so connecting doesn't depend on them.
+            rescue(fn () => $account->update([
+                'untracked_review_requests' => Repository::onlyUntracked($github->repositoriesWithReviewRequests()),
+            ]));
         }
 
         return ['account' => $account, 'switched_account' => $switchedAccount];
@@ -87,7 +94,8 @@ class ConnectGithubAccount
      * Forget the previous account's GitHub notifications and the alerts about them, its comments waiting to be posted
      * with a review (they would otherwise be posted as the new account), the pull requests it recently viewed, and how
      * it was involved in each pull request: review requests, its reviews, authorship, assignments, mentions and
-     * comments. The next sync works these out again for the new account. Tracked repositories, AI reviews and
+     * comments. The next sync works these out again for the new account, and counts as each repository's first: what
+     * already awaits the new account isn't news, so it starts no AI reviews. Tracked repositories, AI reviews and
      * everything else made in the app stay.
      */
     private function forgetPreviousAccount(): void
@@ -95,9 +103,11 @@ class ConnectGithubAccount
         GithubNotification::query()->delete();
         Alert::query()->where('type', '!=', AlertType::ReviewFinished)->delete();
         PendingReviewComment::query()->delete();
+        Repository::query()->update(['synced_at' => null]);
 
         PullRequest::query()->update([
             'is_review_requested_from_me' => false,
+            'is_review_request_handled' => false,
             'is_review_requested_directly' => false,
             'requested_via_teams' => json_encode([]),
             'answered_team_requests' => json_encode([]),

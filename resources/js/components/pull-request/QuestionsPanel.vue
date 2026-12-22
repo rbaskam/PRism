@@ -6,6 +6,7 @@ import { FileCode2, MessageSquareCode } from 'lucide-vue-next';
 import { computed } from 'vue';
 import CodeQuestionThread from './CodeQuestionThread.vue';
 import { groupQuestionThreads, threadsByPath } from './code-questions';
+import FilePath from './FilePath.vue';
 
 /**
  * Every question asked about the code of this pull request, grouped by file.
@@ -49,7 +50,7 @@ const groups = computed(() =>
             <section v-for="group in groups" :key="group.path" class="space-y-2">
                 <div class="flex items-center gap-2">
                     <FileCode2 class="size-4 shrink-0 text-muted-foreground" />
-                    <span class="min-w-0 truncate font-mono text-xs font-medium" :title="group.path">{{ group.path }}</span>
+                    <FilePath :path="group.path" class="text-xs font-medium" />
                     <span class="shrink-0 text-xs text-muted-foreground">
                         {{ group.threads.length }} thread{{ group.threads.length === 1 ? '' : 's' }}
                     </span>

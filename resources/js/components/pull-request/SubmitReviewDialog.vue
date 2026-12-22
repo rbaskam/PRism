@@ -5,19 +5,21 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useDraft } from '@/composables/useDraft';
 import { useMemeReactions } from '@/composables/useMemeReactions';
+import { sendChange } from '@/lib/changes';
 import { cn } from '@/lib/utils';
 import type { PendingReviewComment, PullRequest, PullRequestPermissions, ReviewFinding, SubmitReviewEvent } from '@/types';
-import { useForm } from '@inertiajs/vue3';
-import { Check, Clock, Loader2, MessageSquare, XCircle } from 'lucide-vue-next';
-import { computed, watch, type Component } from 'vue';
+import { Check, Loader2, MessageSquare, Trash2, XCircle } from 'lucide-vue-next';
+import { computed, ref, watch, type Component } from 'vue';
 import { formatLineRange } from './diff';
 import EarlierCommitBadge from './EarlierCommitBadge.vue';
-import FindingLocation from './FindingLocation.vue';
+import FilePath from './FilePath.vue';
 import FindingTitle from './FindingTitle.vue';
+import { useDialog } from './page-view';
 import SettingsHint from './SettingsHint.vue';
 import SeverityBadge from './SeverityBadge.vue';
-import { failedWithFlash, isOnEarlierCommit, isOpenFinding, pageVisit, refreshConversation } from './utils';
+import { isOnEarlierCommit, isOpenFinding, refreshConversation } from './utils';
 
 /**
  * Approve, request changes or comment on the pull request, optionally attaching AI findings as inline comments.
@@ -33,7 +35,7 @@ const props = defineProps<{
     headSha: string | null;
 }>();
 
-const open = defineModel<boolean>('open', { required: true });
+const open = useDialog(props.pullRequest.id, 'review');
 
 const { celebrate } = useMemeReactions();
 
@@ -77,29 +79,46 @@ const eventOptions: EventOption[] = [
     },
 ];
 
-const form = useForm<{ event: SubmitReviewEvent; body: string; finding_ids: number[] }>({
-    event: 'COMMENT',
+/** The review so far, which stays until it's submitted: the user may close the dialog to look something up. */
+const {
+    draft: review,
+    isSending,
+    errors,
+    send,
+    reset,
+} = useDraft(`pull-request:${props.pullRequest.id}:review`, () => ({
+    event: 'COMMENT' as SubmitReviewEvent,
     body: '',
-    finding_ids: [],
-});
+    findingIds: [] as number[],
+}));
 
 /** Findings that can still be attached: not posted before, not fixed since and not dismissed by the user. */
 const attachableFindings = computed(() => props.findings.filter((finding) => !finding.is_posted && isOpenFinding(finding)));
 
-/** A finding can be posted, dismissed or fixed while the dialog is open; it's no longer attached then. */
-const selectedFindingIds = computed(() => form.finding_ids.filter((id) => attachableFindings.value.some((finding) => finding.id === id)));
+const hasFindingsFromEarlierCommits = computed(() => attachableFindings.value.some(isFromEarlierCommit));
 
-const selectedOption = computed(() => eventOptions.find((option) => option.value === form.event) ?? eventOptions[2]);
+function isFromEarlierCommit(finding: ReviewFinding): boolean {
+    return finding.path !== null && isOnEarlierCommit(finding, props.headSha);
+}
+
+/** A finding can be posted, dismissed or fixed while the dialog is open; it's no longer attached then. */
+const selectedFindingIds = computed(() => review.findingIds.filter((id) => attachableFindings.value.some((finding) => finding.id === id)));
+
+const selectedOption = computed(() => eventOptions.find((option) => option.value === review.event) ?? eventOptions[2]);
 
 const isBodyRequired = computed(
     () =>
-        form.event === 'REQUEST_CHANGES' || (form.event === 'COMMENT' && selectedFindingIds.value.length === 0 && props.pendingComments.length === 0),
+        review.event === 'REQUEST_CHANGES' ||
+        (review.event === 'COMMENT' && selectedFindingIds.value.length === 0 && props.pendingComments.length === 0),
 );
 
-const canSubmit = computed(() => !form.processing && (!isBodyRequired.value || form.body.trim() !== ''));
+/** The pending comment being taken out of the review. */
+const removingId = ref<number | null>(null);
+
+const canSubmit = computed(() => !isSending.value && removingId.value === null && (!isBodyRequired.value || review.body.trim() !== ''));
 
 const bodyPlaceholder = computed(() => {
-    switch (form.event) {
+    switch (review.event) {
         case 'APPROVE':
             return 'Optional message';
         case 'REQUEST_CHANGES':
@@ -118,44 +137,44 @@ watch(open, (isOpen) => {
         return;
     }
 
-    form.event = isEventDisabled(props.initialEvent) ? 'COMMENT' : props.initialEvent;
-    form.finding_ids = selectedFindingIds.value;
-    form.clearErrors();
+    review.event = isEventDisabled(props.initialEvent) ? 'COMMENT' : props.initialEvent;
+    review.findingIds = selectedFindingIds.value;
+    errors.value = {};
 });
 
 function toggleFinding(id: number, checked: boolean): void {
-    form.finding_ids = checked ? [...form.finding_ids, id] : form.finding_ids.filter((selectedId) => selectedId !== id);
+    review.findingIds = checked ? [...review.findingIds, id] : review.findingIds.filter((selectedId) => selectedId !== id);
 }
 
 function selectAllFindings(select: boolean): void {
-    form.finding_ids = select ? attachableFindings.value.map((finding) => finding.id) : [];
+    review.findingIds = select ? attachableFindings.value.map((finding) => finding.id) : [];
 }
 
-function submit(): void {
+async function removePendingComment(comment: PendingReviewComment): Promise<void> {
+    removingId.value = comment.id;
+    await sendChange('DELETE', route('pending-comments.destroy', { pendingComment: comment.id }));
+    removingId.value = null;
+}
+
+async function submit(): Promise<void> {
     if (!canSubmit.value) {
         return;
     }
 
-    form.transform((data) => ({
-        event: data.event,
-        body: data.body.trim() === '' ? null : data.body,
+    const event = review.event;
+    const accepted = await send('POST', route('pull-requests.reviews.store', { pullRequest: props.pullRequest.id }), {
+        event,
+        body: review.body.trim() === '' ? null : review.body,
         head_sha: props.headSha,
         ...(props.permissions.can_post_findings && selectedFindingIds.value.length > 0 ? { finding_ids: selectedFindingIds.value } : {}),
-    })).post(
-        route('pull-requests.reviews.store', { pullRequest: props.pullRequest.id }),
-        pageVisit({
-            onSuccess: (page) => {
-                if (failedWithFlash(page)) {
-                    return;
-                }
+    });
 
-                celebrate(form.event);
-                form.reset();
-                open.value = false;
-                refreshConversation();
-            },
-        }),
-    );
+    if (accepted) {
+        celebrate(event);
+        reset();
+        open.value = false;
+        refreshConversation(props.pullRequest.id);
+    }
 }
 
 function handleKeydown(event: KeyboardEvent): void {
@@ -184,15 +203,15 @@ function handleKeydown(event: KeyboardEvent): void {
                             :key="option.value"
                             type="button"
                             role="radio"
-                            :aria-checked="form.event === option.value"
-                            :disabled="isEventDisabled(option.value)"
+                            :aria-checked="review.event === option.value"
+                            :disabled="isSending || isEventDisabled(option.value)"
                             :class="
                                 cn(
                                     'flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
-                                    form.event === option.value && option.selectedClass,
+                                    review.event === option.value && option.selectedClass,
                                 )
                             "
-                            @click="form.event = option.value"
+                            @click="review.event = option.value"
                         >
                             <span class="flex items-center gap-1.5 text-sm font-medium">
                                 <component :is="option.icon" :class="cn('size-4', option.iconClass)" />
@@ -204,7 +223,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     <p v-if="!permissions.can_approve" class="text-xs text-muted-foreground">
                         This is your own pull request, so GitHub only lets you comment on it.
                     </p>
-                    <InputError :message="form.errors.event" />
+                    <InputError :message="errors.event" />
                 </div>
 
                 <div class="grid gap-1.5">
@@ -213,8 +232,15 @@ function handleKeydown(event: KeyboardEvent): void {
                         <span v-if="isBodyRequired" class="font-normal text-muted-foreground">(required)</span>
                         <span v-else class="font-normal text-muted-foreground">(optional)</span>
                     </Label>
-                    <Textarea id="review-body" v-model="form.body" :placeholder="bodyPlaceholder" class="min-h-28" @keydown="handleKeydown" />
-                    <InputError :message="form.errors.body" />
+                    <Textarea
+                        id="review-body"
+                        v-model="review.body"
+                        :placeholder="bodyPlaceholder"
+                        class="min-h-28"
+                        :readonly="isSending"
+                        @keydown="handleKeydown"
+                    />
+                    <InputError :message="errors.body" />
                 </div>
 
                 <div v-if="pendingComments.length > 0" class="grid gap-2">
@@ -223,15 +249,30 @@ function handleKeydown(event: KeyboardEvent): void {
                         <span class="font-normal text-muted-foreground">({{ pendingComments.length }}, posted with this review)</span>
                     </p>
                     <ul class="max-h-40 divide-y overflow-y-auto rounded-md border">
-                        <li v-for="comment in pendingComments" :key="comment.id" class="flex items-start gap-2 px-3 py-2">
-                            <Clock class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                            <span class="space-y-0.5 min-w-0 flex-1">
-                                <span class="block truncate font-mono text-xs text-muted-foreground"
-                                    >{{ comment.path }} · {{ formatLineRange(comment.start_line ?? comment.line, comment.line) }}</span
-                                >
-                                <span class="line-clamp-2 block text-sm wrap-anywhere">{{ comment.body }}</span>
-                                <EarlierCommitBadge v-if="isOnEarlierCommit(comment, headSha)" />
+                        <li v-for="comment in pendingComments" :key="comment.id" class="flex items-start gap-2 py-2 pr-2 pl-3">
+                            <span class="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
+                                <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                    <span class="flex min-w-0 gap-1.5 text-xs text-muted-foreground">
+                                        <FilePath :path="comment.path" />
+                                        <span class="shrink-0">· {{ formatLineRange(comment.start_line ?? comment.line, comment.line) }}</span>
+                                    </span>
+                                    <EarlierCommitBadge v-if="isOnEarlierCommit(comment, headSha)" />
+                                </span>
+                                <span class="line-clamp-2 text-sm wrap-anywhere">{{ comment.body }}</span>
                             </span>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                class="size-7 shrink-0 text-muted-foreground hover:text-red-600 dark:hover:text-red-400 [&_svg]:size-3.5"
+                                title="Remove from review"
+                                aria-label="Remove pending comment"
+                                :disabled="isSending || removingId !== null"
+                                @click="removePendingComment(comment)"
+                            >
+                                <Loader2 v-if="removingId === comment.id" class="animate-spin" />
+                                <Trash2 v-else />
+                            </Button>
                         </li>
                     </ul>
                 </div>
@@ -264,26 +305,33 @@ function handleKeydown(event: KeyboardEvent): void {
                         </div>
                         <p class="text-xs text-muted-foreground">
                             Findings with a file and line become inline comments on the diff; the rest are added to the review message.
+                            <template v-if="hasFindingsFromEarlierCommits">
+                                The ones found on an earlier commit are posted on that commit, so they stay with the code they're about.
+                            </template>
                         </p>
                         <ul class="max-h-56 divide-y overflow-y-auto rounded-md border">
                             <li v-for="finding in attachableFindings" :key="finding.id">
                                 <label class="flex cursor-pointer items-start gap-2.5 px-3 py-2 hover:bg-muted/50">
                                     <Checkbox
                                         class="mt-0.5 size-4"
-                                        :checked="form.finding_ids.includes(finding.id)"
+                                        :checked="review.findingIds.includes(finding.id)"
+                                        :disabled="isSending"
                                         @update:checked="(checked: boolean) => toggleFinding(finding.id, checked)"
                                     />
-                                    <span class="space-y-0.5 min-w-0 flex-1">
+                                    <span class="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
                                         <span class="flex items-start gap-2">
                                             <SeverityBadge :severity="finding.severity" />
                                             <FindingTitle :title="finding.title" class="min-w-0 text-sm leading-5" />
                                         </span>
-                                        <FindingLocation v-if="finding.path" :finding="finding" dimmed class="text-xs text-muted-foreground" />
+                                        <span v-if="finding.path" class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                            <FilePath :path="finding.path" :line="finding.line" class="text-xs text-muted-foreground" />
+                                            <EarlierCommitBadge v-if="isFromEarlierCommit(finding)" label="found on an earlier commit" />
+                                        </span>
                                     </span>
                                 </label>
                             </li>
                         </ul>
-                        <InputError :message="form.errors.finding_ids" />
+                        <InputError :message="errors.finding_ids" />
                     </template>
                     <SettingsHint v-else message="Attaching AI findings is off" />
                 </div>
@@ -291,7 +339,7 @@ function handleKeydown(event: KeyboardEvent): void {
                 <DialogFooter pinned class="gap-2">
                     <Button type="button" variant="outline" @click="open = false">Cancel</Button>
                     <Button type="submit" :disabled="!canSubmit" :class="selectedOption.submitClass">
-                        <Loader2 v-if="form.processing" class="animate-spin" />
+                        <Loader2 v-if="isSending" class="animate-spin" />
                         <component :is="selectedOption.icon" v-else />
                         {{ selectedOption.value === 'COMMENT' ? 'Submit comment' : selectedOption.label }}
                     </Button>
