@@ -78,7 +78,7 @@ const {
 const chosenTarget = computed<Target>(() => (fix.target !== null && refusal(fix.target) === null ? fix.target : defaultTarget.value));
 
 function chooseTarget(target: Target): void {
-    if (refusal(target) === null) {
+    if (refusal(target) === null && !isSending.value) {
         fix.target = target;
     }
 }
@@ -223,6 +223,7 @@ function handleKeydown(event: KeyboardEvent): void {
                             <button
                                 type="button"
                                 class="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                                :disabled="isSending"
                                 @click="fix.findingIds = openFindings.map((finding) => finding.id)"
                             >
                                 Select all
@@ -230,6 +231,7 @@ function handleKeydown(event: KeyboardEvent): void {
                             <button
                                 type="button"
                                 class="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                                :disabled="isSending"
                                 @click="fix.findingIds = []"
                             >
                                 None
@@ -242,6 +244,7 @@ function handleKeydown(event: KeyboardEvent): void {
                                 <Checkbox
                                     class="mt-0.5 size-4"
                                     :checked="fix.findingIds.includes(finding.id)"
+                                    :disabled="isSending"
                                     @update:checked="(checked: boolean) => toggleFinding(finding.id, checked)"
                                 />
                                 <span class="grid min-w-0 flex-1 gap-0.5">
@@ -274,6 +277,7 @@ function handleKeydown(event: KeyboardEvent): void {
                                 <Checkbox
                                     class="mt-0.5 size-4"
                                     :checked="fix.threadIds.includes(thread.id)"
+                                    :disabled="isSending"
                                     @update:checked="(checked: boolean) => toggleThread(thread.id, checked)"
                                 />
                                 <span class="grid min-w-0 flex-1 gap-0.5">
@@ -303,7 +307,7 @@ function handleKeydown(event: KeyboardEvent): void {
                             type="button"
                             role="radio"
                             :aria-checked="chosenTarget === target"
-                            :aria-disabled="refusal(target) !== null"
+                            :aria-disabled="refusal(target) !== null || isSending"
                             :aria-describedby="`fix-target-${target}-description`"
                             :data-target="target"
                             :class="

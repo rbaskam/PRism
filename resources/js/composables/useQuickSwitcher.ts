@@ -13,6 +13,9 @@ export function useQuickSwitcher() {
         open: (): void => {
             isOpen.value = true;
         },
+        close: (): void => {
+            isOpen.value = false;
+        },
         toggle: (): void => {
             isOpen.value = !isOpen.value;
         },

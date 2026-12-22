@@ -194,8 +194,8 @@ class RecordReviewResult
     }
 
     /**
-     * Whether a reported finding is on the line of an earlier one, before or after new commits moved it. Two about a
-     * whole file are the same, unless Claude says the earlier one is fixed.
+     * Whether a reported finding is on the line of an earlier one: where Claude says that one is now, or else where it
+     * was. Two about a whole file are the same, unless Claude says the earlier one is fixed.
      *
      * @param  PreviousFinding|null  $answer
      */
@@ -205,7 +205,7 @@ class RecordReviewResult
             return $finding->line === null && ($answer['still_present'] ?? true);
         }
 
-        return in_array($line, [$finding->line, $answer['line'] ?? null], true);
+        return $line === ($answer['line'] ?? $finding->line);
     }
 
     /**

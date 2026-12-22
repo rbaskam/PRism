@@ -90,6 +90,17 @@ const trackedForm = useForm({
 const pickerPreselect = ref<string[]>([]);
 const rescanAfterTracking = ref(false);
 
+/** What was ticked when the app locked. */
+const unsavedSelection = useKeptWhileLocked('settings:tracked-repositories', () =>
+    pickerOpen.value ? { repositories: trackedForm.repositories, rescanAfterTracking: rescanAfterTracking.value } : null,
+);
+
+if (unsavedSelection) {
+    trackedForm.repositories = unsavedSelection.repositories;
+    rescanAfterTracking.value = unsavedSelection.rescanAfterTracking;
+    pickerOpen.value = true;
+}
+
 function openPicker(): void {
     trackedForm.repositories = props.repositories.map(toRepositorySelection);
     trackedForm.clearErrors();
@@ -231,6 +242,19 @@ function trackUntrackedCheckouts(): void {
 
 const editingRepositoryId = ref<number | null>(null);
 const localPathForm = useForm({ local_path: '' });
+
+/** The folders the user was entering when the app locked. */
+const unsavedFolders = useKeptWhileLocked('settings:local-folders', () => ({
+    codeFolder: codeFolder.value,
+    repositoryId: editingRepositoryId.value,
+    localPath: localPathForm.local_path,
+}));
+
+if (unsavedFolders) {
+    codeFolder.value = unsavedFolders.codeFolder;
+    editingRepositoryId.value = unsavedFolders.repositoryId;
+    localPathForm.local_path = unsavedFolders.localPath;
+}
 
 function editLocalPath(repository: Repository): void {
     editingRepositoryId.value = repository.id;

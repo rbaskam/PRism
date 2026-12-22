@@ -91,6 +91,19 @@ it('marks everything on the page as read on GitHub, and nothing that arrived sin
         ->and(GithubNotification::query()->where('is_unread', true)->pluck('id')->all())->toBe([$arrivedSince->id]);
 });
 
+it('says that it is marking the list as read, also right after you marked one notification', function () {
+    $page = visit('/inbox')->assertSee('Add rate limiting');
+    $page->script('() => { const send = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (...data) { setTimeout(() => send.apply(this, data), 1500); }; }');
+    $page->hover('li:has-text("Redesign settings")');
+    clickOnce($page, 'li:has-text("Redesign settings") button[title="Mark as read"]');
+    clickOnce($page, 'internal:role=button[name="Mark all as read"i]');
+
+    expect($page->script('new Promise((resolve) => setTimeout(() => resolve(document.body.innerText), 300))'))->toContain('Marking as read…');
+    $page->waitForText('Mark all as read')
+        ->assertVisible('internal:role=button[name="Unread 0"s]')
+        ->assertNoJavaScriptErrors();
+});
+
 it('opens a pull request notification in the app', function () {
     clickOnce(visit('/inbox'), 'Add rate limiting')
         ->waitForText('Awaiting your review')

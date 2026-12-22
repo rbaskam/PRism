@@ -40,6 +40,7 @@ import { useLineDraft, type LineBox, type LineSelection } from './line-draft';
 import LineCommentComposer from './LineCommentComposer.vue';
 import PendingCommentCard from './PendingCommentCard.vue';
 import ReviewThreadCard from './ReviewThreadCard.vue';
+import { isTyping } from './utils';
 
 /** Diffs longer than this start collapsed behind a "Load diff" button. */
 const LARGE_DIFF_LINES = 400;
@@ -86,7 +87,7 @@ const emit = defineEmits<{
     'toggle-viewed': [viewed: boolean];
     'toggle-expanded': [];
     'load-diff': [];
-    'line-click': [index: number, extend: boolean];
+    'line-click': [index: number, extend: boolean, withKeys: boolean];
     'select-rows': [fromIndex: number, toIndex: number];
     'open-composer': [composer: LineBox];
     'close-composer': [];
@@ -94,6 +95,23 @@ const emit = defineEmits<{
 }>();
 
 const { draft, sendingAs, comment, ask } = useLineDraft(props.pullRequest.id);
+
+/** The comment or question box, while this file has it on the page. */
+const box = ref<InstanceType<typeof AskClaudeComposer> | InstanceType<typeof LineCommentComposer> | null>(null);
+
+watch(
+    () => (draft.wantsCursor ? box.value : null),
+    (waitingBox) => {
+        if (waitingBox) {
+            draft.wantsCursor = false;
+
+            if (!isTyping(document.activeElement)) {
+                waitingBox.focus();
+            }
+        }
+    },
+    { flush: 'post' },
+);
 
 const canAsk = computed(() => props.permissions.can_run_review);
 
@@ -485,7 +503,7 @@ function toggleViewed(value: boolean): void {
                     :selected-range="selectedRange"
                     :selection-locked="selectionLocked"
                     :after-indexes="afterIndexes"
-                    @line-click="(index: number, extend: boolean) => emit('line-click', index, extend)"
+                    @line-click="(index: number, extend: boolean, withKeys: boolean) => emit('line-click', index, extend, withKeys)"
                     @select-rows="(fromIndex: number, toIndex: number) => emit('select-rows', fromIndex, toIndex)"
                     @expand="expand"
                 >
@@ -493,6 +511,7 @@ function toggleViewed(value: boolean): void {
                         <div v-if="selectionDetails && questionTarget && selectionDetails.endIndex === index" class="border-y bg-background">
                             <div v-if="composer === 'ask' && canAsk" class="px-3 py-3">
                                 <AskClaudeComposer
+                                    ref="box"
                                     v-model:prompt="draft.text.ask"
                                     :target="questionTarget"
                                     :can-ask="canAsk"
@@ -504,6 +523,7 @@ function toggleViewed(value: boolean): void {
                             </div>
                             <div v-else-if="composer === 'comment'" class="px-3 py-3">
                                 <LineCommentComposer
+                                    ref="box"
                                     v-model:body="draft.text.comment"
                                     :target="questionTarget"
                                     :can-comment="permissions.can_reply_to_comments"

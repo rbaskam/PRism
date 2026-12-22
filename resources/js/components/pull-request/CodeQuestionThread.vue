@@ -100,7 +100,7 @@ async function copySuggestion(question: CodeQuestion): Promise<void> {
 async function openFollowUp(): Promise<void> {
     followUp.isOpen = true;
     await nextTick();
-    followUpComposer.value?.focusPrompt();
+    followUpComposer.value?.focus();
 }
 
 async function askFollowUp(): Promise<void> {

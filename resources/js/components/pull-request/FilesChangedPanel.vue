@@ -84,7 +84,7 @@ const syncWarning = ref<string | null>(null);
 const retrying = ref(false);
 
 /** The lines the user selected and what they are writing about them. */
-const { draft: lineDraft, isWriting, select, openBox, closeBox, checkSelection, resume } = useLineDraft(props.pullRequest.id);
+const { draft: lineDraft, isWriting, select, openBox, focusBox, closeBox, checkSelection, resume } = useLineDraft(props.pullRequest.id);
 
 resume();
 
@@ -226,14 +226,24 @@ watch(
     { immediate: true },
 );
 
-/**
- * Whether the user is writing about lines they can see. The box then stays there until they click another line number.
- * An empty one moves along with the selection, and so does one in a file that's collapsed or filtered out.
- */
-const isWritingInSight = computed(() => {
+/** Whether the open box is on the page: its file isn't collapsed or filtered out. */
+const isBoxShown = computed(() => {
     const path = lineDraft.selection?.path;
 
-    return isWriting.value && path !== undefined && (expanded[path] ?? true) && visibleFiles.value.some((file) => file.path === path);
+    return lineDraft.box !== null && path !== undefined && (expanded[path] ?? true) && visibleFiles.value.some((file) => file.path === path);
+});
+
+/**
+ * Whether the user is writing about lines they can see. The box then stays there until they click another line number.
+ * An empty one moves along with the selection, and so does one that isn't on the page.
+ */
+const isWritingInSight = computed(() => isWriting.value && isBoxShown.value);
+
+/** The other layout draws the box again, and the lines around it move. */
+watch(layout, () => {
+    if (isBoxShown.value) {
+        focusBox();
+    }
 });
 
 /*
@@ -346,9 +356,11 @@ function retry(): void {
 }
 
 /*
- * Line selection: one range at a time, in one file.
+ * Line selection: one range at a time, in one file. An empty box moves along with it, and gets the cursor again when a
+ * line number was clicked. With the arrow keys the user goes on choosing, and code selected with the mouse has to stay
+ * selected, so it can be copied.
  */
-function selectLine({ path, patch }: PullRequestFile, index: number, extend: boolean): void {
+function selectLine({ path, patch }: PullRequestFile, index: number, extend: boolean, withKeys: boolean): void {
     const current = lineDraft.selection;
 
     if (extend && current?.path === path) {
@@ -357,6 +369,10 @@ function selectLine({ path, patch }: PullRequestFile, index: number, extend: boo
         select(null);
     } else {
         select({ path, anchor: index, focus: index }, patch);
+    }
+
+    if (!withKeys) {
+        focusBox();
     }
 }
 
@@ -422,15 +438,20 @@ function toggleCurrentViewed(): void {
 
 const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '];
 
+/** Whether the key scrolls the page. On a button, the space bar presses it instead. */
+function isScrollKey({ key, target }: KeyboardEvent): boolean {
+    return SCROLL_KEYS.includes(key) && !(key === ' ' && target instanceof Element && target.closest('button, summary'));
+}
+
 useEventListener(document, 'keydown', (event: KeyboardEvent) => {
     if (!props.isActive || isTyping(event.target)) {
         return;
     }
 
     // The diff takes the arrow keys to select lines, unless the user is writing about some.
-    if (SCROLL_KEYS.includes(event.key) && !event.defaultPrevented) {
+    if (isScrollKey(event) && !event.defaultPrevented) {
         letGoOfCurrent();
-    } else if (SCROLL_KEYS.includes(event.key) && lineDraft.selection) {
+    } else if (isScrollKey(event) && lineDraft.selection) {
         setCurrent(lineDraft.selection.path, true);
     }
 
@@ -769,7 +790,7 @@ watch(
                     @toggle-viewed="(value: boolean) => setViewed(file, value)"
                     @toggle-expanded="expanded[file.path] = !(expanded[file.path] ?? true)"
                     @load-diff="diffRequested[file.path] = true"
-                    @line-click="(index: number, extend: boolean) => selectLine(file, index, extend)"
+                    @line-click="(index: number, extend: boolean, withKeys: boolean) => selectLine(file, index, extend, withKeys)"
                     @select-rows="(fromIndex: number, toIndex: number) => selectRows(file, fromIndex, toIndex)"
                     @open-composer="openComposer"
                     @close-composer="closeBox"

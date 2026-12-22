@@ -1,4 +1,5 @@
 import { forgetPageView } from '@/components/pull-request/page-view';
+import { useQuickSwitcher } from '@/composables/useQuickSwitcher';
 import { router } from '@inertiajs/vue3';
 
 declare global {
@@ -13,8 +14,14 @@ declare global {
  * While the app is locked, that's where unlocking it leads.
  */
 export function followDesktopRequests(): void {
+    const quickSwitcher = useQuickSwitcher();
+
     window.Native?.on<{ url: string }>('App\\Events\\PageRequested', ({ url }) => {
-        forgetPageView();
-        router.visit(url);
+        router.visit(url, {
+            onStart: () => {
+                quickSwitcher.close();
+                forgetPageView();
+            },
+        });
     });
 }

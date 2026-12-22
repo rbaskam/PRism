@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useKeptWhileLocked } from '@/composables/useDraft';
+import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard';
 import { cn } from '@/lib/utils';
 import type { Repository, RepositoryReviewPrompt } from '@/types';
 import { Link, useForm } from '@inertiajs/vue3';
@@ -32,10 +33,15 @@ const hasCustomPrompt = computed(() => props.reviewPrompt.custom !== null);
 const error = computed(() => form.errors.review_prompt ?? clearForm.errors.review_prompt);
 const canSave = computed(() => form.isDirty && form.review_prompt.trim() !== '' && !form.processing && !clearForm.processing);
 
+function hasUnsavedPrompt(): boolean {
+    return open.value && form.isDirty;
+}
+
+/** Clicking a desktop notification can take the user to another page while the dialog is open. */
+useUnsavedChangesGuard(hasUnsavedPrompt);
+
 /** The prompt the user was in the middle of changing when the app locked. */
-let unsavedPrompt = useKeptWhileLocked(`repository:${props.repository.id}:review-prompt`, () =>
-    open.value && form.isDirty ? form.review_prompt : null,
-);
+let unsavedPrompt = useKeptWhileLocked(`repository:${props.repository.id}:review-prompt`, () => (hasUnsavedPrompt() ? form.review_prompt : null));
 
 watch(
     open,

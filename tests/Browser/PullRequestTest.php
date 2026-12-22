@@ -1437,6 +1437,57 @@ it('moves an empty comment box, and one in a file you closed, along with the lin
         ->and($this->github->sent('POST', '/repos/acme/api/pulls/101/comments')[0])->path->toBe('b.txt')->line->toBe(1);
 });
 
+it('lets you copy code or go on with the arrow keys while an empty comment box moves along', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    withConfigFileChangedInTwoPlaces($this->github);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $file = 'section[data-file-path="config/limits.php"]';
+    $line = fn (int $number): string => "[data-path=\"config/limits.php\"][data-side=\"RIGHT\"][data-line=\"{$number}\"]";
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('line 12');
+    clickOnce($page, "{$line(1)} [data-gutter]");
+    clickOnce($page, 'internal:role=button[name="Comment c"s]')
+        ->assertScript('document.activeElement.getAttribute("aria-label")', 'Comment');
+    $page->page()->locator("{$line(3)} span.whitespace-pre")->dblclick();
+    $page->assertSeeIn($file, 'Comment on line 3');
+    expect($page->script('getSelection().toString().trim()'))->toBe('3');
+
+    $page->keys(':focus', 'ArrowUp')
+        ->assertSeeIn($file, 'Comment on line 2')
+        ->keys(':focus', 'ArrowUp')
+        ->assertSeeIn($file, 'Comment on line 2 (removed code)')
+        ->keys(':focus', 'c')
+        ->assertScript('document.activeElement.getAttribute("aria-label")', 'Comment')
+        ->assertNoJavaScriptErrors();
+});
+
+it('leaves the comment you wrote in a file you closed alone while you go through the files with j', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $this->github->withFiles('acme/api', 101, array_map(
+        fn (string $path): array => ['filename' => $path, 'status' => 'added', 'patch' => "@@ -0,0 +1 @@\n+line of {$path}"],
+        ['a.txt', 'b.txt', 'c.txt'],
+    ));
+    $pullRequest = PullRequest::firstWhere('number', 101);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('line of c.txt');
+    clickOnce($page, '[data-path="b.txt"][data-line="1"] [data-gutter]');
+    clickOnce($page, 'internal:role=button[name="Comment c"s]')
+        ->fill('textarea[aria-label="Comment"]', 'Say what this is.');
+    clickOnce($page, 'button[title="Side by side"]')
+        ->assertScript('document.activeElement.getAttribute("aria-label")', 'Comment');
+    clickOnce($page, '[data-file-path="b.txt"] button[aria-expanded="true"]');
+    clickOnce($page, 'button[title="Unified"]');
+    clickOnce($page, '[data-path="a.txt"][data-line="1"] span.whitespace-pre')
+        ->keys(':focus', 'j')
+        ->assertAttribute('[data-file-path="b.txt"]', 'aria-current', 'true')
+        ->assertVisible('textarea[aria-label="Comment"]')
+        ->keys(':focus', 'x')
+        ->assertValue('textarea[aria-label="Comment"]', 'Say what this is.')
+        ->assertNoJavaScriptErrors();
+});
+
 it('says what became of a comment after you went on to another page', function () {
     app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
     $pullRequest = PullRequest::firstWhere('number', 101);
@@ -1682,7 +1733,52 @@ it('marks the file you are in viewed with v, also when it is too short to scroll
 })->with([
     'after clicking in it' => [fn (AwaitableWebpage $page) => $page->click('[data-path="b.txt"][data-line="1"] span.whitespace-pre')],
     'after selecting a line in it with the arrow keys' => [fn (AwaitableWebpage $page) => $page->keys('[data-file-path="b.txt"] .diff-table', 'ArrowDown')],
+    'after closing it with the space bar in a page that scrolls' => [fn (AwaitableWebpage $page) => $page->resize(960, 400)->keys('[data-file-path="b.txt"] button[aria-expanded]', ' ')],
 ]);
+
+it('keeps what you ask Claude to change as it is while it is being sent, and closes the dialog once it started', function () {
+    Queue::fake([MakeCodeChanges::class]);
+    $settings = app(AppSettings::class);
+    $settings->set(AppSettings::ALLOW_CODE_CHANGES, true);
+    $settings->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $pullRequest->repository->update(['local_path' => sys_get_temp_dir()]);
+    ReviewFinding::factory()->for(ReviewRun::factory()->for($pullRequest))->create(['pull_request_id' => $pullRequest->id, 'title' => 'The limit cannot be changed']);
+
+    $page = visit("/pull-requests/{$pullRequest->id}")
+        ->assertSee('The limit cannot be changed');
+    clickOnce($page, 'internal:role=button[name="Fix with Claude"s]')
+        ->fill('#fix-instructions', 'Make the limit configurable.');
+    holdChanges($page);
+    clickOnce($page, '[role="dialog"] button[type="submit"]')
+        ->assertDisabled('[role="dialog"] [role="checkbox"]')
+        ->assertAttribute('[role="dialog"] [data-target="pull_request_branch"]', 'aria-disabled', 'true');
+    $page->script('() => document.querySelectorAll("[role=dialog] [role=checkbox], [role=dialog] [role=radio], [role=dialog] button.underline-offset-2").forEach((button) => button.click())');
+
+    releaseChanges($page)
+        ->waitForText('Claude is working on the changes')
+        ->assertNotPresent('[role="dialog"]')
+        ->assertNoJavaScriptErrors();
+    expect(CodeChange::sole()->instructions)->toBe('Make the limit configurable.');
+});
+
+it('says that a comment could not be taken out of your review after you closed the dialog', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $comment = PendingReviewComment::factory()->for($pullRequest)->create(['path' => 'app/Http/Middleware/RateLimit.php', 'line' => 2]);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('// limit requests');
+    clickOnce($page, 'internal:role=button[name="Finish your review"i]');
+    holdChanges($page);
+    clickOnce($page, '[role="dialog"] [aria-label="Remove pending comment"]');
+    clickOnce($page, 'internal:role=button[name="Cancel"s]')
+        ->assertNotPresent('[role="dialog"]');
+    $comment->delete();
+
+    releaseChanges($page)
+        ->waitForText('no longer in PRism')
+        ->assertNoJavaScriptErrors();
+});
 
 it('shows code in a list Claude writes as code', function () {
     $pullRequest = PullRequest::firstWhere('number', 101);

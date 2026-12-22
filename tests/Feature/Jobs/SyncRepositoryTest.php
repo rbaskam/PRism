@@ -156,6 +156,16 @@ describe('automatic AI reviews of one pull request over several syncs', function
         expect(($this->reviewsAfter)(FakeGithub::requestedFrom('octocat')))->toBe(1);
     });
 
+    it('starts another when so many others were asked after the user that GitHub does not say when the user was', function () {
+        $othersAreAsked = ['reviewRequestedEvents' => ['nodes' => array_map(
+            fn (int $number): array => FakeGithub::requestedFrom("reviewer-{$number}", '2026-10-03T10:00:00Z')['reviewRequestedEvents']['nodes'][0],
+            range(1, 20),
+        )]];
+
+        expect(($this->reviewsAfter)(FakeGithub::requestedFrom('octocat')))->toBe(1)
+            ->and(($this->reviewsAfter)(FakeGithub::reviewedBy('octocat', 'CHANGES_REQUESTED'), FakeGithub::requestedFrom('octocat'), $othersAreAsked))->toBe(2);
+    });
+
     it('starts no second one for a request that is too old for GitHub to say when it was made', function () {
         $requested = ['reviewRequests' => FakeGithub::requestedFrom('octocat')['reviewRequests']];
 

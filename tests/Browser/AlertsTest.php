@@ -3,6 +3,9 @@
 use App\Enums\AlertType;
 use App\Models\Alert;
 use App\Models\PullRequest;
+use App\Models\Repository;
+use App\Models\ReviewFinding;
+use App\Models\ReviewRun;
 use App\Services\AppSettings;
 use Tests\Browser\Support\FakeGithub;
 
@@ -59,6 +62,55 @@ it('opens the page of a desktop notification you click, and keeps what you were 
         ->back()
         ->waitForText('Should the limit be configurable?')
         ->assertValue($comment, 'Yes, because')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps the comment you were writing about a finding when you click a desktop notification, until you close it yourself', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_POSTING_FINDINGS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewFinding::factory()->for(ReviewRun::factory()->for($pullRequest))->create(['pull_request_id' => $pullRequest->id, 'title' => 'The limit cannot be changed']);
+    $post = 'button[title="Post to pull request (p)"]';
+    $comment = '[role="dialog"] textarea';
+    $isWrittenByClaude = 'document.querySelector("[role=dialog] textarea").value.includes("The limit cannot be changed")';
+
+    $page = visitInDesktopApp("/pull-requests/{$pullRequest->id}");
+    clickOnce($page, $post)
+        ->assertScript($isWrittenByClaude, true)
+        ->fill($comment, 'Please make this configurable, because');
+    clickNotification($page, "/pull-requests/{$pullRequest->id}?tab=conversation")
+        ->waitForText('Should the limit be configurable?')
+        ->assertNotPresent('[role="dialog"]')
+        ->click('internal:role=tab[name="AI findings"i]');
+    clickOnce($page, $post)
+        ->assertValue($comment, 'Please make this configurable, because');
+    clickOnce($page, 'internal:role=button[name="Cancel"s]')
+        ->assertNotPresent('[role="dialog"]');
+    clickOnce($page, $post)
+        ->assertScript($isWrittenByClaude, true)
+        ->assertNoJavaScriptErrors();
+});
+
+it('asks before a desktop notification takes you away from a review prompt you have not saved', function () {
+    $repository = Repository::sole();
+
+    $page = visitInDesktopApp("/repositories/{$repository->id}");
+    clickOnce($page, 'internal:role=button[name="Review prompt"s]')
+        ->fill('#repository-review-prompt', 'Look closely at');
+    $page->script('() => { window.__confirmations = []; window.confirm = (message) => { window.__confirmations.push(message); return false; }; }');
+    clickNotification($page, '/inbox')
+        ->assertScript('window.__confirmations', ['You have unsaved changes. Leave without saving?'])
+        ->assertPathIs("/repositories/{$repository->id}")
+        ->assertValue('#repository-review-prompt', 'Look closely at')
+        ->assertNoJavaScriptErrors();
+});
+
+it('closes the quick switcher when you click a desktop notification', function () {
+    $page = visitInDesktopApp('/repositories');
+    clickOnce($page, 'internal:role=button[name="Search"i]')
+        ->assertPresent('[role="dialog"]');
+    clickNotification($page, '/pull-requests/'.PullRequest::firstWhere('number', 101)->id)
+        ->waitForText('Awaiting your review')
+        ->assertNotPresent('[role="dialog"]')
         ->assertNoJavaScriptErrors();
 });
 

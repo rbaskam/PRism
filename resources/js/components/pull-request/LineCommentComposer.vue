@@ -3,12 +3,11 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { AlertTriangle, Clock, Lightbulb, Loader2, MessageSquarePlus, Send } from 'lucide-vue-next';
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import type { QuestionTarget } from './code-questions';
 import { formatLineRange } from './diff';
 import type { LineAction } from './line-draft';
 import SettingsHint from './SettingsHint.vue';
-import { isTyping } from './utils';
 
 /**
  * Writes a review comment on highlighted lines. "Comment" posts it to GitHub straight away; "Add to review" keeps it
@@ -75,19 +74,16 @@ function insertSuggestion(): void {
     });
 }
 
-onMounted(() => {
-    if (isTyping(document.activeElement)) {
-        return;
-    }
+/** Bring the box into view, with the cursor after what is written so far. */
+function focus(): void {
+    const field = textarea();
 
     container.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    field?.focus({ preventScroll: true });
+    field?.setSelectionRange(field.value.length, field.value.length);
+}
 
-    nextTick(() => {
-        const textarea = container.value?.querySelector('textarea');
-        textarea?.focus({ preventScroll: true });
-        textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
-    });
-});
+defineExpose({ focus });
 
 function submit(action: 'comment' | 'review'): void {
     if (canSubmit.value) {

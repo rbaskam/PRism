@@ -49,7 +49,8 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-    'line-click': [index: number, extend: boolean];
+    /** A line was chosen by clicking its number, or with the arrow keys. */
+    'line-click': [index: number, extend: boolean, withKeys: boolean];
     'select-rows': [fromIndex: number, toIndex: number];
     expand: [gap: DiffGap];
 }>();
@@ -173,7 +174,7 @@ function handleClick(event: MouseEvent): void {
 
     if (row) {
         cursor.value = Number(row.dataset.index);
-        emit('line-click', cursor.value, event.shiftKey);
+        emit('line-click', cursor.value, event.shiftKey, false);
     }
 }
 
@@ -246,7 +247,7 @@ function handleKeydown(event: KeyboardEvent): void {
     }
 
     cursor.value = index;
-    emit('line-click', index, extend);
+    emit('line-click', index, extend, true);
     nextTick(() => scroller.value?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: 'nearest' }));
 }
 </script>

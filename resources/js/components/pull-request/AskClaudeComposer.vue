@@ -4,11 +4,10 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Link } from '@inertiajs/vue3';
 import { Loader2, Sparkles } from 'lucide-vue-next';
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { questionStarters, type QuestionTarget } from './code-questions';
 import { formatLineRange } from './diff';
 import DiffHunk from './DiffHunk.vue';
-import { isTyping } from './utils';
 
 /**
  * Writes a question for Claude about highlighted lines, or a follow-up in an existing question thread.
@@ -38,27 +37,20 @@ const container = ref<HTMLElement | null>(null);
 const isFollowUp = computed(() => props.variant === 'follow-up');
 const firstError = computed(() => props.errors.prompt ?? Object.values(props.errors)[0]);
 
-function focusPrompt(): void {
-    nextTick(() => {
-        const textarea = container.value?.querySelector('textarea');
-        textarea?.focus({ preventScroll: true });
-        textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
-    });
+/** Bring the box into view, with the cursor after what is written so far. */
+function focus(): void {
+    const field = container.value?.querySelector('textarea');
+
+    container.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    field?.focus({ preventScroll: true });
+    field?.setSelectionRange(field.value.length, field.value.length);
 }
 
-/** A follow-up's box can also be on a tab the user isn't looking at, so its thread says when to focus it. */
-defineExpose({ focusPrompt });
-
-onMounted(() => {
-    if (!isFollowUp.value && !isTyping(document.activeElement)) {
-        container.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        focusPrompt();
-    }
-});
+defineExpose({ focus });
 
 function applyStarter(starter: string): void {
     prompt.value = starter;
-    focusPrompt();
+    nextTick(focus);
 }
 
 function submit(): void {

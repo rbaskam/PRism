@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useDraft } from '@/composables/useDraft';
 import { useMemeReactions } from '@/composables/useMemeReactions';
+import { useToasts } from '@/composables/useToasts';
 import { sendChange } from '@/lib/changes';
 import { cn } from '@/lib/utils';
 import type { PendingReviewComment, PullRequest, PullRequestPermissions, ReviewFinding, SubmitReviewEvent } from '@/types';
@@ -38,6 +39,7 @@ const props = defineProps<{
 const open = useDialog(props.pullRequest.id, 'review');
 
 const { celebrate } = useMemeReactions();
+const { showToast } = useToasts();
 
 interface EventOption {
     value: SubmitReviewEvent;
@@ -155,7 +157,13 @@ function selectAllFindings(select: boolean): void {
 async function removePendingComment(comment: PendingReviewComment): Promise<void> {
     removingId.value = comment.id;
     clearErrors();
-    await sendChange('DELETE', route('pending-comments.destroy', { pendingComment: comment.id }), {}, (message) => (problem.value = message));
+    await sendChange('DELETE', route('pending-comments.destroy', { pendingComment: comment.id }), {}, (message) => {
+        if (open.value) {
+            problem.value = message;
+        } else {
+            showToast('error', message);
+        }
+    });
     removingId.value = null;
 }
 

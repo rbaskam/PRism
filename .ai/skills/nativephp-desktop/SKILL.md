@@ -49,7 +49,7 @@ Window::open('main')             // PendingOpenWindow; the POST happens in __des
 ```
 
 - **Other builder methods:** `resizable()`, `alwaysOnTop()`, `frameless()`, `showDevTools(false)` (defaults to `app.debug`), `backgroundColor()`, `preventLeaveDomain()`, `suppressNewWindows()`, `webPreferences([...])`.
-- **Existing id:** `Window::open($id)` on an id that is already open only does `show()` and `focus()`; the URL is ignored. To navigate, use `Window::get('main')->route('reviews.show', $review)`. On a non-pending `Window`, `title()`, `url()`, `route()`, `closable()` and `zoomFactor()` POST immediately.
+- **Existing id:** `Window::open($id)` on an id that is already open only does `show()` and `focus()`; the URL is ignored. To navigate, use `Window::get('main')->route('reviews.show', $review)`. That loads the page from scratch and throws away what the user is writing, which is only kept in memory. So when the window is already open, dispatch `App\Events\PageRequested` instead: the page then visits the URL itself (`resources/js/lib/desktop.ts`). On a non-pending `Window`, `title()`, `url()`, `route()`, `closable()` and `zoomFactor()` POST immediately.
 - **Manager methods:** `Window::close($id)`, `hide`, `show`, `maximize`, `minimize`, `reload`, `resize($w, $h, $id)`, `current()`, `all()`.
 - **Window title:** Electron blocks `page-title-updated`, so Inertia `<Head title>` won't change it. Use `Window::get('main')->title(...)`.
 

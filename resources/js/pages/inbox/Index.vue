@@ -176,7 +176,12 @@ function open(notification: GithubNotification): void {
     openExternal(notification.html_url);
 }
 
-function sendAsRead(notifications: GithubNotification[], url: string, data: Record<string, number[] | string | null> = {}): void {
+function sendAsRead(
+    notifications: GithubNotification[],
+    url: string,
+    data: Record<string, number[] | string | null> = {},
+    onFinish?: () => void,
+): void {
     const ids = notifications.map(({ id }) => id);
 
     router.post(url, data, {
@@ -184,7 +189,7 @@ function sendAsRead(notifications: GithubNotification[], url: string, data: Reco
         onStart: () => (markingAsRead.value = new Set([...markingAsRead.value, ...ids])),
         onFinish: () => {
             markingAsRead.value = new Set([...markingAsRead.value].filter((id) => !ids.includes(id)));
-            isMarkingList.value = false;
+            onFinish?.();
         },
     });
 }
@@ -195,12 +200,16 @@ function markAsRead(notification: GithubNotification): void {
 
 /** Without filters that's every one up to the newest listed: ones that arrived since the page loaded stay unread. */
 function markListAsRead(): void {
+    const finish = (): void => {
+        isMarkingList.value = false;
+    };
+
     isMarkingList.value = true;
 
     if (hasExtraFilters.value) {
-        sendAsRead(visibleUnread.value, route('inbox.read-some'), { notifications: visibleUnread.value.map(({ id }) => id) });
+        sendAsRead(visibleUnread.value, route('inbox.read-some'), { notifications: visibleUnread.value.map(({ id }) => id) }, finish);
     } else {
-        sendAsRead(props.notifications, route('inbox.read-all'), { up_to: props.notifications[0]?.updated_at ?? null });
+        sendAsRead(props.notifications, route('inbox.read-all'), { up_to: props.notifications[0]?.updated_at ?? null }, finish);
     }
 }
 </script>

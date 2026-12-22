@@ -338,6 +338,30 @@ it('keeps the settings you had not saved yet', function (string $path, Closure $
     'for the GitHub CLI' => ['/settings/github', fn (AwaitableWebpage $page) => $page->fill('#github-cli-path', '/bin/ls'), AppSettings::GITHUB_CLI_PATH, '/bin/ls'],
 ]);
 
+it('keeps the folders you were entering and the repositories you were choosing', function () {
+    trackedRepository('acme/api');
+    (new FakeGithub)->withRepository('acme/web')->fake();
+    $repository = Repository::sole();
+    $web = '[role="dialog"] li:has-text("web") [role="checkbox"]';
+    $page = unlockedAt('/settings/github')
+        ->fill('#local-code-folder', '/tmp/code');
+    clickOnce($page, 'button:has-text("No local checkout folder.")')
+        ->fill("#local-path-{$repository->id}", '/tmp/code/api');
+
+    comeBackAndUnlock($page)
+        ->assertValue('#local-code-folder', '/tmp/code')
+        ->assertValue("#local-path-{$repository->id}", '/tmp/code/api');
+    clickOnce($page, 'internal:role=button[name="Add or remove"i]')
+        ->assertAttribute($web, 'data-state', 'unchecked');
+    clickOnce($page, $web)
+        ->assertAttribute($web, 'data-state', 'checked');
+
+    comeBackAndUnlock($page)
+        ->assertSeeIn('[role="dialog"]', 'Tracked repositories')
+        ->assertAttribute($web, 'data-state', 'checked')
+        ->assertNoJavaScriptErrors();
+});
+
 it('forgets a PIN or a key you were typing when it locked itself', function (string $path, string $open, string $field) {
     $page = unlockedAt($path);
     clickOnce($page, $open)

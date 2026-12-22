@@ -251,9 +251,9 @@ function reviewAgain(array $earlier, ?array $answer, ?int $reportedLine): array
     ];
 }
 
-it('keeps a new finding that has the title of an earlier one in another place', function (array $earlier, ?array $answer, array $expectedEarlier, int $stillPresent, int $resolved) {
-    expect(reviewAgain($earlier, $answer, 80))->toBe([
-        'findings' => [$expectedEarlier, [80, 'Anyone can rename it.', 'new', true]],
+it('keeps a new finding that has the title of an earlier one in another place', function (array $earlier, ?array $answer, array $expectedEarlier, int $stillPresent, int $resolved, int $line = 80) {
+    expect(reviewAgain($earlier, $answer, $line))->toBe([
+        'findings' => [$expectedEarlier, [$line, 'Anyone can rename it.', 'new', true]],
         'new' => 1,
         'still_present' => $stillPresent,
         'resolved' => $resolved,
@@ -262,6 +262,7 @@ it('keeps a new finding that has the title of an earlier one in another place', 
     'the earlier one is fixed' => [[], ['still_present' => false, 'line' => null], [20, 'Anyone can delete it.', 'read', false], 0, 1],
     'the earlier one is still there' => [[], ['still_present' => true, 'line' => 20], [20, 'Anyone can delete it.', 'read', true], 1, 0],
     'the earlier one moved' => [[], ['still_present' => true, 'line' => 25], [25, 'Anyone can delete it.', 'read', true], 1, 0],
+    'the earlier one moved and the new one is where it was' => [[], ['still_present' => true, 'line' => 25], [25, 'Anyone can delete it.', 'read', true], 1, 0, 20],
     'the user dismissed the earlier one' => [['status' => FindingStatus::NotUseful], ['still_present' => true, 'line' => 20], [20, 'Anyone can delete it.', 'not_useful', true], 0, 0],
     'the earlier one was fixed before' => [['resolved_at' => '2026-12-01 10:00:00'], null, [20, 'Anyone can delete it.', 'read', false], 0, 0],
     'the earlier one is about the whole file' => [['line' => null], ['still_present' => true, 'line' => null], [null, 'Anyone can delete it.', 'read', true], 1, 0],

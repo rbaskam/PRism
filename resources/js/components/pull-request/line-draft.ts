@@ -36,6 +36,8 @@ interface SentText extends SelectedLines {
 interface LineDraft extends SelectedLines {
     /** The box that is open under the selected lines. */
     box: LineBox | null;
+    /** The open box still has to get the cursor. */
+    wantsCursor: boolean;
     text: Record<LineBox, string>;
     errors: Record<string, string>;
     sending: SentText[];
@@ -59,6 +61,7 @@ export function useLineDraft(pullRequestId: number) {
         selection: null,
         patch: null,
         box: null,
+        wantsCursor: false,
         text: { ask: '', comment: '' },
         errors: {},
         sending: [],
@@ -101,7 +104,16 @@ export function useLineDraft(pullRequestId: number) {
         if (draft.selection) {
             draft.box = box;
             draft.errors = {};
+            focusBox();
         }
+    }
+
+    /**
+     * Put the cursor in the open box, once it's on the page. A box doesn't take it each time it's drawn, e.g. when its
+     * file is expanded: the user can be doing something else by then.
+     */
+    function focusBox(): void {
+        draft.wantsCursor = draft.box !== null;
     }
 
     /** The text stays for the next time the box is opened. */
@@ -133,6 +145,8 @@ export function useLineDraft(pullRequestId: number) {
             select(null);
             draft.text = { ask: '', comment: '' };
         }
+
+        focusBox();
     }
 
     /** It was refused after the user had moved on. The box goes back to it, unless they are writing something else. */
@@ -213,7 +227,7 @@ export function useLineDraft(pullRequestId: number) {
         });
     }
 
-    return { draft, sendingAs, isWriting, select, openBox, closeBox, checkSelection, resume, comment, ask };
+    return { draft, sendingAs, isWriting, select, openBox, focusBox, closeBox, checkSelection, resume, comment, ask };
 }
 
 /** The lines a question is about, the way the server takes them. */

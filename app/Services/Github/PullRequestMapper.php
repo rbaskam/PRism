@@ -139,8 +139,8 @@ class PullRequestMapper
      * it lists none. Requests kept awaiting after a comment (see requestsAnsweredOnlyByComments()) don't count, since
      * the user has already seen them.
      *
-     * GitHub only sends the latest request events. A request that isn't among them is an old one, so it counts as made
-     * when the pull request was opened.
+     * GitHub only sends the latest request events. A request that isn't among them was made before those, so it counts as
+     * made with the first of them.
      *
      * @param  array<string, mixed>  $node
      */
@@ -151,10 +151,11 @@ class PullRequestMapper
         }
 
         $lastRequestedAt = $this->latestEventPerReviewer($node, 'reviewRequestedEvents');
+        $firstEventAt = Carbon::parse(collect($this->nodes($node, 'reviewRequestedEvents'))->min('createdAt') ?? $node['createdAt']);
 
         return collect($this->withoutRequestsAnsweredByMe($this->requestedReviewers($node), $node, $account))
             ->filter(fn (array $reviewer): bool => $this->isMe($reviewer, $account))
-            ->map(fn (array $reviewer): Carbon => $lastRequestedAt->get($this->reviewerKey($reviewer))['at'] ?? Carbon::parse($node['createdAt']))
+            ->map(fn (array $reviewer): Carbon => $lastRequestedAt->get($this->reviewerKey($reviewer))['at'] ?? $firstEventAt)
             ->sort()
             ->first();
     }

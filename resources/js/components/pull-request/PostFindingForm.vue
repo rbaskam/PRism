@@ -3,18 +3,18 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { isLocking, useDraft } from '@/composables/useDraft';
+import { useDraft } from '@/composables/useDraft';
 import type { ReviewFinding } from '@/types';
 import { Loader2, MapPin, Send } from 'lucide-vue-next';
-import { onBeforeUnmount } from 'vue';
 import FindingTitle from './FindingTitle.vue';
 import { usePageView } from './page-view';
 import SeverityBadge from './SeverityBadge.vue';
 import { findingLocation, refreshConversation } from './utils';
 
 /**
- * The comment an AI finding is posted as. It starts as Claude's text each time the dialog opens. What the user changed
- * is only kept while it's being posted, in case GitHub refuses it, and behind the lock screen.
+ * The comment an AI finding is posted as. It starts as Claude's text again once the user has closed the dialog, unless
+ * it's still being posted: GitHub may refuse it. What they changed also stays when the app takes them elsewhere, by
+ * locking itself or because they clicked a notification.
  */
 const props = defineProps<{
     pullRequestId: number;
@@ -37,22 +37,22 @@ const {
 const location = findingLocation(props.finding);
 const canPlaceInline = props.finding.path !== null && props.finding.line !== null;
 
-onBeforeUnmount(() => {
-    if (!isSending.value && !isLocking()) {
-        reset();
-    }
-});
-
 /** While this finding is being posted, the user may close the dialog and open it for another one. */
 function isOpen(): boolean {
     return view.dialog === 'post-finding' && view.findingId === props.finding.id;
 }
 
 function close(): void {
+    if (!isSending.value) {
+        reset();
+    }
+
     if (isOpen()) {
         view.dialog = null;
     }
 }
+
+defineExpose({ close });
 
 async function submit(): Promise<void> {
     if (comment.body.trim() === '') {
@@ -60,7 +60,6 @@ async function submit(): Promise<void> {
     }
 
     if (await send('POST', route('findings.post', { finding: props.finding.id }), { body: comment.body }, isOpen)) {
-        reset();
         close();
         refreshConversation(props.pullRequestId);
     }
