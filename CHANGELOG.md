@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-22
+
 ### Added
 
 - **Stop Claude** while it is changing code with **Fix with Claude**. Nothing it did so far is kept or pushed.
