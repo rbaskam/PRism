@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 class RecordReviewResult
 {
     /**
-     * @param  array{summary?: string, verdict?: string, findings?: list<array<string, mixed>>, previous_findings?: list<array{id?: int, still_present?: bool}>}  $output
+     * @param  array{summary?: string, verdict?: string, findings?: list<array<string, mixed>>, previous_findings?: list<array{id?: int, still_present?: bool, line?: int|null}>}  $output
      */
     public function handle(ReviewRun $run, array $output): void
     {
@@ -32,7 +32,7 @@ class RecordReviewResult
             foreach ($output['findings'] ?? [] as $item) {
                 $category = FindingCategory::tryFrom((string) ($item['category'] ?? '')) ?? FindingCategory::Other;
                 $title = trim((string) ($item['title'] ?? ''));
-                $path = filled($item['path'] ?? null) ? ltrim((string) $item['path'], './') : null;
+                $path = filled($item['path'] ?? null) ? preg_replace('#^(\./|/)+#', '', (string) $item['path']) : null;
 
                 if ($title === '') {
                     continue;
@@ -77,7 +77,12 @@ class RecordReviewResult
                 }
 
                 if ($check['still_present'] ?? true) {
-                    $finding->update(['last_seen_review_run_id' => $run->id, 'resolved_at' => null]);
+                    $finding->update([
+                        'last_seen_review_run_id' => $run->id,
+                        'resolved_at' => null,
+                        // New commits can move the code a finding is about.
+                        ...(is_int($check['line'] ?? null) && $check['line'] > 0 ? ['line' => $check['line']] : []),
+                    ]);
                 } elseif ($finding->resolved_at === null) {
                     $finding->update(['resolved_at' => now()]);
                     $resolvedCount++;

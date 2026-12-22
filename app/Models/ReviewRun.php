@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property int $repeated_findings_count
  * @property int $resolved_findings_count
  * @property string|null $raw_output
+ * @property bool $checkout_failed The linked checkout couldn't be prepared, so Claude worked from the diff alone.
  * @property string|null $error
  * @property float|null $cost_usd
  * @property int|null $duration_ms
@@ -68,6 +69,7 @@ class ReviewRun extends Model
         'repeated_findings_count',
         'resolved_findings_count',
         'raw_output',
+        'checkout_failed',
         'error',
         'cost_usd',
         'duration_ms',
@@ -94,6 +96,7 @@ class ReviewRun extends Model
     {
         return [
             'status' => AiTaskStatus::class,
+            'checkout_failed' => 'boolean',
             'cost_usd' => 'float',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',

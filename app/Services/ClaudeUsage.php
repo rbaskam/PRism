@@ -151,7 +151,7 @@ class ClaudeUsage
             ->map(fn (CodeChange $change): array => self::work(
                 ClaudeActivity::CHANGE,
                 $change->pull_request_id,
-                ! in_array($change->status, [CodeChangeStatus::Queued, CodeChangeStatus::Running, CodeChangeStatus::Failed], true),
+                ! in_array($change->status, [CodeChangeStatus::Queued, CodeChangeStatus::Running, CodeChangeStatus::Failed, CodeChangeStatus::Cancelled], true),
                 $change->cost_usd,
                 $change->duration_ms,
                 $change->created_at,

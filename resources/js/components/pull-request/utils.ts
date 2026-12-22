@@ -175,6 +175,7 @@ export const codeChangeStatusStyles: Record<CodeChangeStatus, { label: string; b
     pushed: { label: 'Pushed', badge: 'success' },
     discarded: { label: 'Discarded', badge: 'muted' },
     failed: { label: 'Failed', badge: 'danger' },
+    cancelled: { label: 'Cancelled', badge: 'muted' },
 };
 
 /** A setting to fix before an action is available, e.g. "Connect Claude" → Settings → Claude. */

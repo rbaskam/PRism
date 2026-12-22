@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property list<string>|null $untracked_review_requests
  * @property list<string>|null $mentioned_in
  * @property list<string>|null $commented_in
+ * @property Carbon|null $token_rejected_at When GitHub stopped accepting the token; null while it works.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -54,6 +55,7 @@ class GithubAccount extends Model
         'untracked_review_requests',
         'mentioned_in',
         'commented_in',
+        'token_rejected_at',
     ];
 
     /**
@@ -82,6 +84,7 @@ class GithubAccount extends Model
             'untracked_review_requests' => 'array',
             'mentioned_in' => 'array',
             'commented_in' => 'array',
+            'token_rejected_at' => 'datetime',
         ];
     }
 
@@ -91,6 +94,29 @@ class GithubAccount extends Model
     public static function current(): ?self
     {
         return static::query()->latest('id')->first();
+    }
+
+    /**
+     * GitHub refused the token (it expired or was revoked), so nothing syncs until the user reconnects. Ignored when
+     * they already have: the refusal was for the token this copy of the account was loaded with.
+     */
+    public function markTokenRejected(): void
+    {
+        $current = $this->fresh();
+
+        if ($current !== null && $current->token_rejected_at === null && $current->token === $this->token) {
+            $current->update(['token_rejected_at' => now()]);
+        }
+    }
+
+    /**
+     * GitHub accepted the token.
+     */
+    public function markTokenAccepted(): void
+    {
+        if ($this->token_rejected_at !== null) {
+            $this->update(['token_rejected_at' => null]);
+        }
     }
 
     /**

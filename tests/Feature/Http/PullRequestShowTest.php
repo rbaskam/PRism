@@ -96,3 +96,18 @@ it('loads the conversation from GitHub again once the pull request has changed',
 
     $response->assertInertia(fn (Assert $page) => $page->missing('conversation'));
 });
+
+it('says the conversation could not be loaded when GitHub answers with a GraphQL error', function () {
+    onboardedAccount();
+    $pullRequest = PullRequest::factory()->create();
+    Http::fake([
+        'api.github.com/graphql' => Http::response(['data' => null, 'errors' => [['message' => 'Something went wrong while executing your query.']]]),
+        'api.github.com/*' => Http::response([]),
+    ]);
+
+    $this->get(route('pull-requests.show', $pullRequest))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->loadDeferredProps(fn (Assert $reload) => $reload
+            ->where('conversation.error', fn (?string $error): bool => str_contains((string) $error, 'Something went wrong'))
+            ->etc()));
+});

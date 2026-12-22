@@ -3,6 +3,7 @@
 use App\Enums\ClaudeAuthMode;
 use App\Enums\CodeChangeStatus;
 use App\Jobs\MakeCodeChanges;
+use App\Models\Alert;
 use App\Models\CodeChange;
 use App\Models\GithubAccount;
 use App\Models\PullRequest;
@@ -13,6 +14,7 @@ use App\Services\Git\GitException;
 use App\Services\Git\PullRequestCheckout;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Sleep;
 
 beforeEach(function () {
     GithubAccount::factory()->create(['login' => 'octocat', 'token' => 'ghp_test']);
@@ -159,4 +161,56 @@ it('leaves Claude enough time to commit and clean up before the job runs out of 
     $job = new MakeCodeChanges(CodeChange::factory()->queued()->make());
 
     expect(Git::PREPARE_WORKTREE_TIMEOUT + ClaudeCode::MINIMUM_TIMEOUT_SECONDS + MakeCodeChanges::FINISHING_SECONDS)->toBeLessThanOrEqual($job->timeout);
+});
+
+it('stops Claude and removes the worktree as soon as the user cancels', function () {
+    $change = queuedCodeChange();
+    Process::fake([
+        '*rev-parse*refs/prism/pr-*' => Process::result('basesha'),
+        '*--output-format*' => Process::describe()->output('{}')->iterations(ClaudeCode::POLLS_PER_CHECK * 3),
+        '*' => Process::result(''),
+    ]);
+    Sleep::fake();
+    Sleep::whenFakingSleep(fn () => CodeChange::findOrFail($change->id)->update(['status' => CodeChangeStatus::Cancelled]));
+
+    MakeCodeChanges::dispatchSync($change);
+
+    Sleep::assertSleptTimes(ClaudeCode::POLLS_PER_CHECK);
+    expect($change->fresh()->status)->toBe(CodeChangeStatus::Cancelled)
+        ->and(Alert::count())->toBe(0);
+    Process::assertRan(fn (PendingProcess $process): bool => in_array('branch', $process->command, true) && in_array('-D', $process->command, true));
+    Process::assertDidntRun(fn (PendingProcess $process): bool => in_array('commit', $process->command, true));
+});
+
+it('does not offer changes the user cancelled just as Claude finished', function () {
+    $change = queuedCodeChange();
+    Process::fake(['*diff*shortstat*' => function () use ($change) {
+        CodeChange::findOrFail($change->id)->update(['status' => CodeChangeStatus::Cancelled]);
+
+        return Process::result('');
+    }]);
+    fakeGitAndClaude("abc123\x1ffix: add null check");
+
+    MakeCodeChanges::dispatchSync($change);
+
+    expect($change->fresh()->status)->toBe(CodeChangeStatus::Cancelled)
+        ->and(Alert::count())->toBe(0);
+});
+
+it('does not start Claude for changes cancelled while they waited for the worker', function () {
+    $change = queuedCodeChange();
+    $change->update(['status' => CodeChangeStatus::Cancelled]);
+    Process::fake();
+
+    MakeCodeChanges::dispatchSync($change);
+
+    Process::assertNothingRan();
+});
+
+it('leaves cancelled changes alone when the queue gives up on their job', function () {
+    $change = CodeChange::factory()->running()->create(['status' => CodeChangeStatus::Cancelled]);
+
+    (new MakeCodeChanges($change))->failed(new RuntimeException('Attempted too many times.'));
+
+    expect($change->fresh())->status->toBe(CodeChangeStatus::Cancelled)->error->toBeNull();
 });

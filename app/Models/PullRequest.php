@@ -378,7 +378,8 @@ class PullRequest extends Model
     /**
      * Scope the query to open pull requests waiting on the user's review, leaving out snoozed ones: ones they're asked
      * to review, and someone else's they started a review of in PRism without submitting it. This is what the
-     * sidebar, the Dock badge and the repository cards count.
+     * sidebar, the Dock badge and the repository cards count. Repositories the user stopped tracking don't count: their
+     * pull requests are neither listed nor synced.
      *
      * @param  Builder<PullRequest>  $query
      */
@@ -388,6 +389,7 @@ class PullRequest extends Model
             ->where(fn (Builder $query) => $query
                 ->where('is_review_requested_from_me', true)
                 ->orWhere(fn (Builder $query) => $query->where('is_authored_by_me', false)->has('pendingReviewComments')))
+            ->whereHas('repository', fn (Builder $query) => $query->tracked())
             ->notSnoozed();
     }
 

@@ -10,6 +10,7 @@ use App\Models\ReviewRun;
 use App\Services\Alerts;
 use App\Services\Claude\ClaudeCode;
 use App\Services\Claude\ClaudeException;
+use App\Services\Claude\ClaudeResult;
 use App\Services\Claude\ClaudeStoppedException;
 use App\Services\Claude\PullRequestReviewPrompt;
 use App\Services\Git\Git;
@@ -70,19 +71,26 @@ class RunPullRequestReview implements ShouldQueue
         $run->update(['status' => AiTaskStatus::Running, 'started_at' => now(), 'error' => null]);
 
         try {
-            $result = $checkout->using($pullRequest, fn (?string $worktree) => $claude->run(
-                prompt: $run->prompt,
-                jsonSchema: PullRequestReviewPrompt::schema(),
-                systemPrompt: $prompt->systemPrompt($pullRequest, $pullRequest->findings()->whereNull('resolved_at')->get(), $worktree !== null),
-                workingDirectory: $worktree,
-                githubToken: GithubAccount::current()?->token,
-                timeoutSeconds: ClaudeCode::timeoutBefore(
-                    $worktree === null ? $deadline : $deadline->copy()->subSeconds(Git::REMOVE_WORKTREE_TIMEOUT),
-                    self::CLAUDE_TIMEOUT,
-                ),
-                keepRunning: fn (): bool => $this->keepRunning($run),
-                repository: $pullRequest->repository->full_name,
-            ), $run->head_sha);
+            $result = $checkout->using($pullRequest, function (?string $worktree) use ($claude, $prompt, $run, $pullRequest, $deadline): ClaudeResult {
+                // Worth saying: the user linked a checkout and expects Claude to have read more than the diff.
+                if ($worktree === null && $pullRequest->repository->localCheckoutPath() !== null) {
+                    $run->update(['checkout_failed' => true]);
+                }
+
+                return $claude->run(
+                    prompt: $run->prompt,
+                    jsonSchema: PullRequestReviewPrompt::schema(),
+                    systemPrompt: $prompt->systemPrompt($pullRequest, $pullRequest->findings()->whereNull('resolved_at')->get(), $worktree !== null),
+                    workingDirectory: $worktree,
+                    githubToken: GithubAccount::current()?->token,
+                    timeoutSeconds: ClaudeCode::timeoutBefore(
+                        $worktree === null ? $deadline : $deadline->copy()->subSeconds(Git::REMOVE_WORKTREE_TIMEOUT),
+                        self::CLAUDE_TIMEOUT,
+                    ),
+                    keepRunning: fn (): bool => $this->keepRunning($run),
+                    repository: $pullRequest->repository->full_name,
+                );
+            }, $run->head_sha);
         } catch (ClaudeStoppedException) {
             return;
         }

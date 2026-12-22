@@ -8,6 +8,7 @@ import FixWithClaudeDialog from '@/components/pull-request/FixWithClaudeDialog.v
 import GithubMarkdown from '@/components/pull-request/GithubMarkdown.vue';
 import PostFindingDialog from '@/components/pull-request/PostFindingDialog.vue';
 import PullRequestHeader from '@/components/pull-request/PullRequestHeader.vue';
+import PullRequestStickyBar from '@/components/pull-request/PullRequestStickyBar.vue';
 import QuestionsPanel from '@/components/pull-request/QuestionsPanel.vue';
 import ReviewRunHistory from '@/components/pull-request/ReviewRunHistory.vue';
 import SubmitReviewDialog from '@/components/pull-request/SubmitReviewDialog.vue';
@@ -38,7 +39,7 @@ import type {
     TypicalReviewDuration,
 } from '@/types';
 import { Deferred, Head, router, usePage, usePoll } from '@inertiajs/vue3';
-import { useResizeObserver, useScroll } from '@vueuse/core';
+import { useIntersectionObserver, useResizeObserver, useScroll } from '@vueuse/core';
 import { Clock, FileDiff, FileText, History, Loader2, MessageSquareCode, MessagesSquare, Sparkles, Wand2 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 
@@ -75,6 +76,16 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => {
     items.push({ title: `#${props.pullRequest.number}`, href: route('pull-requests.show', { pullRequest: props.pullRequest.id }) });
 
     return items;
+});
+
+/** Once the header has scrolled off the top, a one-line version of it stays in sight. */
+const header = ref<HTMLElement | null>(null);
+const isHeaderScrolledAway = ref(false);
+
+useIntersectionObserver(header, (entries) => {
+    const entry = entries[entries.length - 1];
+
+    isHeaderScrolledAway.value = !entry.isIntersecting && entry.boundingClientRect.top < 0;
 });
 
 const tabs = ['findings', 'files', 'questions', 'changes', 'conversation', 'description', 'history'];
@@ -222,219 +233,226 @@ function openPostDialog(finding: ReviewFinding): void {
     <AppLayout :breadcrumbs="breadcrumbs">
         <Head :title="`${pullRequest.title} · #${pullRequest.number}`" />
 
-        <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6">
-            <PullRequestHeader
-                :pull-request="pullRequest"
-                :permissions="permissions"
-                :review-prompt="reviewPrompt"
-                :has-runs="reviewRuns.length > 0"
-                :is-review-running="isReviewRunning"
-                :is-review-needed="isReviewNeeded"
-                :is-changing-code="isChangingCode"
-                @review="openReviewDialog"
-                @fix="openFixDialog()"
-            />
+        <!-- One element, so the bar can stick for the whole length of the page. -->
+        <div class="[--pull-request-bar-height:3rem]">
+            <PullRequestStickyBar :pull-request="pullRequest" :visible="isHeaderScrolledAway" @review="openReviewDialog('COMMENT')" />
 
             <div
-                v-if="codeChangeNeedsAttention && latestCodeChange && activeTab !== 'changes'"
-                class="flex flex-wrap items-center gap-3 rounded-lg border border-violet-300 bg-violet-50 px-4 py-2.5 text-sm text-violet-950 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-100"
-                role="status"
+                class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6 [@media(max-height:50rem)]:gap-4 [@media(max-height:50rem)]:py-4"
             >
-                <Loader2 v-if="latestCodeChange.is_active" class="size-4 shrink-0 animate-spin text-violet-500" />
-                <Wand2 v-else class="size-4 shrink-0 text-violet-500" />
-                <span class="font-medium">
-                    <template v-if="latestCodeChange.status === 'pushing'">Pushing Claude's changes…</template>
-                    <template v-else-if="latestCodeChange.is_active">Claude is changing the code…</template>
-                    <template v-else>Claude's changes are ready to review</template>
-                </span>
-                <span v-if="latestCodeChange.status === 'ready'" class="font-mono text-xs opacity-75">
-                    +{{ latestCodeChange.additions }} −{{ latestCodeChange.deletions }} in {{ latestCodeChange.files_changed }} file{{
-                        latestCodeChange.files_changed === 1 ? '' : 's'
-                    }}
-                </span>
-                <Button size="sm" variant="outline" class="ml-auto h-7 bg-transparent text-xs" @click="activeTab = 'changes'">
-                    {{ latestCodeChange.status === 'ready' ? 'Review changes' : 'View progress' }}
-                </Button>
-            </div>
-
-            <div
-                v-if="pendingComments.length > 0"
-                class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-primary/50 bg-primary/5 px-4 py-2.5 text-sm"
-                role="status"
-            >
-                <Clock class="size-4 shrink-0 text-primary" />
-                <span class="font-medium">
-                    {{ pendingComments.length }} comment{{ pendingComments.length === 1 ? '' : 's' }} waiting in your review
-                </span>
-                <span class="text-xs text-muted-foreground">They're posted to GitHub when you submit the review.</span>
-                <Button size="sm" class="ml-auto h-7 text-xs" @click="openReviewDialog(permissions.can_approve ? 'APPROVE' : 'COMMENT')">
-                    Finish your review
-                </Button>
-            </div>
-
-            <Tabs v-model="activeTab" class="min-w-0">
-                <div ref="tabScroller" class="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0" :style="tabScrollerMask">
-                    <TabsList>
-                        <TabsTrigger value="findings">
-                            <Loader2 v-if="isReviewRunning" class="size-3.5 animate-spin text-violet-500" />
-                            <Sparkles v-else class="size-3.5" />
-                            AI findings
-                            <span class="text-muted-foreground tabular-nums">({{ openFindingsCount }} open)</span>
-                        </TabsTrigger>
-                        <TabsTrigger value="files">
-                            <FileDiff class="size-3.5" />
-                            Files changed
-                            <span class="text-muted-foreground tabular-nums">({{ filesCount }})</span>
-                        </TabsTrigger>
-                        <TabsTrigger value="questions">
-                            <Loader2 v-if="isAnsweringQuestion" class="size-3.5 animate-spin text-violet-500" />
-                            <MessageSquareCode v-else class="size-3.5" />
-                            Questions
-                            <span class="text-muted-foreground tabular-nums">({{ questionThreadCount }})</span>
-                        </TabsTrigger>
-                        <TabsTrigger value="changes">
-                            <Loader2 v-if="isChangingCode" class="size-3.5 animate-spin text-violet-500" />
-                            <Wand2 v-else class="size-3.5" />
-                            Claude's changes
-                            <span class="text-muted-foreground tabular-nums">({{ codeChanges.length }})</span>
-                            <span
-                                v-if="latestCodeChange?.status === 'ready'"
-                                class="size-1.5 rounded-full bg-amber-500"
-                                :title="codeChangeStatusStyles.ready.label"
-                            />
-                        </TabsTrigger>
-                        <TabsTrigger value="conversation">
-                            <MessagesSquare class="size-3.5" />
-                            Conversation
-                            <Loader2 v-if="conversationCount === null" class="size-3 animate-spin text-muted-foreground" />
-                            <span v-else class="text-muted-foreground tabular-nums">({{ conversationCount }})</span>
-                            <span
-                                v-if="unresolvedThreadCount > 0"
-                                class="size-1.5 rounded-full bg-amber-500"
-                                :title="`${unresolvedThreadCount} unresolved thread${unresolvedThreadCount === 1 ? '' : 's'}`"
-                            />
-                        </TabsTrigger>
-                        <TabsTrigger value="description">
-                            <FileText class="size-3.5" />
-                            Description
-                        </TabsTrigger>
-                        <TabsTrigger value="history">
-                            <History class="size-3.5" />
-                            Review history
-                            <span v-if="reviewRuns.length" class="text-muted-foreground tabular-nums">({{ reviewRuns.length }})</span>
-                        </TabsTrigger>
-                    </TabsList>
-                </div>
-
-                <TabsContent value="findings">
-                    <FindingsPanel
+                <div ref="header">
+                    <PullRequestHeader
                         :pull-request="pullRequest"
-                        :findings="findings"
-                        :review-runs="reviewRuns"
                         :permissions="permissions"
                         :review-prompt="reviewPrompt"
-                        :typical-review-duration="typicalReviewDuration"
-                        @post="openPostDialog"
-                        @fix="(findingIds: number[]) => openFixDialog({ findingIds })"
-                    />
-                </TabsContent>
-
-                <TabsContent value="files" force-mount>
-                    <FilesChangedPanel
-                        v-if="files"
-                        :files="files"
-                        :pull-request="pullRequest"
-                        :code-questions="codeQuestions"
-                        :review-threads="conversation?.threads ?? []"
-                        :findings="findings"
-                        :pending-comments="pendingComments"
-                        :reply-drafts="replyDrafts"
-                        :permissions="permissions"
-                        :is-active="activeTab === 'files'"
-                        :reveal-target="revealTarget"
-                    />
-                    <template v-else>
-                        <div class="space-y-3" aria-busy="true" aria-label="Loading the changed files from GitHub">
-                            <div class="flex items-center gap-2 text-sm text-muted-foreground">
-                                <Loader2 class="size-4 animate-spin" />
-                                Loading the changed files from GitHub…
-                            </div>
-                            <Skeleton class="h-11 w-full rounded-lg" />
-                            <div v-for="block in 3" :key="block" class="overflow-hidden rounded-lg border">
-                                <div class="flex items-center gap-3 border-b px-3 py-2.5">
-                                    <Skeleton class="h-3 w-64" />
-                                    <Skeleton class="ml-auto h-5 w-16" />
-                                </div>
-                                <div class="space-y-2 p-3">
-                                    <Skeleton v-for="row in 5" :key="row" class="h-3" :class="row % 2 ? 'w-3/4' : 'w-1/2'" />
-                                </div>
-                            </div>
-                        </div>
-                    </template>
-                </TabsContent>
-
-                <TabsContent value="questions">
-                    <QuestionsPanel
-                        :code-questions="codeQuestions"
-                        :pull-request="pullRequest"
-                        :can-ask="permissions.can_run_review"
-                        :files="files?.files ?? null"
-                        @show-in-diff="showQuestionInDiff"
-                    />
-                </TabsContent>
-
-                <TabsContent value="changes">
-                    <CodeChangesPanel
-                        :code-changes="codeChanges"
-                        :pull-request="pullRequest"
-                        :permissions="permissions"
+                        :has-runs="reviewRuns.length > 0"
+                        :is-review-running="isReviewRunning"
+                        :is-review-needed="isReviewNeeded"
+                        :is-changing-code="isChangingCode"
+                        @review="openReviewDialog"
                         @fix="openFixDialog()"
-                        @retry="retryCodeChange"
                     />
-                </TabsContent>
+                </div>
 
-                <TabsContent value="conversation" force-mount>
-                    <Deferred data="conversation">
-                        <template #fallback>
-                            <div class="space-y-6" aria-busy="true" aria-label="Loading the conversation from GitHub">
+                <div
+                    v-if="codeChangeNeedsAttention && latestCodeChange && activeTab !== 'changes'"
+                    class="flex flex-wrap items-center gap-3 rounded-lg border border-violet-300 bg-violet-50 px-4 py-2.5 text-sm text-violet-950 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-100"
+                    role="status"
+                >
+                    <Loader2 v-if="latestCodeChange.is_active" class="size-4 shrink-0 animate-spin text-violet-500" />
+                    <Wand2 v-else class="size-4 shrink-0 text-violet-500" />
+                    <span class="font-medium">
+                        <template v-if="latestCodeChange.status === 'pushing'">Pushing Claude's changes…</template>
+                        <template v-else-if="latestCodeChange.is_active">Claude is changing the code…</template>
+                        <template v-else>Claude's changes are ready to review</template>
+                    </span>
+                    <span v-if="latestCodeChange.status === 'ready'" class="font-mono text-xs opacity-75">
+                        +{{ latestCodeChange.additions }} −{{ latestCodeChange.deletions }} in {{ latestCodeChange.files_changed }} file{{
+                            latestCodeChange.files_changed === 1 ? '' : 's'
+                        }}
+                    </span>
+                    <Button size="sm" variant="outline" class="ml-auto h-7 bg-transparent text-xs" @click="activeTab = 'changes'">
+                        {{ latestCodeChange.status === 'ready' ? 'Review changes' : 'View progress' }}
+                    </Button>
+                </div>
+
+                <div
+                    v-if="pendingComments.length > 0"
+                    class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-primary/50 bg-primary/5 px-4 py-2.5 text-sm"
+                    role="status"
+                >
+                    <Clock class="size-4 shrink-0 text-primary" />
+                    <span class="font-medium">
+                        {{ pendingComments.length }} comment{{ pendingComments.length === 1 ? '' : 's' }} waiting in your review
+                    </span>
+                    <span class="hidden text-xs text-muted-foreground xl:inline">They're posted to GitHub when you submit the review.</span>
+                    <Button size="sm" class="ml-auto h-7 text-xs" @click="openReviewDialog('COMMENT')"> Finish your review </Button>
+                </div>
+
+                <Tabs v-model="activeTab" class="min-w-0">
+                    <div ref="tabScroller" class="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0" :style="tabScrollerMask">
+                        <TabsList>
+                            <TabsTrigger value="findings">
+                                <Loader2 v-if="isReviewRunning" class="size-3.5 animate-spin text-violet-500" />
+                                <Sparkles v-else class="size-3.5" />
+                                AI findings
+                                <span class="text-muted-foreground tabular-nums">({{ openFindingsCount }} open)</span>
+                            </TabsTrigger>
+                            <TabsTrigger value="files">
+                                <FileDiff class="size-3.5" />
+                                Files changed
+                                <span class="text-muted-foreground tabular-nums">({{ filesCount }})</span>
+                            </TabsTrigger>
+                            <TabsTrigger value="questions">
+                                <Loader2 v-if="isAnsweringQuestion" class="size-3.5 animate-spin text-violet-500" />
+                                <MessageSquareCode v-else class="size-3.5" />
+                                Questions
+                                <span class="text-muted-foreground tabular-nums">({{ questionThreadCount }})</span>
+                            </TabsTrigger>
+                            <TabsTrigger value="changes">
+                                <Loader2 v-if="isChangingCode" class="size-3.5 animate-spin text-violet-500" />
+                                <Wand2 v-else class="size-3.5" />
+                                Claude's changes
+                                <span class="text-muted-foreground tabular-nums">({{ codeChanges.length }})</span>
+                                <span
+                                    v-if="latestCodeChange?.status === 'ready'"
+                                    class="size-1.5 rounded-full bg-amber-500"
+                                    :title="codeChangeStatusStyles.ready.label"
+                                />
+                            </TabsTrigger>
+                            <TabsTrigger value="conversation">
+                                <MessagesSquare class="size-3.5" />
+                                Conversation
+                                <Loader2 v-if="conversationCount === null" class="size-3 animate-spin text-muted-foreground" />
+                                <span v-else class="text-muted-foreground tabular-nums">({{ conversationCount }})</span>
+                                <span
+                                    v-if="unresolvedThreadCount > 0"
+                                    class="size-1.5 rounded-full bg-amber-500"
+                                    :title="`${unresolvedThreadCount} unresolved thread${unresolvedThreadCount === 1 ? '' : 's'}`"
+                                />
+                            </TabsTrigger>
+                            <TabsTrigger value="description">
+                                <FileText class="size-3.5" />
+                                Description
+                            </TabsTrigger>
+                            <TabsTrigger value="history">
+                                <History class="size-3.5" />
+                                Review history
+                                <span v-if="reviewRuns.length" class="text-muted-foreground tabular-nums">({{ reviewRuns.length }})</span>
+                            </TabsTrigger>
+                        </TabsList>
+                    </div>
+
+                    <TabsContent value="findings">
+                        <FindingsPanel
+                            :pull-request="pullRequest"
+                            :findings="findings"
+                            :review-runs="reviewRuns"
+                            :permissions="permissions"
+                            :review-prompt="reviewPrompt"
+                            :typical-review-duration="typicalReviewDuration"
+                            @post="openPostDialog"
+                            @fix="(findingIds: number[]) => openFixDialog({ findingIds })"
+                        />
+                    </TabsContent>
+
+                    <TabsContent value="files" force-mount>
+                        <FilesChangedPanel
+                            v-if="files"
+                            :files="files"
+                            :pull-request="pullRequest"
+                            :code-questions="codeQuestions"
+                            :review-threads="conversation?.threads ?? []"
+                            :findings="findings"
+                            :pending-comments="pendingComments"
+                            :reply-drafts="replyDrafts"
+                            :permissions="permissions"
+                            :is-active="activeTab === 'files'"
+                            :reveal-target="revealTarget"
+                        />
+                        <template v-else>
+                            <div class="space-y-3" aria-busy="true" aria-label="Loading the changed files from GitHub">
                                 <div class="flex items-center gap-2 text-sm text-muted-foreground">
                                     <Loader2 class="size-4 animate-spin" />
-                                    Loading the conversation from GitHub…
+                                    Loading the changed files from GitHub…
                                 </div>
-                                <div v-for="block in 3" :key="block" class="space-y-3 rounded-lg border p-4">
-                                    <div class="flex items-center gap-3">
-                                        <Skeleton class="size-6 rounded-full" />
-                                        <Skeleton class="h-3 w-32" />
-                                        <Skeleton class="h-3 w-16" />
+                                <Skeleton class="h-11 w-full rounded-lg" />
+                                <div v-for="block in 3" :key="block" class="overflow-hidden rounded-lg border">
+                                    <div class="flex items-center gap-3 border-b px-3 py-2.5">
+                                        <Skeleton class="h-3 w-64" />
+                                        <Skeleton class="ml-auto h-5 w-16" />
                                     </div>
-                                    <Skeleton class="h-3 w-full" />
-                                    <Skeleton class="h-3 w-4/5" />
-                                    <Skeleton v-if="block === 2" class="h-20 w-full" />
+                                    <div class="space-y-2 p-3">
+                                        <Skeleton v-for="row in 5" :key="row" class="h-3" :class="row % 2 ? 'w-3/4' : 'w-1/2'" />
+                                    </div>
                                 </div>
                             </div>
                         </template>
+                    </TabsContent>
 
-                        <ConversationPanel
-                            v-if="conversation"
-                            :conversation="conversation"
+                    <TabsContent value="questions">
+                        <QuestionsPanel
+                            :code-questions="codeQuestions"
+                            :pull-request="pullRequest"
+                            :can-ask="permissions.can_run_review"
+                            :files="files?.files ?? null"
+                            @show-in-diff="showQuestionInDiff"
+                        />
+                    </TabsContent>
+
+                    <TabsContent value="changes">
+                        <CodeChangesPanel
+                            :code-changes="codeChanges"
                             :pull-request="pullRequest"
                             :permissions="permissions"
-                            :reply-drafts="replyDrafts"
+                            @fix="openFixDialog()"
+                            @retry="retryCodeChange"
                         />
-                    </Deferred>
-                </TabsContent>
+                    </TabsContent>
 
-                <TabsContent value="description">
-                    <div class="rounded-lg border bg-card px-5 py-4 text-card-foreground">
-                        <GithubMarkdown v-if="bodyHtml" :html="bodyHtml" />
-                        <p v-else class="text-sm text-muted-foreground italic">No description provided.</p>
-                    </div>
-                </TabsContent>
+                    <TabsContent value="conversation" force-mount>
+                        <Deferred data="conversation">
+                            <template #fallback>
+                                <div class="space-y-6" aria-busy="true" aria-label="Loading the conversation from GitHub">
+                                    <div class="flex items-center gap-2 text-sm text-muted-foreground">
+                                        <Loader2 class="size-4 animate-spin" />
+                                        Loading the conversation from GitHub…
+                                    </div>
+                                    <div v-for="block in 3" :key="block" class="space-y-3 rounded-lg border p-4">
+                                        <div class="flex items-center gap-3">
+                                            <Skeleton class="size-6 rounded-full" />
+                                            <Skeleton class="h-3 w-32" />
+                                            <Skeleton class="h-3 w-16" />
+                                        </div>
+                                        <Skeleton class="h-3 w-full" />
+                                        <Skeleton class="h-3 w-4/5" />
+                                        <Skeleton v-if="block === 2" class="h-20 w-full" />
+                                    </div>
+                                </div>
+                            </template>
 
-                <TabsContent value="history">
-                    <ReviewRunHistory :review-runs="reviewRuns" />
-                </TabsContent>
-            </Tabs>
+                            <ConversationPanel
+                                v-if="conversation"
+                                :conversation="conversation"
+                                :pull-request="pullRequest"
+                                :permissions="permissions"
+                                :reply-drafts="replyDrafts"
+                            />
+                        </Deferred>
+                    </TabsContent>
+
+                    <TabsContent value="description">
+                        <div class="rounded-lg border bg-card px-5 py-4 text-card-foreground">
+                            <GithubMarkdown v-if="bodyHtml" :html="bodyHtml" />
+                            <p v-else class="text-sm text-muted-foreground italic">No description provided.</p>
+                        </div>
+                    </TabsContent>
+
+                    <TabsContent value="history">
+                        <ReviewRunHistory :review-runs="reviewRuns" />
+                    </TabsContent>
+                </Tabs>
+            </div>
         </div>
 
         <SubmitReviewDialog
@@ -444,6 +462,7 @@ function openPostDialog(finding: ReviewFinding): void {
             :pending-comments="pendingComments"
             :permissions="permissions"
             :initial-event="reviewEvent"
+            :head-sha="files?.head_sha ?? pullRequest.head_sha"
         />
 
         <PostFindingDialog v-model:open="postDialogOpen" :finding="findingToPost" />

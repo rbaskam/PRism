@@ -30,8 +30,11 @@ class SyncGithub implements ShouldBeUnique, ShouldQueue
 
         try {
             $refreshAccount->handle($account);
+            $account->markTokenAccepted();
         } catch (RequestException $exception) {
             if (GithubClient::isUnauthorized($exception)) {
+                $account->markTokenRejected();
+
                 return;
             }
 

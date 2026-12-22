@@ -87,6 +87,20 @@ class CodeChangeController extends Controller
             : "Pushing to {$codeChange->destinationBranch()}…");
     }
 
+    /**
+     * Stop Claude before it finishes. The worker stops it within a second or two and removes the worktree.
+     */
+    public function cancel(CodeChange $codeChange): RedirectResponse
+    {
+        if (! $codeChange->status->isCancellable()) {
+            return back();
+        }
+
+        $codeChange->update(['status' => CodeChangeStatus::Cancelled]);
+
+        return back()->with('success', 'Claude was stopped. Nothing was changed.');
+    }
+
     public function destroy(CodeChange $codeChange): RedirectResponse
     {
         if ($codeChange->status->isActive()) {

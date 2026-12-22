@@ -6,6 +6,7 @@ use App\Enums\ClaudeAuthMode;
 use App\Enums\FindingSeverity;
 use App\Jobs\RunPullRequestReview;
 use App\Models\CodeQuestion;
+use App\Models\GithubAccount;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\ReviewFinding;
@@ -437,7 +438,7 @@ it('says how long each review has waited for you, and lists the longest waits fi
         ->assertSeeIn('[data-pull-request-row]:has-text("Paginate the audit log")', 'Awaiting your review')
         ->assertSeeIn('[data-pull-request-row]:has-text("Cache the feed")', 'Awaiting your review')
         ->assertCount('[data-review-waiting]', 2)
-        ->assertScript($titles, ['Upgrade Laravel', 'Cache the feed', 'Paginate the audit log', 'Fix login redirect', 'Add rate limiting']);
+        ->assertScript($titles, ['Cache the feed', 'Paginate the audit log', 'Fix login redirect', 'Add rate limiting', 'Upgrade Laravel']);
 
     $page->select('select[aria-label="Sort pull requests"]', 'waiting')
         ->assertScript($titles, ['Add rate limiting', 'Fix login redirect', 'Cache the feed', 'Paginate the audit log', 'Upgrade Laravel'])
@@ -920,5 +921,39 @@ it('leaves Claude out of the sidebar while it has nothing to do', function () {
     visit('/')->assertSee('Add rate limiting')
         ->assertMissing('[data-claude-activity]')
         ->assertMissing('[data-ai-reviews-running]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('lists reviews waiting for you first, also for someone whose saved sort was the old default', function (?string $savedFilters, array $expected) {
+    $updated = fn (int $minutesAgo): array => ['updatedAt' => now()->subMinutes($minutesAgo)->toIso8601ZuluString()];
+    (new FakeGithub)
+        ->withPullRequests('acme/api', [
+            FakeGithub::pullRequest(101, 'Add rate limiting', [...FakeGithub::requestedFrom('octocat'), ...$updated(60)]),
+            FakeGithub::pullRequest(103, 'Upgrade Laravel', [...FakeGithub::reviewedBy('octocat', 'APPROVED'), ...$updated(10)]),
+        ])
+        ->fake();
+    syncFromGithub();
+    $page = visit('/');
+
+    if ($savedFilters !== null) {
+        $page->assertSee('Upgrade Laravel')
+            ->script("localStorage.setItem('prism:pull-request-filters:dashboard', '{$savedFilters}')");
+        $page = $page->refresh();
+    }
+
+    $page->assertScript('[...document.querySelectorAll("[data-pull-request-link]")].map((link) => link.textContent.trim())', $expected)
+        ->assertNoJavaScriptErrors();
+})->with([
+    'nothing saved' => [null, ['Add rate limiting', 'Upgrade Laravel']],
+    'the old default was saved' => ['{"sort":"updated"}', ['Add rate limiting', 'Upgrade Laravel']],
+    'recently updated was chosen since' => ['{"sort":"updated","sortsAwaitingFirst":true}', ['Upgrade Laravel', 'Add rate limiting']],
+]);
+
+it('asks you to reconnect on every page while GitHub refuses the token', function () {
+    GithubAccount::query()->update(['token_rejected_at' => now()]);
+
+    $page = visit('/inbox')->assertSeeIn('[data-reconnect-github]', 'GitHub no longer accepts your token.');
+    clickOnce($page, '[data-reconnect-github] a')
+        ->assertPathIs(route('onboarding.github', absolute: false))
         ->assertNoJavaScriptErrors();
 });

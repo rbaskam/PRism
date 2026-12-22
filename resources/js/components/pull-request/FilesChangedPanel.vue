@@ -37,6 +37,7 @@ import {
 import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue';
 import { groupQuestionThreads, threadsByPath, type QuestionThread, type RevealTarget } from './code-questions';
 import DiffFile from './DiffFile.vue';
+import { isOpenFinding } from './utils';
 
 /**
  * The pull request's changed files, GitHub style: mark files as viewed, filter them, and select lines to comment on
@@ -110,12 +111,13 @@ const viewedCount = computed(() => allFiles.value.filter((file) => viewed[file.p
 const viewedPercentage = computed(() => (allFiles.value.length ? Math.round((viewedCount.value / allFiles.value.length) * 100) : 0));
 
 /*
- * The toolbar with the viewed progress sticks to the top while scrolling. Its height is shared as a CSS variable so
- * each file's sticky header, and any file scrolled to, lines up just below it.
+ * The toolbar with the viewed progress sticks to the top while scrolling, below the pull request's own bar
+ * (PullRequestStickyBar). How far down it reaches is shared as a CSS variable so each file's sticky header, and any file
+ * scrolled to, lines up just below it.
  */
 const toolbar = useTemplateRef<HTMLElement>('toolbar');
 const { height: toolbarHeight } = useElementBounding(toolbar);
-const stickyOffset = computed(() => `${Math.ceil(toolbarHeight.value)}px`);
+const stickyOffset = computed(() => `calc(var(--pull-request-bar-height, 0px) + ${Math.ceil(toolbarHeight.value)}px)`);
 
 const visibleFiles = computed(() => {
     const term = filter.value.trim().toLowerCase();
@@ -140,12 +142,12 @@ const pendingCommentsForPath = computed(() => {
     return byPath;
 });
 
-/** Findings worth showing in the diff: resolved ones and ones marked not useful stay in the AI findings tab. */
+/** Findings worth showing in the diff: the open ones. Resolved and dismissed ones stay in the AI findings tab. */
 const findingsForPath = computed(() => {
     const byPath = new Map<string, ReviewFinding[]>();
 
     for (const finding of props.findings) {
-        if (finding.path && !finding.is_resolved && finding.status !== 'not_useful') {
+        if (finding.path && isOpenFinding(finding)) {
             byPath.set(finding.path, [...(byPath.get(finding.path) ?? []), finding]);
         }
     }
@@ -242,7 +244,7 @@ function showNextUnviewed(file: PullRequestFile): void {
 
         const card = fileCard(file.path);
 
-        if (card && card.getBoundingClientRect().top < toolbarHeight.value) {
+        if (card && card.getBoundingClientRect().top < (toolbar.value?.getBoundingClientRect().bottom ?? 0)) {
             card.scrollIntoView({ block: 'start' });
         }
     });
@@ -452,7 +454,7 @@ watch(
                 ref="toolbar"
                 role="toolbar"
                 aria-label="Changed files"
-                class="sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-card px-3 py-2 shadow-xs"
+                class="sticky top-(--pull-request-bar-height,0px) z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-card px-3 py-2 shadow-xs"
             >
                 <div class="flex items-center gap-2">
                     <span v-if="viewedCount === allFiles.length" class="flex items-center gap-1 text-xs font-medium">

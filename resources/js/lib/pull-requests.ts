@@ -118,14 +118,32 @@ export function pullRequestReference(pullRequest: PullRequest): string {
 
 const relativeTime = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 
-const units: [Intl.RelativeTimeFormatUnit, number][] = [
+/** Whole units in seconds, largest first. */
+const elapsedUnits = [
     ['year', 60 * 60 * 24 * 365],
     ['month', 60 * 60 * 24 * 30],
     ['week', 60 * 60 * 24 * 7],
     ['day', 60 * 60 * 24],
     ['hour', 60 * 60],
     ['minute', 60],
-];
+] as const;
+
+/**
+ * How long a time is in its largest whole unit, rounded down, so every label on the page says the same about the same
+ * moment. Weeks, months and years are only used from two of them, so 10 days isn't shortened to "1 week". Null for
+ * under a minute.
+ */
+function inWholeUnits(seconds: number): { count: number; unit: (typeof elapsedUnits)[number][0] } | null {
+    for (const [unit, size] of elapsedUnits) {
+        const count = Math.floor(seconds / size);
+
+        if (count >= (unit === 'year' || unit === 'month' || unit === 'week' ? 2 : 1)) {
+            return { count, unit };
+        }
+    }
+
+    return null;
+}
 
 /**
  * "3 hours ago", "yesterday", "just now". Pass the time from useClock() as `now` for a label that stays on screen, so
@@ -137,44 +155,16 @@ export function timeAgo(iso: string | null | undefined, now: number = Date.now()
     }
 
     const seconds = (new Date(iso).getTime() - now) / 1000;
+    const elapsed = inWholeUnits(Math.abs(seconds));
 
-    for (const [unit, size] of units) {
-        if (Math.abs(seconds) >= size) {
-            return relativeTime.format(Math.round(seconds / size), unit);
-        }
-    }
-
-    return 'just now';
+    return elapsed ? relativeTime.format(seconds < 0 ? -elapsed.count : elapsed.count, elapsed.unit) : 'just now';
 }
 
-const waitingUnits: [string, number][] = [
-    ['month', 60 * 24 * 30],
-    ['week', 60 * 24 * 7],
-    ['day', 60 * 24],
-    ['hour', 60],
-    ['minute', 1],
-];
-
-/**
- * "3 days", "5 hours", "20 minutes": how long something has waited since then, in whole units. Weeks and months are
- * only used from two of them, so 10 days isn't shortened to "1 week". Empty for under a minute, or with no time.
- */
+/** "3 days", "5 hours", "20 minutes": how long something has waited since then. Empty for under a minute, or with no time. */
 export function waitingTime(iso: string | null | undefined, now: number = Date.now()): string {
-    if (!iso) {
-        return '';
-    }
+    const elapsed = iso ? inWholeUnits((now - new Date(iso).getTime()) / 1000) : null;
 
-    const minutes = Math.floor((now - new Date(iso).getTime()) / 60000);
-
-    for (const [unit, size] of waitingUnits) {
-        const count = Math.floor(minutes / size);
-
-        if (count >= (unit === 'month' || unit === 'week' ? 2 : 1)) {
-            return `${count} ${unit}${count === 1 ? '' : 's'}`;
-        }
-    }
-
-    return '';
+    return elapsed ? `${elapsed.count} ${elapsed.unit}${elapsed.count === 1 ? '' : 's'}` : '';
 }
 
 /** "Mon 20 Oct, 14:05", for when a snooze ends. */

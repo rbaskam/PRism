@@ -2,6 +2,7 @@
 
 use App\Enums\AiTaskStatus;
 use App\Enums\ClaudeAuthMode;
+use App\Enums\CodeChangeStatus;
 use App\Enums\FindingSeverity;
 use App\Enums\FindingStatus;
 use App\Jobs\MakeCodeChanges;
@@ -18,8 +19,8 @@ use Native\Desktop\Facades\Shell;
 use Tests\Browser\Support\FakeGithub;
 
 /**
- * JavaScript that waits for smooth scrolling to settle, then says whether the sticky "Changed files" toolbar is at
- * the top of the window with the given file's card just below it.
+ * JavaScript that waits for smooth scrolling to settle, then says whether the sticky "Changed files" toolbar is
+ * just below the pull request's bar at the top of the window, with the given file's card just below it.
  */
 function fileIsJustBelowTheToolbar(string $path): string
 {
@@ -30,7 +31,8 @@ function fileIsJustBelowTheToolbar(string $path): string
                 const check = () => {
                     const toolbar = document.querySelector('[role="toolbar"][aria-label="Changed files"]').getBoundingClientRect();
                     const file = document.querySelector('[data-file-path="{$path}"]').getBoundingClientRect();
-                    const aligned = Math.abs(toolbar.top) < 2 && Math.abs(file.top - toolbar.bottom - 8) <= 4;
+                    const bar = document.querySelector('[data-pull-request-bar]')?.getBoundingClientRect();
+                    const aligned = bar?.top === 0 && Math.abs(toolbar.top - bar.bottom) < 2 && Math.abs(file.top - toolbar.bottom - 8) <= 4;
 
                     if (aligned || performance.now() - started > 3000) {
                         resolve(aligned);
@@ -788,7 +790,9 @@ it('adds comments to your review and posts them when you submit it', function ()
     expect($this->github->sent('POST', '/repos/acme/api/pulls/101/comments'))->toBe([]);
 
     clickOnce($page, 'internal:role=button[name="Finish your review"i]')
-        ->assertSee('Your comments');
+        ->assertSee('Your comments')
+        ->assertSeeIn('[role="dialog"] button[type="submit"]', 'Comment');
+    clickOnce($page, 'internal:role=radio[name="Approve"i]');
     clickOnce($page, '[role="dialog"] button[type="submit"]')
         ->waitForText('Approved by you')
         ->assertDontSee('waiting in your review')
@@ -897,5 +901,63 @@ it('leaves the findings chart out until there are two AI reviews to compare', fu
     visit("/pull-requests/{$pullRequest->id}?tab=history")
         ->assertSee('Prompt used')
         ->assertMissing('[data-review-trend]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('leaves findings you dismissed out of the diff and out of the review you submit', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_POSTING_FINDINGS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $run = ReviewRun::factory()->for($pullRequest)->create();
+    $onLine = ['path' => 'app/Http/Middleware/RateLimit.php', 'line' => 2];
+    ReviewFinding::factory()->for($run)->create(['title' => 'Window is never reset', ...$onLine]);
+    ReviewFinding::factory()->for($run)->create(['title' => 'Header name is hard-coded', 'status' => FindingStatus::NotBlocker, ...$onLine]);
+    ReviewFinding::factory()->for($run)->create(['title' => 'Rename the class', 'status' => FindingStatus::NotUseful, ...$onLine]);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->waitForText('// limit requests')
+        ->assertSeeIn('[data-file-path="app/Http/Middleware/RateLimit.php"]', 'Window is never reset')
+        ->assertDontSeeIn('[data-file-path="app/Http/Middleware/RateLimit.php"]', 'Header name is hard-coded');
+    clickOnce($page, 'internal:role=button[name="Comment"s]')
+        ->assertSeeIn('[role="dialog"]', 'Window is never reset')
+        ->assertDontSeeIn('[role="dialog"]', 'Header name is hard-coded')
+        ->assertDontSeeIn('[role="dialog"]', 'Rename the class')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps the pull request in sight in one line once its header has scrolled away', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $this->github->withFiles('acme/api', 101, [['filename' => 'long.txt', 'patch' => "@@ -0,0 +1,120 @@\n".implode("\n", array_map(fn (int $line): string => "+line {$line}", range(1, 120)))]]);
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=files")
+        ->resize(960, 640)
+        ->waitForText('line 60')
+        ->assertNotPresent('[data-pull-request-bar]');
+    $page->script('window.scrollTo(0, 1200)');
+    $page->assertSeeIn('[data-pull-request-bar]', 'Add rate limiting')
+        ->assertScript(overflowingSideways('[data-pull-request-bar]'), []);
+    clickOnce($page, '[data-pull-request-bar] button:has-text("Review")')
+        ->assertPresent('[role="dialog"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('stops Claude while it is changing the code', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $change = CodeChange::factory()->running()->for($pullRequest)->create();
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=changes");
+    clickOnce($page, 'internal:role=button[name="Stop Claude"i]')
+        ->waitForText('You stopped Claude before it finished.')
+        ->assertNotPresent('internal:role=button[name="Stop Claude"i]')
+        ->assertNoJavaScriptErrors();
+
+    expect($change->fresh()->status)->toBe(CodeChangeStatus::Cancelled);
+});
+
+it('says when Claude reviewed without the linked checkout', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewRun::factory()->for($pullRequest)->create(['checkout_failed' => true]);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertSeeIn('[data-checkout-failed]', 'Claude worked from the diff alone')
         ->assertNoJavaScriptErrors();
 });

@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Jobs\SyncRepository;
 use App\Models\GithubAccount;
+use App\Models\PullRequest;
 use App\Models\Repository;
+use App\Services\DesktopNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -13,7 +15,7 @@ use Illuminate\Http\Request;
  */
 class TrackedRepositoryController extends Controller
 {
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, DesktopNotifier $notifier): RedirectResponse
     {
         $validated = $request->validate([
             'repositories' => ['present', 'array', 'max:500'],
@@ -50,6 +52,9 @@ class TrackedRepositoryController extends Controller
                 SyncRepository::dispatch($tracked);
             }
         }
+
+        // Pull requests in repositories that are no longer tracked stop counting straight away.
+        $notifier->setBadgeCount(PullRequest::query()->awaitingMyReview()->count());
 
         $account = GithubAccount::current();
         $account->update([

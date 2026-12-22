@@ -135,3 +135,64 @@ it('does not post findings that are already on the pull request with a review', 
         ->and($posted->pullRequest->fresh()->my_review_state)->not->toBe(ReviewState::Approved);
     Http::assertNothingSent();
 });
+
+it('records the review against the commit you were looking at, not one pushed since', function () {
+    onboardedAccount();
+    $pullRequest = PullRequest::factory()->awaitingTeamReview()->create(['head_sha' => 'pushedsince']);
+    Http::fake(['api.github.com/*' => Http::response(['id' => 1, 'html_url' => 'https://example.com/r/1'])]);
+
+    $this->post(route('pull-requests.reviews.store', $pullRequest), ['event' => 'APPROVE', 'head_sha' => 'seensha']);
+
+    Http::assertSent(fn (Request $request): bool => $request['commit_id'] === 'seensha');
+    expect($pullRequest->fresh())
+        ->my_review_commit_sha->toBe('seensha')
+        ->hasCommitsSinceMyReview()->toBeTrue();
+});
+
+it('records the review against the last synced commit when the page does not say', function () {
+    onboardedAccount();
+    $pullRequest = PullRequest::factory()->awaitingTeamReview()->create(['head_sha' => 'syncedsha']);
+    Http::fake(['api.github.com/*' => Http::response(['id' => 1, 'html_url' => 'https://example.com/r/1'])]);
+
+    $this->post(route('pull-requests.reviews.store', $pullRequest), ['event' => 'APPROVE']);
+
+    Http::assertSent(fn (Request $request): bool => $request['commit_id'] === 'syncedsha');
+});
+
+it('keeps the other comments on their lines when GitHub refuses one that is outside the diff', function () {
+    onboardedAccount();
+    app(AppSettings::class)->set(AppSettings::ALLOW_POSTING_FINDINGS, true);
+    $pullRequest = PullRequest::factory()->create([
+        'head_sha' => 'seensha',
+        'files_head_sha' => 'seensha',
+        'files_snapshot' => ['files' => [['path' => 'app/Foo.php', 'patch' => "@@ -4,2 +4,3 @@\n context\n+added\n last"]], 'github_viewed_states' => []],
+    ]);
+    $inDiff = ReviewFinding::factory()->for($pullRequest)->create(['path' => 'app/Foo.php', 'line' => 5, 'title' => 'On a changed line']);
+    $outside = ReviewFinding::factory()->for($pullRequest)->create(['path' => 'app/Foo.php', 'line' => 90, 'title' => 'Far from the change']);
+    Http::fake(['api.github.com/*' => Http::sequence()
+        ->push(['message' => 'Unprocessable Entity'], 422)
+        ->push(['id' => 1, 'html_url' => 'https://example.com/r/1'])]);
+
+    $this->post(route('pull-requests.reviews.store', $pullRequest), ['event' => 'COMMENT', 'finding_ids' => [$inDiff->id, $outside->id]])
+        ->assertSessionHas('success');
+
+    $sent = Http::recorded()->last()[0];
+    expect($sent['comments'])->toHaveCount(1)
+        ->and($sent['comments'][0]['line'])->toBe(5)
+        ->and($sent['body'])->toContain('`app/Foo.php:90`')->toContain('Far from the change')->not->toContain('On a changed line');
+});
+
+it('puts every comment in the message when the diff cannot say which line GitHub refused', function () {
+    onboardedAccount();
+    app(AppSettings::class)->set(AppSettings::ALLOW_POSTING_FINDINGS, true);
+    $finding = ReviewFinding::factory()->create(['path' => 'app/Foo.php', 'line' => 5, 'title' => 'Off by one']);
+    Http::fake(['api.github.com/*' => Http::sequence()
+        ->push(['message' => 'Unprocessable Entity'], 422)
+        ->push(['id' => 1, 'html_url' => 'https://example.com/r/1'])]);
+
+    $this->post(route('pull-requests.reviews.store', $finding->pullRequest), ['event' => 'COMMENT', 'finding_ids' => [$finding->id]]);
+
+    $sent = Http::recorded()->last()[0];
+    expect($sent->data())->not->toHaveKey('comments')
+        ->and($sent['body'])->toContain('Off by one');
+});

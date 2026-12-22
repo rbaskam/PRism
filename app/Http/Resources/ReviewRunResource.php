@@ -30,6 +30,7 @@ class ReviewRunResource extends JsonResource
             'new_findings_count' => $this->new_findings_count,
             'repeated_findings_count' => $this->repeated_findings_count,
             'resolved_findings_count' => $this->resolved_findings_count,
+            'checkout_failed' => $this->checkout_failed,
             'error' => $this->error,
             'cost_usd' => $this->cost_usd,
             'duration_ms' => $this->duration_ms,

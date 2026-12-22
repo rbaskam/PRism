@@ -123,3 +123,32 @@ it('stores a finding once when Claude repeats it within the same review', functi
 
     expect($run->pullRequest->findings()->count())->toBe(1);
 });
+
+it('keeps the dot of a hidden folder or file in the path of a finding', function (string $reported, string $stored) {
+    $run = ReviewRun::factory()->create();
+
+    app(RecordReviewResult::class)->handle($run, [
+        'findings' => [['category' => 'security', 'severity' => 'high', 'path' => $reported, 'line' => 3, 'title' => 'Unpinned action', 'body' => 'x', 'suggestion' => null]],
+        'previous_findings' => [],
+    ]);
+
+    expect($run->pullRequest->findings()->sole()->path)->toBe($stored);
+})->with([
+    'a hidden folder' => ['.github/workflows/ci.yml', '.github/workflows/ci.yml'],
+    'a hidden folder after ./' => ['./.github/workflows/ci.yml', '.github/workflows/ci.yml'],
+    'a hidden file' => ['.env.example', '.env.example'],
+    'a leading slash' => ['/app/Foo.php', 'app/Foo.php'],
+]);
+
+it('moves an earlier finding to the line it is on now', function (?int $line, int $expected) {
+    $firstRun = ReviewRun::factory()->create();
+    $finding = ReviewFinding::factory()->for($firstRun)->create(['pull_request_id' => $firstRun->pull_request_id, 'line' => 40]);
+    $secondRun = ReviewRun::factory()->create(['pull_request_id' => $firstRun->pull_request_id]);
+
+    app(RecordReviewResult::class)->handle($secondRun, [
+        'findings' => [],
+        'previous_findings' => [['id' => $finding->id, 'still_present' => true, 'line' => $line]],
+    ]);
+
+    expect($finding->fresh()->line)->toBe($expected);
+})->with(['moved' => [55, 55], 'not said' => [null, 40]]);

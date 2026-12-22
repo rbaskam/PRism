@@ -303,12 +303,7 @@ function markAllAsRead(): void {
                 <li
                     v-for="notification in visibleNotifications"
                     :key="notification.id"
-                    :class="
-                        cn(
-                            'group flex items-center gap-1 pr-2 transition-colors hover:bg-muted/50',
-                            isUnread(notification) && 'bg-sky-50/40 dark:bg-sky-500/4',
-                        )
-                    "
+                    :class="cn('group flex items-center gap-1 pr-2 transition-colors hover:bg-muted/50', isUnread(notification) && 'bg-primary/5')"
                 >
                     <button
                         type="button"

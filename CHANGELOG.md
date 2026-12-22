@@ -10,6 +10,31 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Added
+
+- **Stop Claude** while it is changing code with **Fix with Claude**. Nothing it did so far is kept or pushed.
+- PRism tells you on every page when GitHub no longer accepts your token, with a button to reconnect. It used to stop syncing without a word.
+- An AI review says when PRism couldn't prepare your local checkout, so you know Claude worked from the diff alone.
+- When you scroll down a pull request, its number, title, status and a **Review** button stay at the top of the window.
+
+### Changed
+
+- Lists of pull requests show the ones awaiting your review first. If your list was sorted by **Recently updated**, the previous default, it moves to the new order once; you can switch back and PRism remembers it.
+- **Finish your review** starts on **Comment** instead of **Approve**, so you can't approve by accident.
+- Unread notifications in the inbox are tinted with your accent colour instead of always being blue.
+- The pull request page uses less space above the tabs in a low window.
+
+### Fixed
+
+- A review you submit counts for the commit you were looking at. If someone pushed in the meantime, your approval no longer covers commits you haven't seen.
+- AI findings in hidden folders and files, such as `.github/workflows`, keep the dot in their path, so they show in the diff and can be posted on their line.
+- When GitHub refuses a comment because its line isn't in the diff, only the comments outside the diff move to the review's message. The others used to move with it.
+- AI findings follow their code to its new line when Claude reviews new commits.
+- Findings you marked **Not useful** or **Not a blocker** are no longer offered when you submit a review, and **Not a blocker** findings no longer show in the diff.
+- The number of pull requests awaiting your review, in the sidebar and on the Dock icon, leaves out repositories you no longer track.
+- A pull request opens with a message when GitHub can't return its conversation, instead of an error page.
+- Times are rounded the same way everywhere, so a pull request no longer says "2 days ago" in one place and "1 day" in another.
+
 ## [0.34.1] - 2026-12-21
 
 ### Fixed

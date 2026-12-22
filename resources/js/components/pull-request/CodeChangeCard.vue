@@ -12,12 +12,14 @@ import {
     GitBranch,
     GitCommitHorizontal,
     GitPullRequestArrow,
+    Ban,
     Info,
     Loader2,
     RotateCcw,
     Trash2,
     Upload,
     Wand2,
+    X,
     XCircle,
 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
@@ -41,6 +43,7 @@ const emit = defineEmits<{
     retry: [change: CodeChange];
 }>();
 
+const cancelling = ref(false);
 const pushing = ref(false);
 const discarding = ref(false);
 const confirmingDiscard = ref(false);
@@ -60,6 +63,17 @@ function push(): void {
         pageVisit({
             onStart: () => (pushing.value = true),
             onFinish: () => (pushing.value = false),
+        }),
+    );
+}
+
+function cancel(): void {
+    router.post(
+        route('code-changes.cancel', { codeChange: props.change.id }),
+        {},
+        pageVisit({
+            onStart: () => (cancelling.value = true),
+            onFinish: () => (cancelling.value = false),
         }),
     );
 }
@@ -117,13 +131,24 @@ function discard(): void {
             >
                 <Loader2 class="size-4 shrink-0 animate-spin text-violet-500" />
                 <span class="font-medium">Claude is changing the code… (<ElapsedTime :since="change.started_at ?? change.created_at" />)</span>
-                <span class="ml-auto hidden text-xs opacity-75 sm:inline">
+                <span class="ml-auto hidden text-xs opacity-75 xl:inline">
                     {{
                         change.status === 'queued'
                             ? 'Waiting for the worker to pick it up.'
                             : 'Working in a separate worktree. Nothing is pushed yet.'
                     }}
                 </span>
+                <Button
+                    size="sm"
+                    variant="outline"
+                    class="ml-auto shrink-0 border-violet-300 bg-transparent hover:bg-violet-100 xl:ml-0 dark:border-violet-500/40 dark:hover:bg-violet-500/20"
+                    :disabled="cancelling"
+                    @click="cancel"
+                >
+                    <Loader2 v-if="cancelling" class="animate-spin" />
+                    <X v-else />
+                    Stop Claude
+                </Button>
             </div>
 
             <div
@@ -171,6 +196,11 @@ function discard(): void {
                 </div>
             </div>
 
+            <p v-else-if="change.status === 'cancelled'" class="flex items-center gap-2 text-sm font-medium">
+                <Ban class="size-4 text-muted-foreground" />
+                You stopped Claude before it finished. Nothing was changed.
+            </p>
+
             <p v-else-if="change.status === 'no_changes'" class="flex items-center gap-2 text-sm font-medium">
                 <AlertTriangle class="size-4 text-amber-500" />
                 Claude didn't change anything.
@@ -215,7 +245,10 @@ function discard(): void {
                 </ul>
             </div>
 
-            <div v-if="!change.is_active && change.status !== 'failed'" class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <div
+                v-if="!change.is_active && !['failed', 'cancelled'].includes(change.status)"
+                class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
+            >
                 <span v-if="change.status !== 'no_changes'" class="font-mono tabular-nums">
                     <span class="text-emerald-600 dark:text-emerald-400">+{{ change.additions }}</span>
                     <span class="ml-1 text-red-600 dark:text-red-400">−{{ change.deletions }}</span>

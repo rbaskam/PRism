@@ -9,6 +9,7 @@ use App\Models\PendingReviewComment;
 use App\Models\PullRequest;
 use App\Models\ReviewFinding;
 use App\Services\AppSettings;
+use App\Services\Github\DiffLines;
 use App\Services\Github\GithubClient;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Client\RequestException;
@@ -17,6 +18,8 @@ use Illuminate\Http\Client\RequestException;
  * Approves, requests changes on, or comments on a pull request, optionally attaching findings as inline comments.
  * The user's pending comments on lines are posted with it, and removed from the app once GitHub has them. The review
  * answers the request for the user's review, unless it's only a comment and the user keeps those awaiting.
+ *
+ * @phpstan-type InlineComment array{path: string, line: int, body: string, side?: string, start_line?: int, start_side?: string}
  */
 class SubmitPullRequestReview
 {
@@ -26,46 +29,34 @@ class SubmitPullRequestReview
     ) {}
 
     /**
+     * $commitSha is the commit the user looked at, or the last one PRism synced when it isn't given.
+     *
      * @param  Collection<int, ReviewFinding>  $findings
      * @param  Collection<int, PendingReviewComment>|null  $pendingComments
      */
-    public function handle(PullRequest $pullRequest, SubmitReviewEvent $event, ?string $body, Collection $findings, ?Collection $pendingComments = null): void
+    public function handle(PullRequest $pullRequest, SubmitReviewEvent $event, ?string $body, Collection $findings, ?Collection $pendingComments = null, ?string $commitSha = null): void
     {
         $pendingComments ??= new Collection;
+        $commitSha ??= $pullRequest->head_sha;
         // Never post a finding twice.
         $findings = $findings->filter(fn (ReviewFinding $finding): bool => $finding->posted_at === null);
-        $repository = $pullRequest->repository->full_name;
         $inline = $findings->filter(fn (ReviewFinding $finding): bool => $finding->path !== null && $finding->line !== null);
         $general = $findings->diff($inline);
 
-        $reviewBody = collect([$body, ...$general->map(fn (ReviewFinding $finding): string => $finding->toCommentBody())])
-            ->filter()
-            ->implode("\n\n---\n\n");
-
-        try {
-            $review = $this->github->submitReview($repository, $pullRequest->number, $event, $reviewBody, [
+        $review = $this->submit(
+            $pullRequest,
+            $event,
+            array_values(array_filter([$body, ...$general->map(fn (ReviewFinding $finding): string => $finding->toCommentBody())])),
+            [
                 ...$pendingComments->map(fn (PendingReviewComment $comment): array => $comment->toReviewComment())->values()->all(),
                 ...$inline->map(fn (ReviewFinding $finding): array => [
                     'path' => (string) $finding->path,
                     'line' => (int) $finding->line,
                     'body' => $finding->toCommentBody(),
                 ])->values()->all(),
-            ]);
-        } catch (RequestException $exception) {
-            if (($inline->isEmpty() && $pendingComments->isEmpty()) || ! GithubClient::isUnprocessable($exception)) {
-                throw $exception;
-            }
-
-            // A line is outside the diff (for example after new commits), so put every comment in the review body instead.
-            $reviewBody = collect([
-                $body,
-                ...$pendingComments->map(fn (PendingReviewComment $comment): string => "`{$comment->path}:{$comment->line}`\n\n{$comment->body}"),
-                ...$findings->map(fn (ReviewFinding $finding): string => ($finding->path ? "`{$finding->path}:{$finding->line}`\n\n" : '').$finding->toCommentBody()),
-            ])
-                ->filter()
-                ->implode("\n\n---\n\n");
-            $review = $this->github->submitReview($repository, $pullRequest->number, $event, $reviewBody);
-        }
+            ],
+            $commitSha,
+        );
 
         PendingReviewComment::query()->whereKey($pendingComments->modelKeys())->delete();
 
@@ -89,7 +80,7 @@ class SubmitPullRequestReview
             },
             ...($leavesEarlierVerdictAsItWas ? [] : [
                 'my_review_submitted_at' => now(),
-                'my_review_commit_sha' => $pullRequest->head_sha,
+                'my_review_commit_sha' => $commitSha,
             ]),
             ...($event === SubmitReviewEvent::Comment && $this->settings->keepsAwaitingAfterComments() ? [] : [
                 'is_review_requested_from_me' => false,
@@ -97,5 +88,58 @@ class SubmitPullRequestReview
                 'requested_via_teams' => [],
             ]),
         ]);
+    }
+
+    /**
+     * Submit the review with its comments on their lines. GitHub refuses the whole review when one line isn't in the
+     * diff (for example after new commits), so it is then tried again with only the comments on lines the diff shows,
+     * and as a last resort with none. Comments left out of the diff go into the review's message.
+     *
+     * @param  list<string>  $message
+     * @param  list<InlineComment>  $comments
+     * @return array<string, mixed>
+     */
+    private function submit(PullRequest $pullRequest, SubmitReviewEvent $event, array $message, array $comments, ?string $commitSha): array
+    {
+        $attempts = [$comments];
+
+        while (true) {
+            $inline = array_shift($attempts) ?? [];
+            $moved = array_filter($comments, fn (array $comment): bool => ! in_array($comment, $inline, true));
+            $body = implode("\n\n---\n\n", [
+                ...$message,
+                ...array_map(fn (array $comment): string => "`{$comment['path']}:{$comment['line']}`\n\n{$comment['body']}", $moved),
+            ]);
+
+            try {
+                return $this->github->submitReview($pullRequest->repository->full_name, $pullRequest->number, $event, $body, $inline, $commitSha);
+            } catch (RequestException $exception) {
+                if ($inline === [] || ! GithubClient::isUnprocessable($exception)) {
+                    throw $exception;
+                }
+
+                if ($inline === $comments) {
+                    $inDiff = $this->commentsInDiff($pullRequest, $comments, $commitSha);
+                    $attempts = $inDiff === $comments ? [] : [$inDiff];
+                }
+            }
+        }
+    }
+
+    /**
+     * The comments on lines the saved diff shows; none when the diff of that commit isn't saved.
+     *
+     * @param  list<InlineComment>  $comments
+     * @return list<InlineComment>
+     */
+    private function commentsInDiff(PullRequest $pullRequest, array $comments, ?string $commitSha): array
+    {
+        if ($commitSha === null || $pullRequest->files_head_sha !== $commitSha) {
+            return [];
+        }
+
+        $diff = new DiffLines($pullRequest->files_snapshot['files'] ?? []);
+
+        return array_values(array_filter($comments, $diff->includes(...)));
     }
 }

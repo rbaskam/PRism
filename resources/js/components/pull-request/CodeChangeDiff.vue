@@ -90,7 +90,7 @@ function setAll(value: boolean): void {
         <section v-for="(file, index) in parsed.files" :key="file.path" class="overflow-clip rounded-lg border bg-card text-card-foreground">
             <button
                 type="button"
-                class="sticky top-0 z-10 flex w-full items-center gap-2 bg-card/95 px-3 py-2 text-left backdrop-blur-sm supports-backdrop-filter:bg-card/80"
+                class="sticky top-(--pull-request-bar-height,0px) z-10 flex w-full items-center gap-2 bg-card/95 px-3 py-2 text-left backdrop-blur-sm supports-backdrop-filter:bg-card/80"
                 :class="{ 'border-b': isOpen(file, index) }"
                 :aria-expanded="isOpen(file, index)"
                 @click="toggle(file, index)"

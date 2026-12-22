@@ -23,6 +23,8 @@ export interface PullRequestFilterState {
     /** Also show pull requests the user snoozed. */
     showSnoozed: boolean;
     sort: PullRequestSort;
+    /** Whether the saved sort dates from after "Awaiting review first" became the default (see withCurrentDefaultSort). */
+    sortsAwaitingFirst: boolean;
     groupByRepository: boolean;
 }
 
@@ -34,12 +36,12 @@ export interface PullRequestStats {
 }
 
 export const sortOptions: { value: PullRequestSort; label: string }[] = [
+    { value: 'awaiting_first', label: 'Awaiting review first' },
     { value: 'updated', label: 'Recently updated' },
     { value: 'oldest', label: 'Oldest first' },
     { value: 'created', label: 'Created newest' },
     { value: 'largest', label: 'Largest change' },
     { value: 'findings', label: 'Most AI findings' },
-    { value: 'awaiting_first', label: 'Awaiting review first' },
     { value: 'waiting', label: 'Waiting longest' },
 ];
 
@@ -66,7 +68,8 @@ export function defaultPullRequestFilters(): PullRequestFilterState {
         onlyNewCommits: false,
         showClosed: false,
         showSnoozed: false,
-        sort: 'updated',
+        sort: 'awaiting_first',
+        sortsAwaitingFirst: true,
         groupByRepository: false,
     };
 }
@@ -230,11 +233,23 @@ export function countActiveFilters(filters: PullRequestFilterState): number {
 }
 
 /**
+ * The filters saved on this computer, completed with the defaults. The sort is saved even when nobody chose it, so a
+ * saved "Recently updated" from when that was the default moves to the new default, once.
+ */
+function withCurrentDefaultSort(saved: Partial<PullRequestFilterState>, defaults: PullRequestFilterState): PullRequestFilterState {
+    const filters = { ...defaults, ...saved };
+
+    return saved.sortsAwaitingFirst || saved.sort !== 'updated'
+        ? { ...filters, sortsAwaitingFirst: true }
+        : { ...filters, sort: defaults.sort, sortsAwaitingFirst: true };
+}
+
+/**
  * Client-side filtering and sorting for a list of pull requests, remembered per page in localStorage.
  */
 export function usePullRequestFilters(storageKey: string, pullRequests: MaybeRefOrGetter<PullRequest[]>) {
     const filters = useStorage<PullRequestFilterState>(`prism:pull-request-filters:${storageKey}`, defaultPullRequestFilters(), localStorage, {
-        mergeDefaults: true,
+        mergeDefaults: withCurrentDefaultSort,
     });
 
     const visiblePullRequests = computed<PullRequest[]>(() =>
