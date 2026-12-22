@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-22
+
 ### Changed
 
 - What you're writing is still there after PRism locks itself: comments, replies, questions, a review, and settings you hadn't saved yet. So is the tab you were on. It's only kept in memory, so it's gone once you quit PRism or close its window.
