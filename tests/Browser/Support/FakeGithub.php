@@ -154,9 +154,9 @@ final class FakeGithub
      *
      * @return array<string, mixed>
      */
-    public static function reviewedBy(string $login, string $state, string $commit = 'headsha'): array
+    public static function reviewedBy(string $login, string $state, string $commit = 'headsha', string $at = '2026-10-02T09:00:00Z'): array
     {
-        $review = ['author' => ['login' => $login], 'state' => $state, 'submittedAt' => '2026-10-02T09:00:00Z', 'commit' => ['oid' => $commit]];
+        $review = ['author' => ['login' => $login], 'state' => $state, 'submittedAt' => $at, 'commit' => ['oid' => $commit]];
 
         return [
             'latestOpinionatedReviews' => ['nodes' => $state === 'COMMENTED' ? [] : [$review]],

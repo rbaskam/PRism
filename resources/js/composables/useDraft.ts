@@ -115,8 +115,9 @@ export function isLocked(): boolean {
 }
 
 /**
- * Keeps unsaved changes, such as those to a form, while the app is locked, and hands them back to the page the user
- * unlocks to. When they leave the page themselves, the changes are gone like in any form.
+ * Keeps unsaved changes, such as those to a form, while the app is locked, and hands them back when the page is opened
+ * again: straight after unlocking, or later when the user clicked a notification that took them elsewhere first. When
+ * they leave the page themselves, the changes are gone like in any form.
  *
  * Returns what was kept, or null.
  */

@@ -22,7 +22,7 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ### Fixed
 
-- Updating PRism no longer leaves part of the previous version running in the background. It went on syncing and reviewing beside the new version, so the database errors that 0.37.0 said were fixed could still happen, and some reviews failed for no clear reason. What earlier updates left running stops when this version starts.
+- Updating PRism no longer leaves part of the previous version running in the background. It went on syncing and reviewing beside the new version, so the database errors that 0.37.0 said were fixed could still happen, and some reviews failed for no clear reason. What earlier updates left running stops when this version starts, and from now on PRism restarts about ten seconds faster to install an update.
 - When GitHub refuses a comment, a reply or a review, PRism always says so, in the dialog when you're in one, and keeps what you wrote. It could look as if it had been posted.
 - Comments and AI findings you send with a review stay on the code they're about when new commits have moved it. Those from an earlier commit are posted on that commit.
 - Text you already sent no longer comes back in your next comment or review.

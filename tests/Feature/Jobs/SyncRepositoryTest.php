@@ -156,14 +156,33 @@ describe('automatic AI reviews of one pull request over several syncs', function
         expect(($this->reviewsAfter)(FakeGithub::requestedFrom('octocat')))->toBe(1);
     });
 
-    it('starts another when so many others were asked after the user that GitHub does not say when the user was', function () {
-        $othersAreAsked = ['reviewRequestedEvents' => ['nodes' => array_map(
-            fn (int $number): array => FakeGithub::requestedFrom("reviewer-{$number}", '2026-10-03T10:00:00Z')['reviewRequestedEvents']['nodes'][0],
-            range(1, 20),
-        )]];
+    describe('when so many others were asked after the user that GitHub does not say when the user was', function () {
+        beforeEach(function () {
+            $this->requestedBeforeOthers = [
+                'reviewRequests' => FakeGithub::requestedFrom('octocat')['reviewRequests'],
+                'reviewRequestedEvents' => ['nodes' => array_map(
+                    fn (int $number): array => FakeGithub::requestedFrom("reviewer-{$number}", '2026-10-03T10:00:00Z')['reviewRequestedEvents']['nodes'][0],
+                    range(1, 20),
+                )],
+            ];
+        });
 
-        expect(($this->reviewsAfter)(FakeGithub::requestedFrom('octocat')))->toBe(1)
-            ->and(($this->reviewsAfter)(FakeGithub::reviewedBy('octocat', 'CHANGES_REQUESTED'), FakeGithub::requestedFrom('octocat'), $othersAreAsked))->toBe(2);
+        it('starts another when the user reviewed in the meantime', function (string $state, bool $keepsAwaiting) {
+            app(AppSettings::class)->set(AppSettings::KEEP_AWAITING_AFTER_COMMENTS, $keepsAwaiting);
+            $reviewed = FakeGithub::reviewedBy('octocat', $state, at: '2026-10-03T09:00:00Z');
+
+            expect(($this->reviewsAfter)(FakeGithub::requestedFrom('octocat')))->toBe(1)
+                ->and(($this->reviewsAfter)($reviewed, $this->requestedBeforeOthers))->toBe(2)
+                ->and(($this->reviewsAfter)($reviewed, $this->requestedBeforeOthers))->toBe(2);
+        })->with([
+            'asking for changes' => ['CHANGES_REQUESTED', false],
+            'with a comment, which keeps the pull request awaiting' => ['COMMENTED', true],
+        ]);
+
+        it('starts no second one when the user was still being asked', function () {
+            expect(($this->reviewsAfter)(FakeGithub::requestedFrom('octocat')))->toBe(1)
+                ->and(($this->reviewsAfter)($this->requestedBeforeOthers))->toBe(1);
+        });
     });
 
     it('starts no second one for a request that is too old for GitHub to say when it was made', function () {
