@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-22
+
 ### Changed
 
 - GitHub labels look the same on a pull request as they do in lists.
