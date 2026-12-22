@@ -4,7 +4,9 @@ namespace App\Services\Git;
 
 use App\Services\ChildProcessEnvironment;
 use App\Services\CommandLocator;
+use Carbon\CarbonInterval;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 
@@ -65,15 +67,21 @@ class Git
     {
         $binary = $this->binary() ?? throw new GitException('git was not found on this computer.');
 
-        $result = Process::path($directory)
+        $process = Process::path($directory)
             ->env(ChildProcessEnvironment::make([
                 'PATH' => $this->locator->searchPath([$binary]),
                 'GIT_TERMINAL_PROMPT' => '0',
                 ...self::safeEnvironment(),
                 ...$environment,
             ]))
-            ->timeout($timeoutSeconds)
-            ->run([$binary, ...$arguments]);
+            ->timeout($timeoutSeconds);
+
+        try {
+            $result = $process->run([$binary, ...$arguments]);
+        } catch (ProcessTimedOutException) {
+            // The exception's own message is the whole command.
+            throw new GitException("git didn't finish within ".CarbonInterval::seconds($timeoutSeconds)->cascade()->forHumans().'.');
+        }
 
         if ($result->failed()) {
             throw new GitException(trim($result->errorOutput()) ?: trim($result->output()) ?: 'git '.($arguments[0] ?? '').' failed.');
@@ -274,7 +282,7 @@ class Git
 
     public function hasUncommittedChanges(string $worktree): bool
     {
-        return trim($this->run($worktree, ['status', '--porcelain'])->output()) !== '';
+        return trim($this->run($worktree, ['status', '--porcelain', '--untracked-files=normal'])->output()) !== '';
     }
 
     /**
@@ -315,7 +323,8 @@ class Git
     }
 
     /**
-     * The diff and its size from a base commit to $head.
+     * The diff and its size from a base commit to $head: always git's own patch, whatever diff tool, text conversion
+     * or path prefixes the user's git settings ask for, since it's what they approve before it's pushed.
      *
      * @return array{diff: string, files_changed: int, additions: int, deletions: int}
      */
@@ -327,7 +336,10 @@ class Git
         preg_match('/(\d+) deletions?/', $stat, $deletions);
 
         return [
-            'diff' => $this->run($worktree, ['diff', '--no-color', "{$base}..{$head}"])->output(),
+            // Files in another encoding would otherwise make the page that shows the diff fail to load.
+            'diff' => mb_scrub($this->run($worktree, [
+                'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', "{$base}..{$head}",
+            ])->output(), 'UTF-8'),
             'files_changed' => (int) ($files[1] ?? 0),
             'additions' => (int) ($additions[1] ?? 0),
             'deletions' => (int) ($deletions[1] ?? 0),

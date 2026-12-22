@@ -415,7 +415,7 @@ onBeforeUnmount(stopPolling);
                                         autocomplete="off"
                                         spellcheck="false"
                                         placeholder="ghp_…"
-                                        class="font-mono"
+                                        class="h-9 font-mono"
                                     />
                                     <Button type="submit" :disabled="tokenForm.processing || tokenForm.token === ''" class="shrink-0">
                                         <Loader2 v-if="tokenForm.processing" class="animate-spin" />

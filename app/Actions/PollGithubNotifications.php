@@ -32,15 +32,11 @@ class PollGithubNotifications
         $isFirstPoll = $account->notifications_polled_at === null;
         $result = $this->github->notifications($isFirstPoll ? null : $account->notifications_last_modified);
 
-        $account->update([
-            'notifications_polled_at' => now(),
-            'notifications_last_modified' => $result['last_modified'],
-        ]);
-
         $repositoriesToSync = collect();
 
         foreach ($result['notifications'] as $thread) {
             $notification = $this->store($thread);
+            $previousReason = $notification->getPrevious()['reason'] ?? $notification->reason;
 
             if ($notification->subject_type === 'PullRequest' && ($notification->wasRecentlyCreated || $notification->wasChanged('github_updated_at'))) {
                 $repositoriesToSync->push($notification->repository_full_name);
@@ -58,20 +54,36 @@ class PollGithubNotifications
                 continue;
             }
 
-            $isNew = $notification->desktop_notified_at === null;
+            // GitHub has one notification per pull request and changes its reason, e.g. from a comment to a review
+            // request: that's news too, even when an alert about the pull request was raised or switched off before.
+            $isNew = $notification->desktop_notified_at === null || AlertType::fromGithubReason($previousReason) !== $alert;
+            $title = $alert->title($notification->reason);
+
+            // Once the user is mentioned on their own pull request, GitHub gives that reason for everything after it.
+            if (! $isNew && ! $alert->alertsOnEveryUpdate() && $notification->pullRequest?->is_authored_by_me) {
+                $alert = AlertType::MyPullRequests;
+                $title = $alert->title('author');
+            }
 
             if (! $isFirstPoll && $this->wantsAlert($alert, $isNew)) {
                 $this->alerts->raise(
                     $alert,
-                    $alert->title($notification->reason),
+                    $title,
                     "{$notification->repository_full_name}: {$notification->subject_title}",
                     $this->alertUrl($notification, $alert),
                     $notification->pullRequest,
                 );
             }
 
-            $notification->update(['desktop_notified_at' => now()]);
+            // GitHub's own time rather than this computer's, since the next update's time is compared with it.
+            $notification->update(['desktop_notified_at' => $notification->github_updated_at]);
         }
+
+        // Last, so a poll that stops halfway starts over instead of skipping the rest.
+        $account->update([
+            'notifications_polled_at' => now(),
+            'notifications_last_modified' => $result['last_modified'],
+        ]);
 
         Repository::query()
             ->tracked()

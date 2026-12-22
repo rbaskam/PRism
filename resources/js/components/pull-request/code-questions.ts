@@ -46,6 +46,8 @@ export interface QuestionTarget {
     endLine: number;
     /** Raw diff rows, with their +/-/space prefix. */
     selectedCode: string;
+    /** The commit the lines were read on; the pull request's latest one when it isn't known. */
+    headSha?: string | null;
 }
 
 /** One-click starting points for a question. */

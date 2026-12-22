@@ -112,6 +112,23 @@ it('counts new AI findings as seen when they load on the open pull request, but 
         ->last_viewed_at->toBeNull();
 });
 
+it('counts new AI findings as seen when everything but the files and conversation reloads', function (string $except, bool $isUnseen) {
+    onboardedAccount();
+    $pullRequest = PullRequest::factory()->create(['unseen_findings_at' => now()]);
+
+    $this->get(route('pull-requests.show', $pullRequest), [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+        'X-Inertia-Partial-Component' => 'pull-requests/Show',
+        'X-Inertia-Partial-Except' => $except,
+    ])->assertOk();
+
+    expect($pullRequest->fresh()->hasUnseenFindings())->toBe($isUnseen);
+})->with([
+    'the findings load too' => ['files,conversation', false],
+    'the findings are left out' => ['files,conversation,findings', true],
+]);
+
 it('shares the open pull requests that came to involve the user in the last week, newest first', function () {
     $this->freezeTime();
     onboardedAccount();

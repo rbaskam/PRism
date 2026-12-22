@@ -95,6 +95,11 @@ class RunPullRequestReview implements ShouldQueue
             return;
         }
 
+        // Cancelled just as Claude finished.
+        if ($this->isCancelled($run)) {
+            return;
+        }
+
         if ($result->structuredOutput === null) {
             throw new ClaudeException('Claude finished without returning review findings. '.Str::limit($result->text, 300));
         }
@@ -128,7 +133,7 @@ class RunPullRequestReview implements ShouldQueue
 
         $this->reviewRun->update([
             'status' => AiTaskStatus::Failed,
-            'error' => $exception?->getMessage() ?? 'The review stopped unexpectedly.',
+            'error' => ClaudeException::describe($exception),
             'finished_at' => now(),
         ]);
 
@@ -143,7 +148,7 @@ class RunPullRequestReview implements ShouldQueue
      */
     private function keepRunning(ReviewRun $run): bool
     {
-        if (ReviewRun::query()->whereKey($run->id)->value('status') === AiTaskStatus::Cancelled) {
+        if ($this->isCancelled($run)) {
             return false;
         }
 
@@ -152,5 +157,10 @@ class RunPullRequestReview implements ShouldQueue
         }
 
         return true;
+    }
+
+    private function isCancelled(ReviewRun $run): bool
+    {
+        return ReviewRun::query()->whereKey($run->id)->value('status') === AiTaskStatus::Cancelled;
     }
 }

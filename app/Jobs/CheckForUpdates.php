@@ -8,6 +8,7 @@ use App\Services\UpdateChecker;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Http\Client\ConnectionException;
 
 /**
  * Looks for a newer PRism release on GitHub and lets the user know once per new version. A copy that installs
@@ -23,7 +24,12 @@ class CheckForUpdates implements ShouldBeUnique, ShouldQueue
 
     public function handle(UpdateChecker $updates, DesktopNotifier $notifier, AppSettings $settings): void
     {
-        $latest = $updates->check();
+        try {
+            $latest = $updates->check();
+        } catch (ConnectionException) {
+            // Offline: the next check is soon.
+            return;
+        }
 
         if ($latest === null || ! $updates->updateIsAvailable()) {
             return;

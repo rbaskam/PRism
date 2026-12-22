@@ -25,6 +25,7 @@ class PendingReviewCommentResource extends JsonResource
             'start_line' => $this->start_line,
             'line' => $this->line,
             'body' => $this->body,
+            'head_sha' => $this->head_sha,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

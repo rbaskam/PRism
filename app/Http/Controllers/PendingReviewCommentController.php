@@ -26,9 +26,11 @@ class PendingReviewCommentController extends Controller
             'side' => ['required', 'in:LEFT,RIGHT'],
             'line' => ['required', 'integer', 'min:1'],
             'start_line' => ['nullable', 'integer', 'min:1', 'lte:line'],
+            // The commit whose diff the user commented on: newer ones may have been synced or pushed since.
+            'head_sha' => ['nullable', 'string', 'max:64'],
         ]);
 
-        $pullRequest->pendingReviewComments()->create($validated);
+        $pullRequest->pendingReviewComments()->create([...$validated, 'head_sha' => $validated['head_sha'] ?? $pullRequest->head_sha]);
 
         return back()->with('success', 'Added to your review. It’s posted when you submit the review.');
     }

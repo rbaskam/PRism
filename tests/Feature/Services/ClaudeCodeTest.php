@@ -3,9 +3,13 @@
 use App\Enums\ClaudeAuthMode;
 use App\Services\AppSettings;
 use App\Services\Claude\ClaudeCode;
+use App\Services\Claude\ClaudeException;
 use App\Services\Git\Git;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Process;
+use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyProcessTimedOutException;
+use Symfony\Component\Process\Process as SymfonyProcess;
 
 beforeEach(function () {
     app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
@@ -126,3 +130,13 @@ it('gives Claude the time left before a deadline, within limits', function (int 
     'less than the maximum' => [900, 900],
     'almost none' => [10, ClaudeCode::MINIMUM_TIMEOUT_SECONDS],
 ]);
+
+it('says how long Claude had when it runs out of time, instead of showing the whole command', function () {
+    Process::fake(fn () => throw new ProcessTimedOutException(
+        new SymfonyProcessTimedOutException(new SymfonyProcess(['claude', '-p']), SymfonyProcessTimedOutException::TYPE_GENERAL),
+        Process::result(),
+    ));
+
+    expect(fn () => app(ClaudeCode::class)->run('Review it', ['type' => 'object'], timeoutSeconds: 540))
+        ->toThrow(ClaudeException::class, 'Claude Code did not finish within 9 minutes.');
+});

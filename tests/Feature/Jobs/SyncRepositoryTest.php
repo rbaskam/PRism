@@ -20,7 +20,7 @@ it('starts an AI review when the user is newly asked to review and auto review i
     $settings = app(AppSettings::class);
     $settings->set(AppSettings::AUTO_REVIEW_ON_REQUEST, true);
     $settings->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
-    $repository = Repository::factory()->create();
+    $repository = Repository::factory()->create(['synced_at' => now()->subMinutes(5)]);
     $requested = ['reviewRequests' => ['nodes' => [['requestedReviewer' => ['__typename' => 'User', 'login' => 'octocat']]]]];
     Http::fake(['api.github.com/graphql' => Http::response(githubOpenPullRequestsResponse([
         githubPullRequestNode(['number' => 1, ...$requested]),

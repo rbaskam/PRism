@@ -9,6 +9,7 @@ use App\Models\GithubAccount;
 use App\Models\ReviewFinding;
 use App\Services\Alerts;
 use App\Services\Claude\ClaudeCode;
+use App\Services\Claude\ClaudeException;
 use App\Services\Claude\ClaudeStoppedException;
 use App\Services\Git\Git;
 use App\Services\Git\PullRequestCheckout;
@@ -168,6 +169,11 @@ class MakeCodeChanges implements ShouldQueue
     {
         $change = $this->codeChange->fresh();
 
+        // Finished before the queue gave up on the job: the changes, and the worktree they're pushed from, stay.
+        if ($change === null || ! ($change->status->isCancellable() || $change->status === CodeChangeStatus::Cancelled)) {
+            return;
+        }
+
         if ($change->worktree_path !== null) {
             rescue(fn () => app(Git::class)->removeWorktree($change->checkout_path, $change->worktree_path, $change->branch), report: false);
         }
@@ -179,8 +185,16 @@ class MakeCodeChanges implements ShouldQueue
 
         $change->update([
             'status' => CodeChangeStatus::Failed,
-            'error' => $exception?->getMessage() ?? 'Claude stopped unexpectedly.',
+            'error' => ClaudeException::describe($exception),
         ]);
+
+        app(Alerts::class)->raise(
+            AlertType::ReviewFinished,
+            "Claude couldn't make the changes",
+            $change->pullRequest->reference(),
+            Alerts::pullRequestUrl($change->pullRequest, 'changes'),
+            $change->pullRequest,
+        );
     }
 
     private function isCancelled(): bool

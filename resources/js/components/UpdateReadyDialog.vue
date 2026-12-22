@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pageVisit } from '@/components/pull-request/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { SharedData } from '@/types';
@@ -51,15 +52,13 @@ function restartNow(): void {
     router.post(
         route('updates.install'),
         {},
-        {
-            preserveScroll: true,
-            preserveState: true,
+        pageVisit({
             onStart: () => (installing.value = true),
             onFinish: () => {
                 installing.value = false;
                 open.value = false;
             },
-        },
+        }),
     );
 }
 

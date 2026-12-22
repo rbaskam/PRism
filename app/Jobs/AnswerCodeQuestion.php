@@ -9,6 +9,7 @@ use App\Models\GithubAccount;
 use App\Services\Alerts;
 use App\Services\Claude\ClaudeCode;
 use App\Services\Claude\ClaudeException;
+use App\Services\Claude\ClaudeStoppedException;
 use App\Services\Git\Git;
 use App\Services\Git\PullRequestCheckout;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -35,6 +36,11 @@ class AnswerCodeQuestion implements ShouldQueue
     public int $tries = 1;
 
     /**
+     * A question deleted while it waited for the worker is dropped without counting as a failed job.
+     */
+    public bool $deleteWhenMissingModels = true;
+
+    /**
      * Preparing the worktree, Claude's answer and removing the worktree all fit in this: Claude gets what's left.
      */
     public int $timeout = 1200;
@@ -54,25 +60,35 @@ class AnswerCodeQuestion implements ShouldQueue
 
         $question->update(['status' => AiTaskStatus::Running, 'started_at' => now()]);
 
-        $result = $checkout->using($pullRequest, fn (?string $worktree) => $claude->run(
-            prompt: $this->prompt($account?->login),
-            jsonSchema: [
-                'type' => 'object',
-                'properties' => [
-                    'answer' => ['type' => 'string', 'description' => 'The answer in GitHub markdown.'],
-                    'suggested_code' => ['type' => ['string', 'null'], 'description' => 'Complete replacement for the highlighted lines, or null.'],
+        try {
+            $result = $checkout->using($pullRequest, fn (?string $worktree) => $claude->run(
+                prompt: $this->prompt($account?->login),
+                jsonSchema: [
+                    'type' => 'object',
+                    'properties' => [
+                        'answer' => ['type' => 'string', 'description' => 'The answer in GitHub markdown.'],
+                        'suggested_code' => ['type' => ['string', 'null'], 'description' => 'Complete replacement for the highlighted lines, or null.'],
+                    ],
+                    'required' => ['answer', 'suggested_code'],
                 ],
-                'required' => ['answer', 'suggested_code'],
-            ],
-            systemPrompt: 'You answer questions about code in a GitHub pull request for a developer reviewing it. This is read-only: never comment on, approve, edit or push to the pull request or repository.',
-            workingDirectory: $worktree,
-            githubToken: $account?->token,
-            timeoutSeconds: ClaudeCode::timeoutBefore(
-                $worktree === null ? $deadline : $deadline->copy()->subSeconds(Git::REMOVE_WORKTREE_TIMEOUT),
-                self::CLAUDE_TIMEOUT,
-            ),
-            repository: $pullRequest->repository->full_name,
-        ), $question->head_sha);
+                systemPrompt: 'You answer questions about code in a GitHub pull request for a developer reviewing it. This is read-only: never comment on, approve, edit or push to the pull request or repository.',
+                workingDirectory: $worktree,
+                githubToken: $account?->token,
+                timeoutSeconds: ClaudeCode::timeoutBefore(
+                    $worktree === null ? $deadline : $deadline->copy()->subSeconds(Git::REMOVE_WORKTREE_TIMEOUT),
+                    self::CLAUDE_TIMEOUT,
+                ),
+                keepRunning: fn (): bool => ! $this->isDeleted(),
+                repository: $pullRequest->repository->full_name,
+            ), $question->head_sha);
+        } catch (ClaudeStoppedException) {
+            return;
+        }
+
+        // Deleted just as Claude finished.
+        if ($this->isDeleted()) {
+            return;
+        }
 
         $answer = $result->structuredOutput['answer'] ?? throw new ClaudeException('Claude did not return an answer.');
 
@@ -89,10 +105,27 @@ class AnswerCodeQuestion implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        $this->question->update([
+        $question = $this->question->fresh();
+
+        // Deleted, or answered before the queue gave up on the job: the answer stays.
+        if ($question?->status->isActive() !== true) {
+            return;
+        }
+
+        $question->update([
             'status' => AiTaskStatus::Failed,
-            'error' => $exception?->getMessage() ?? 'Claude stopped unexpectedly.',
+            'error' => ClaudeException::describe($exception),
         ]);
+
+        app(Alerts::class)->raise(AlertType::ReviewFinished, "Claude couldn't answer your question", $question->location(), Alerts::pullRequestUrl($question->pullRequest, 'questions'), $question->pullRequest);
+    }
+
+    /**
+     * Whether the user deleted the question while Claude was working on it.
+     */
+    private function isDeleted(): bool
+    {
+        return CodeQuestion::query()->whereKey($this->question->id)->doesntExist();
     }
 
     private function prompt(?string $myLogin): string

@@ -93,7 +93,7 @@ it('queues AI reviews of several pull requests at once, in the order they were c
 
     $response->assertRedirect()->assertSessionHas(
         'success',
-        'AI reviews started for 3 pull requests. Claude reviews them one at a time in the background.',
+        'AI reviews started for 3 pull requests. Claude reviews them in the background.',
     );
     expect(ReviewRun::query()->orderBy('id')->pluck('pull_request_id')->all())->toBe([$third->id, $first->id, $second->id])
         ->and(ReviewRun::query()->pluck('status')->unique()->all())->toBe([AiTaskStatus::Queued]);

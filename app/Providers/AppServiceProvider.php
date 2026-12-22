@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\GithubAccount;
 use App\Services\AppSettings;
 use App\Services\Changelog;
+use App\Services\DesktopDatabase;
 use App\Services\DownloadedUpdate;
 use App\Services\Github\GithubClient;
 use App\Services\Github\GithubDeviceFlow;
@@ -71,6 +72,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // NativePHP sets up its database connection while the package boots, which is before this.
+        if (config('nativephp-internal.running')) {
+            $this->app->make(DesktopDatabase::class)->waitForOtherProcesses();
+        }
+
         if ($this->runsAsInstalledDesktopApp() && $this->app->make(InstallationKey::class)->wasCreated()) {
             $this->forgetDataEncryptedWithAnotherKey();
         }

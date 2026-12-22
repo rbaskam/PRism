@@ -61,13 +61,24 @@ watch(open, (isOpen) => {
     }
 });
 
+/** The count in the page's own data, so the bell notices when an alert that arrives next changes it. */
+function refreshCounts(): void {
+    router.reload({ only: ['counts'] });
+}
+
 async function markAllAsRead(): Promise<void> {
+    const previous = { alerts: alerts.value, unread: unread.value };
+
+    error.value = null;
     alerts.value = alerts.value.map((alert) => ({ ...alert, is_read: true }));
     unread.value = 0;
 
     try {
         await postJson(route('alerts.read-all'), {}, "Couldn't mark your notifications as read");
+        refreshCounts();
     } catch (failure) {
+        alerts.value = previous.alerts;
+        unread.value = previous.unread;
         error.value = failure instanceof Error ? failure.message : "Couldn't mark your notifications as read.";
     }
 }
@@ -79,18 +90,18 @@ async function openAlert(alert: AppAlert): Promise<void> {
         await postJson(route('alerts.read', { alert: alert.id })).catch(() => undefined);
     }
 
-    if (!alert.url) {
-        return;
-    }
-
-    if (alert.url.startsWith('/')) {
+    if (alert.url?.startsWith('/')) {
         open.value = false;
         router.visit(alert.url);
 
         return;
     }
 
-    openExternal(alert.url);
+    refreshCounts();
+
+    if (alert.url) {
+        openExternal(alert.url);
+    }
 }
 </script>
 

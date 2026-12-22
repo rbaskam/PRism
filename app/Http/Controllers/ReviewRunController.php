@@ -29,7 +29,7 @@ class ReviewRunController extends Controller
 
     /**
      * Start AI reviews of several pull requests at once, e.g. the ones selected in a list. They're queued in the order
-     * given, so Claude reviews them top to bottom, and the ones already being reviewed are left as they are.
+     * given, so Claude starts them top to bottom, and the ones already being reviewed are left as they are.
      */
     public function bulkStore(Request $request, AppSettings $settings, QueuePullRequestReview $queueReview): RedirectResponse
     {
@@ -90,7 +90,7 @@ class ReviewRunController extends Controller
 
         $message = $started === 1
             ? 'AI review started for 1 pull request.'
-            : "AI reviews started for {$started} pull requests. Claude reviews them one at a time in the background.";
+            : "AI reviews started for {$started} pull requests. Claude reviews them in the background.";
 
         return $alreadyRunning > 0 ? "{$message} {$alreadyRunning} already had one running." : $message;
     }

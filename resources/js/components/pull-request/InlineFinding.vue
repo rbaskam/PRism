@@ -35,7 +35,8 @@ function toggleStatus(status: Exclude<FindingStatus, 'new'>): void {
     router.patch(
         route('findings.update', { finding: props.finding.id }),
         { status: props.finding.status === status ? 'new' : status },
-        pageVisit({ onFinish: () => (busy.value = false) }),
+        // Alongside other requests, so it never cuts off a comment that is being sent.
+        pageVisit({ async: true, onFinish: () => (busy.value = false) }),
     );
 }
 </script>

@@ -3,13 +3,18 @@
 use App\Enums\AiTaskStatus;
 use App\Enums\ClaudeAuthMode;
 use App\Jobs\AnswerCodeQuestion;
+use App\Models\Alert;
 use App\Models\CodeQuestion;
 use App\Models\GithubAccount;
 use App\Services\AppSettings;
 use App\Services\Claude\ClaudeCode;
+use App\Services\Claude\ClaudeException;
 use App\Services\Git\Git;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Queue\MaxAttemptsExceededException;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Sleep;
 
 beforeEach(function () {
     GithubAccount::factory()->create(['login' => 'octocat']);
@@ -55,4 +60,43 @@ it('leaves time to prepare and remove the worktree around the longest answer', f
 
     expect(Git::PREPARE_WORKTREE_TIMEOUT + ClaudeCode::MINIMUM_TIMEOUT_SECONDS + Git::REMOVE_WORKTREE_TIMEOUT + AnswerCodeQuestion::SAVING_SECONDS)
         ->toBeLessThanOrEqual($job->timeout);
+});
+
+it('stops Claude when the user deletes the question', function () {
+    $question = CodeQuestion::factory()->queued()->create();
+    Process::fake(['*' => Process::describe()->output('{}')->iterations(ClaudeCode::POLLS_PER_CHECK * 3)]);
+    Sleep::fake();
+    Sleep::whenFakingSleep(fn () => CodeQuestion::query()->whereKey($question->id)->delete());
+
+    AnswerCodeQuestion::dispatchSync($question);
+
+    Sleep::assertSleptTimes(ClaudeCode::POLLS_PER_CHECK);
+    expect(Alert::count())->toBe(0);
+});
+
+it('says when Claude could not answer, in words that mean something', function (?Throwable $exception, string $error) {
+    $question = CodeQuestion::factory()->queued()->create();
+
+    (new AnswerCodeQuestion($question))->failed($exception);
+
+    expect($question->fresh())
+        ->status->toBe(AiTaskStatus::Failed)
+        ->error->toBe($error)
+        ->and(Alert::sole()->title)->toBe("Claude couldn't answer your question");
+})->with([
+    'Claude says why' => [new ClaudeException('Usage limit reached.'), 'Usage limit reached.'],
+    'PRism was closed' => [new MaxAttemptsExceededException('App\Jobs\AnswerCodeQuestion has been attempted too many times.'), 'PRism was closed (or stopped responding) before Claude finished.'],
+    'it took too long' => [new TimeoutExceededException('App\Jobs\AnswerCodeQuestion has timed out.'), 'Claude ran out of time before it finished.'],
+    'no reason' => [null, 'Claude stopped unexpectedly.'],
+]);
+
+it('keeps the answer when the queue gives up on a question that was already answered', function () {
+    $question = CodeQuestion::factory()->create(['answer' => 'It sums prices.']);
+
+    (new AnswerCodeQuestion($question))->failed(new MaxAttemptsExceededException('Attempted too many times.'));
+
+    expect($question->fresh())
+        ->status->toBe(AiTaskStatus::Completed)
+        ->error->toBeNull()
+        ->and(Alert::count())->toBe(0);
 });

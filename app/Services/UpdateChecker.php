@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Native\Desktop\Facades\AutoUpdater;
 
@@ -18,6 +20,8 @@ class UpdateChecker
     public const LAST_SEEN_VERSION = 'updates.last_seen_version';
 
     public const DOWNLOAD_ASKED_AT = 'updates.download_asked_at';
+
+    public const HOURS_BETWEEN_CHECKS = 6;
 
     /**
      * How long after the desktop shell is asked for a download the app takes it as started. The shell looks for
@@ -39,18 +43,17 @@ class UpdateChecker
      * Fetch the latest release from GitHub and remember it.
      *
      * @return array{version: string, name: string, url: string, download_url: string, notes: string, published_at: ?string}|null
+     *
+     * @throws ConnectionException when GitHub can't be reached
+     * @throws RequestException when GitHub refuses
      */
     public function check(): ?array
     {
-        try {
-            $response = Http::acceptJson()
-                ->withHeaders(['X-GitHub-Api-Version' => '2022-11-28'])
-                ->connectTimeout(5)
-                ->timeout(15)
-                ->get('https://api.github.com/repos/'.config('prism.repository').'/releases/latest');
-        } catch (ConnectionException) {
-            return $this->latestRelease();
-        }
+        $response = Http::acceptJson()
+            ->withHeaders(['X-GitHub-Api-Version' => '2022-11-28'])
+            ->connectTimeout(5)
+            ->timeout(15)
+            ->get('https://api.github.com/repos/'.config('prism.repository').'/releases/latest');
 
         $this->settings->set(self::CHECKED_AT, now()->toIso8601String());
 
@@ -73,6 +76,16 @@ class UpdateChecker
         $this->settings->set(self::LATEST_RELEASE, $latest);
 
         return $latest;
+    }
+
+    /**
+     * Whether it's time to look for a new version again.
+     */
+    public function isDue(): bool
+    {
+        $checkedAt = $this->settings->get(self::CHECKED_AT);
+
+        return $checkedAt === null || Carbon::parse($checkedAt)->lte(now()->subHours(self::HOURS_BETWEEN_CHECKS));
     }
 
     /**

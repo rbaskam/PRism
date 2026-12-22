@@ -15,13 +15,24 @@ export function escapeHtml(text: string): string {
     return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/**
+ * Addresses are set aside while the rest is formatted, since one such as ".../__init__.py" would otherwise be taken
+ * for bold text.
+ */
 function formatEmphasis(escaped: string): string {
+    const addresses: string[] = [];
+
     return escaped
-        .replace(/\[([^[\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
+        .replace(/\0/g, '')
+        .replace(
+            /\[([^[\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
+            (_match, text: string, address: string) => `<a href="\0${addresses.push(address) - 1}\0">${text}</a>`,
+        )
         .replace(/\*\*(?=\S)(.+?)\*\*/g, '<strong>$1</strong>')
         .replace(/__(?=\S)(.+?)__/g, '<strong>$1</strong>')
         .replace(/(^|[^\w*])\*(?=\S)([^*\n]+?)\*(?!\w)/g, '$1<em>$2</em>')
-        .replace(/~~(?=\S)(.+?)~~/g, '<del>$1</del>');
+        .replace(/~~(?=\S)(.+?)~~/g, '<del>$1</del>')
+        .replace(/\0(\d+)\0/g, (_match, index: string) => addresses[Number(index)]);
 }
 
 /** Inline code spans are kept verbatim; everything else gets emphasis and links. */

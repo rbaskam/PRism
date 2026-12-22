@@ -17,6 +17,7 @@ import {
     isOpenFinding,
     isReviewOutOfDate,
     latestCompletedReviewRun,
+    refreshConversation,
     type CodeChangeDraft,
 } from '@/components/pull-request/utils';
 import { Button } from '@/components/ui/button';
@@ -163,7 +164,12 @@ const codeChangeNeedsAttention = computed(
     () => latestCodeChange.value !== null && (latestCodeChange.value.is_active || latestCodeChange.value.status === 'ready'),
 );
 
-const filesCount = computed(() => props.files?.files.length ?? props.pullRequest.changed_files);
+/** The files on screen. When reading newer ones fails, the last ones that loaded stay, with the reason above them. */
+const shownFiles = computed<PullRequestFiles | undefined>((previous) =>
+    props.files?.error && previous?.files.length ? { ...previous, error: props.files.error } : props.files,
+);
+
+const filesCount = computed(() => shownFiles.value?.files.length || props.pullRequest.changed_files);
 const questionThreadCount = computed(() => props.codeQuestions.filter((question) => question.parent_id === null).length);
 
 const conversationCount = computed(() =>
@@ -195,15 +201,32 @@ watch(
 );
 
 /*
- * Once Claude's changes are pushed, the pull request on GitHub has new commits: re-read it, and the diff if it was loaded.
+ * A sync found new commits or comments: read the diff and the conversation on screen again, in place.
+ */
+watch(
+    () => props.pullRequest.head_sha,
+    (headSha) => {
+        if (props.files && props.files.head_sha !== headSha) {
+            router.reload({ only: ['files'] });
+        }
+    },
+);
+
+watch(
+    () => props.pullRequest.updated_at,
+    () => {
+        if (props.conversation && !props.pullRequest.is_conversation_current) {
+            refreshConversation();
+        }
+    },
+);
+
+/*
+ * Once Claude's changes are pushed, the pull request on GitHub has new commits: re-read it, which reads the diff again too.
  */
 watch(latestCodeChange, (latest, previous) => {
     if (latest && previous && latest.id === previous.id && previous.status === 'pushing' && latest.status === 'pushed') {
-        router.reload({ only: ['conversation'] });
-
-        if (props.files) {
-            router.reload({ only: ['files'] });
-        }
+        refreshConversation();
     }
 });
 
@@ -219,7 +242,7 @@ function openFixDialog(draft: CodeChangeDraft = {}): void {
 }
 
 function retryCodeChange(change: CodeChange): void {
-    openFixDialog({ instructions: change.instructions, findingIds: change.finding_ids, target: change.target });
+    openFixDialog({ instructions: change.instructions, findingIds: change.finding_ids, comments: change.comments, target: change.target });
 }
 
 const reviewDialogOpen = ref(false);
@@ -305,7 +328,9 @@ function openPostDialog(finding: ReviewFinding): void {
                     <span class="font-medium">
                         {{ pendingComments.length }} comment{{ pendingComments.length === 1 ? '' : 's' }} waiting in your review
                     </span>
-                    <span class="hidden text-xs text-muted-foreground xl:inline">They're posted to GitHub when you submit the review.</span>
+                    <span class="hidden text-xs text-muted-foreground xl:inline">
+                        {{ pendingComments.length === 1 ? "It's" : "They're" }} posted to GitHub when you submit the review.
+                    </span>
                     <Button size="sm" class="ml-auto h-7 text-xs" @click="openReviewDialog('COMMENT')"> Finish your review </Button>
                 </div>
 
@@ -378,8 +403,8 @@ function openPostDialog(finding: ReviewFinding): void {
 
                     <TabsContent value="files" force-mount>
                         <FilesChangedPanel
-                            v-if="files"
-                            :files="files"
+                            v-if="shownFiles"
+                            :files="shownFiles"
                             :pull-request="pullRequest"
                             :code-questions="codeQuestions"
                             :review-threads="conversation?.threads ?? []"
@@ -410,12 +435,13 @@ function openPostDialog(finding: ReviewFinding): void {
                         </template>
                     </TabsContent>
 
-                    <TabsContent value="questions">
+                    <!-- Kept while other tabs are open, so a half-written follow-up isn't lost by looking something up in the diff. -->
+                    <TabsContent value="questions" force-mount>
                         <QuestionsPanel
                             :code-questions="codeQuestions"
                             :pull-request="pullRequest"
                             :can-ask="permissions.can_run_review"
-                            :files="files?.files ?? null"
+                            :files="shownFiles?.files ?? null"
                             @show-in-diff="showQuestionInDiff"
                         />
                     </TabsContent>
@@ -482,7 +508,7 @@ function openPostDialog(finding: ReviewFinding): void {
             :pending-comments="pendingComments"
             :permissions="permissions"
             :initial-event="reviewEvent"
-            :head-sha="files?.head_sha ?? pullRequest.head_sha"
+            :head-sha="shownFiles?.head_sha ?? pullRequest.head_sha"
         />
 
         <PostFindingDialog v-model:open="postDialogOpen" :finding="findingToPost" />

@@ -241,6 +241,31 @@ it('tells the window to forget the pages it showed before the app locked', funct
         $test->travel(16)->minutes();
         $test->get(route('dashboard'))->assertRedirect(route('lock.show'));
     }],
+    'auto-locking when the first thing the window sends is not a page' => [function ($test) {
+        $test->travel(16)->minutes();
+        $test->postJson(route('activity.store'))->assertStatus(423);
+    }],
+]);
+
+it('returns to the page that was open when the app locked', function (Closure $lock) {
+    onboardedAccount();
+    enableAppLock('2468');
+    $this->post(route('lock.pin'), ['pin' => '2468']);
+
+    $lock($this);
+
+    $this->post(route('lock.pin'), ['pin' => '2468'])->assertRedirect(route('inbox.index'));
+})->with([
+    'locking now' => [fn ($test) => $test->from(route('inbox.index'))->post(route('lock.store'))],
+    'auto-locking while the page refreshes itself' => [function ($test) {
+        $test->travel(16)->minutes();
+        $test->get(route('inbox.index'), [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+            'X-Inertia-Partial-Component' => 'inbox/Index',
+            'X-Inertia-Partial-Data' => 'notifications',
+        ])->assertRedirect(route('lock.show'));
+    }],
 ]);
 
 it('shows the lock screen nothing about the account or its pull requests', function () {

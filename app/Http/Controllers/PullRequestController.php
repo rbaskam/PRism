@@ -54,7 +54,7 @@ class PullRequestController extends Controller
         ])->values();
 
         return Inertia::render('pull-requests/Show', [
-            'pullRequest' => PullRequestResource::make($pullRequest)->resolve(),
+            'pullRequest' => [...PullRequestResource::make($pullRequest)->resolve(), 'is_conversation_current' => $pullRequest->hasCurrentConversation()],
             'bodyHtml' => $pullRequest->body_html,
             'findings' => ReviewFindingResource::collection($findings)->resolve(),
             'reviewRuns' => ReviewRunResource::collection($pullRequest->reviewRuns()->latest('id')->limit(20)->get())->resolve(),
@@ -103,8 +103,16 @@ class PullRequestController extends Controller
         return $request->hasHeader(Header::PARTIAL_ONLY) || $request->hasHeader(Header::PARTIAL_EXCEPT);
     }
 
+    /**
+     * Whether a reload of part of the page includes a prop: it asks for it by name, or for everything except others.
+     */
     private function isReloading(Request $request, string $prop): bool
     {
-        return in_array($prop, explode(',', (string) $request->header(Header::PARTIAL_ONLY)), true);
+        if ($request->hasHeader(Header::PARTIAL_ONLY)) {
+            return in_array($prop, explode(',', (string) $request->header(Header::PARTIAL_ONLY)), true);
+        }
+
+        return $request->hasHeader(Header::PARTIAL_EXCEPT)
+            && ! in_array($prop, explode(',', (string) $request->header(Header::PARTIAL_EXCEPT)), true);
     }
 }

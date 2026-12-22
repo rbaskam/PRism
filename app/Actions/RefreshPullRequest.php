@@ -39,16 +39,20 @@ class RefreshPullRequest
             ])->all(),
             'comments' => array_map($this->comment(...), $node['conversation']['nodes'] ?? []),
             'reviews' => collect($this->nodes($node, 'reviews'))
-                ->filter(fn (array $review): bool => filled($review['body']) || $review['state'] !== 'COMMENTED')
+                // A pending review is the user's own, still being written on GitHub: it isn't part of the conversation yet.
+                ->filter(fn (array $review): bool => $review['state'] !== 'PENDING' && (filled($review['body']) || $review['state'] !== 'COMMENTED'))
                 ->map(fn (array $review): array => [...$this->comment($review), 'state' => $review['state'], 'created_at' => $review['submittedAt']])
                 ->values()
                 ->all(),
         ];
 
+        $attributes = $this->mapper->attributes($node, $account);
+
         $pullRequest->update([
-            ...$this->mapper->attributes($node, $account),
+            ...$attributes,
             'conversation' => $conversation,
-            'conversation_synced_at' => now(),
+            // GitHub's own time rather than this computer's, so a comment added while this ran counts as newer.
+            'conversation_synced_at' => $attributes['github_updated_at'],
         ]);
 
         return $conversation;

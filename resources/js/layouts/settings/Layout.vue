@@ -49,7 +49,7 @@ function isActive(item: NavItem): boolean {
                 </nav>
             </aside>
 
-            <Separator class="my-4 lg:hidden" />
+            <Separator class="mt-4 mb-6 lg:hidden" />
 
             <div class="min-w-0 flex-1 lg:max-w-3xl">
                 <section class="space-y-12 max-w-3xl">

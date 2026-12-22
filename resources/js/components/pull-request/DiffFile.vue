@@ -17,7 +17,7 @@ import {
     MessageSquarePlus,
     Sparkles,
 } from 'lucide-vue-next';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import AskClaudeComposer from './AskClaudeComposer.vue';
 import type { QuestionThread } from './code-questions';
 import CodeQuestionThread from './CodeQuestionThread.vue';
@@ -50,6 +50,8 @@ const ROW_HEIGHT_REM = 1.25;
  */
 const props = defineProps<{
     file: PullRequestFile;
+    /** The commit this diff is of, which comments and questions about it are sent with. */
+    headSha: string | null;
     pullRequest: PullRequest;
     viewed: boolean;
     changedSinceViewed: boolean;
@@ -139,6 +141,16 @@ const fileLines = ref<string[] | null>(null);
 const expanding = ref(false);
 const expandError = ref<string | null>(null);
 const revealed = reactive(new Set<DiffGap>());
+
+/** New commits changed the file: the text fetched for the previous version no longer fits around the diff. */
+watch(
+    () => props.file.sha,
+    () => {
+        fileLines.value = null;
+        expandError.value = null;
+        revealed.clear();
+    },
+);
 
 const canExpand = computed(() => Boolean(props.file.sha) && props.file.status !== 'removed' && props.file.status !== 'added');
 
@@ -282,6 +294,7 @@ const questionTarget = computed(() =>
               startLine: selectionDetails.value.startLine,
               endLine: selectionDetails.value.endLine,
               selectedCode: selectionDetails.value.selectedCode,
+              headSha: props.headSha,
           }
         : null,
 );
@@ -414,7 +427,13 @@ function toggleViewed(value: boolean): void {
         <div v-if="expanded">
             <div v-if="pendingPlacement.orphans.length" class="space-y-2 border-b bg-muted/30 px-3 py-3">
                 <p class="text-xs font-medium text-muted-foreground">Pending comments on lines no longer in the diff</p>
-                <PendingCommentCard v-for="comment in pendingPlacement.orphans" :key="comment.id" :comment="comment" show-location />
+                <PendingCommentCard
+                    v-for="comment in pendingPlacement.orphans"
+                    :key="comment.id"
+                    :comment="comment"
+                    :head-sha="headSha"
+                    show-location
+                />
             </div>
 
             <div v-if="findingPlacement.orphans.length" class="space-y-2 border-b bg-muted/30 px-3 py-3">
@@ -540,7 +559,12 @@ function toggleViewed(value: boolean): void {
                             <InlineFinding v-for="finding in findingPlacement.byIndex.get(index)" :key="finding.id" :finding="finding" />
                         </div>
                         <div v-if="pendingPlacement.byIndex.has(index)" class="space-y-2 border-y bg-muted/30 px-3 py-3">
-                            <PendingCommentCard v-for="comment in pendingPlacement.byIndex.get(index)" :key="comment.id" :comment="comment" />
+                            <PendingCommentCard
+                                v-for="comment in pendingPlacement.byIndex.get(index)"
+                                :key="comment.id"
+                                :comment="comment"
+                                :head-sha="headSha"
+                            />
                         </div>
                         <div v-if="reviewThreadPlacement.has(index)" class="space-y-2 border-y bg-muted/30 px-3 py-3">
                             <ReviewThreadCard

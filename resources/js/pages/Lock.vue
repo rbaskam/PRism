@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { postJson } from '@/lib/http';
 import type { SharedData } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { useEventListener } from '@vueuse/core';
 import { ArrowLeft, Delete, ExternalLink as ExternalLinkIcon, Fingerprint, KeyRound, Loader2, Lock, Timer } from 'lucide-vue-next';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
@@ -196,11 +197,30 @@ function recover(): void {
     });
 }
 
+/**
+ * Ask for Touch ID straight away, but only while the user is looking at the app. When it locks itself in the
+ * background, the question waits until they come back instead of popping up over what they're doing.
+ */
+const waitingForFocus = ref(false);
+
+useEventListener(window, 'focus', () => {
+    if (waitingForFocus.value) {
+        waitingForFocus.value = false;
+        unlockWithBiometrics();
+    }
+});
+
 onMounted(() => {
     focusPin();
 
-    if (props.biometrics.enabled) {
+    if (!props.biometrics.enabled) {
+        return;
+    }
+
+    if (document.hasFocus()) {
         unlockWithBiometrics();
+    } else {
+        waitingForFocus.value = true;
     }
 });
 

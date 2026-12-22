@@ -74,6 +74,7 @@ function submit(): void {
             start_line: props.target.startLine,
             end_line: props.target.endLine,
             selected_code: props.target.selectedCode,
+            head_sha: props.target.headSha ?? null,
             prompt: prompt.value.trim(),
             ...(props.parentId ? { parent_id: props.parentId } : {}),
         },

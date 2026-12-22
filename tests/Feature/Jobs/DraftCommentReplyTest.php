@@ -113,5 +113,15 @@ it('explains a draft that stopped without a reason', function () {
 
     expect($draft->fresh())
         ->status->toBe(AiTaskStatus::Failed)
-        ->error->toBe('Drafting the reply stopped unexpectedly.');
+        ->error->toBe('Claude stopped unexpectedly.');
+});
+
+it('keeps the draft when the queue gives up on a reply that was already written', function () {
+    $draft = ReplyDraft::factory()->create(['status' => AiTaskStatus::Completed, 'body' => 'Good point, fixed.']);
+
+    (new DraftCommentReply($draft, []))->failed(new RuntimeException('Attempted too many times.'));
+
+    expect($draft->fresh())
+        ->status->toBe(AiTaskStatus::Completed)
+        ->error->toBeNull();
 });

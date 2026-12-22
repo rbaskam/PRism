@@ -34,6 +34,15 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             SyncGithub::dispatch();
         }
 
+        self::openMainWindow();
+    }
+
+    /**
+     * Open the app's window, or bring it to the front. On a Mac the app keeps running after its window is closed, so
+     * this also opens it again, set up the same way.
+     */
+    public static function openMainWindow(): void
+    {
         Window::open(self::MAIN_WINDOW)
             ->title(config('app.name'))
             ->route('dashboard')

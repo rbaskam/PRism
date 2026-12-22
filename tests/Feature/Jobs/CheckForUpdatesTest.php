@@ -2,6 +2,7 @@
 
 use App\Jobs\CheckForUpdates;
 use App\Services\AppSettings;
+use App\Services\UpdateChecker;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -97,4 +98,12 @@ it('still announces a release when the desktop shell cannot be asked to download
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/notification')
         && $request['title'] === 'PRism 0.2.0 is available');
     Exceptions::assertReported(ConnectionException::class);
+});
+
+it('leaves the check for later while offline', function () {
+    Http::fake(['api.github.com/*' => Http::failedConnection()]);
+
+    CheckForUpdates::dispatchSync();
+
+    expect(app(UpdateChecker::class)->isDue())->toBeTrue();
 });

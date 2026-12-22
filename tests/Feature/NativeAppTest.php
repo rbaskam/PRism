@@ -1,11 +1,14 @@
 <?php
 
 use App\Jobs\SyncGithub;
+use App\Models\Alert;
 use App\Providers\NativeAppServiceProvider;
 use App\Services\AppSettings;
+use App\Services\DesktopNotifier;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Native\Desktop\DataObjects\QueueConfig;
+use Native\Desktop\Events\Notifications\NotificationClicked;
 use Native\Desktop\Facades\QueueWorker;
 use Native\Desktop\Facades\Window;
 use Native\Desktop\Windows\Window as NativeWindow;
@@ -68,4 +71,18 @@ it('turns developer tools off in release builds', function (string $environment,
 
 it('keeps function arguments such as tokens out of stack traces', function () {
     expect(app(NativeAppServiceProvider::class)->phpIni())->toHaveKey('zend.exception_ignore_args', '1');
+});
+
+it('opens the window from a notification the same way as when the app starts', function () {
+    $window = new NativeWindow(NativeAppServiceProvider::MAIN_WINDOW);
+    Window::fake()->alwaysReturnWindows([$window]);
+    $alert = Alert::factory()->create(['url' => '/pull-requests/7']);
+
+    event(new NotificationClicked(DesktopNotifier::ALERT_REFERENCE.$alert->id, '{}'));
+
+    expect($window->toArray())
+        ->minWidth->toBe(960)
+        ->minHeight->toBe(640)
+        ->suppressNewWindows->toBeTrue()
+        ->preventLeaveDomain->toBeTrue();
 });

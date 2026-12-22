@@ -24,7 +24,8 @@ class SyncRepositoryPullRequests
     ) {}
 
     /**
-     * Returns the pull requests that newly need the user's review, and the ones someone else opened since the last sync.
+     * Returns the pull requests that newly need the user's review, and the ones someone else opened since the last
+     * sync. Neither includes the ones that were already there when the user started tracking the repository.
      *
      * @return array{newly_requested: Collection<int, PullRequest>, newly_opened: Collection<int, PullRequest>}
      */
@@ -44,11 +45,15 @@ class SyncRepositoryPullRequests
 
             $seenIds[] = $pullRequest->id;
 
+            if ($isFirstSync) {
+                continue;
+            }
+
             if ($pullRequest->is_review_requested_from_me && ! $wasRequested->contains($pullRequest->number) && $this->mapper->isRequestedOnGithub($node, $account)) {
                 $newlyRequested->push($pullRequest);
             }
 
-            if ($pullRequest->wasRecentlyCreated && ! $isFirstSync && ! $pullRequest->is_authored_by_me) {
+            if ($pullRequest->wasRecentlyCreated && ! $pullRequest->is_authored_by_me) {
                 $newlyOpened->push($pullRequest);
             }
         }

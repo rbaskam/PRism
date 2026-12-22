@@ -43,7 +43,7 @@ class OpenNotificationTarget
             return;
         }
 
-        Window::open(NativeAppServiceProvider::MAIN_WINDOW);
+        NativeAppServiceProvider::openMainWindow();
         Window::get(NativeAppServiceProvider::MAIN_WINDOW)->url(url($alert->url));
     }
 }

@@ -18,7 +18,7 @@ beforeEach(function () {
 it('sends the pull request\'s pending review comments in the order they were written', function () {
     $this->freezeTime();
     $pullRequest = PullRequest::factory()->create();
-    $first = PendingReviewComment::factory()->for($pullRequest)->create(['path' => 'app/Foo.php', 'side' => 'LEFT', 'start_line' => 3, 'line' => 5, 'body' => 'Rename this.']);
+    $first = PendingReviewComment::factory()->for($pullRequest)->create(['path' => 'app/Foo.php', 'side' => 'LEFT', 'start_line' => 3, 'line' => 5, 'body' => 'Rename this.', 'head_sha' => 'abc123']);
     $second = PendingReviewComment::factory()->for($pullRequest)->create();
     PendingReviewComment::factory()->create();
 
@@ -33,6 +33,7 @@ it('sends the pull request\'s pending review comments in the order they were wri
             ->where('start_line', 3)
             ->where('line', 5)
             ->where('body', 'Rename this.')
+            ->where('head_sha', 'abc123')
             ->where('created_at', now()->toIso8601String()))
         ->where('pendingComments.1.id', $second->id));
 });

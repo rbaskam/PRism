@@ -2,8 +2,11 @@ import { cva, type VariantProps } from 'class-variance-authority';
 
 export { default as Badge } from './Badge.vue';
 
+/**
+ * The line height is set apart from the text size, so a badge with smaller text is not as tall as the text around it.
+ */
 export const badgeVariants = cva(
-    'inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium transition-colors [&_svg]:size-3 [&_svg]:shrink-0',
+    '[line-height:1rem] inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium transition-colors [&_svg]:size-3 [&_svg]:shrink-0',
     {
         variants: {
             variant: {

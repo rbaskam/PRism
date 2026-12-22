@@ -66,19 +66,23 @@ class SubmitPullRequestReview
             'status' => $finding->status === FindingStatus::New ? FindingStatus::Read : $finding->status,
         ]));
 
-        // A comment that is kept awaiting isn't an answer, so an earlier approval, change request or dismissed review
-        // stands as it was: its time and commit aren't this comment's.
-        $leavesEarlierVerdictAsItWas = $event === SubmitReviewEvent::Comment
-            && $this->settings->keepsAwaitingAfterComments()
-            && ! in_array($pullRequest->my_review_state, [null, ReviewState::Commented], true);
+        // A comment doesn't change an earlier approval or change request, on GitHub or here: its time and commit
+        // aren't this comment's. A dismissed review also stands when comments are kept awaiting.
+        $leavesEarlierVerdictAsItWas = $event === SubmitReviewEvent::Comment && match ($pullRequest->my_review_state) {
+            ReviewState::Approved, ReviewState::ChangesRequested => true,
+            ReviewState::Dismissed => $this->settings->keepsAwaitingAfterComments(),
+            default => false,
+        };
 
         $pullRequest->update([
-            'my_review_state' => match ($event) {
-                SubmitReviewEvent::Approve => ReviewState::Approved,
-                SubmitReviewEvent::RequestChanges => ReviewState::ChangesRequested,
-                SubmitReviewEvent::Comment => $pullRequest->my_review_state ?? ReviewState::Commented,
-            },
+            // GitHub only takes a review when none of the user's is still pending.
+            'has_my_pending_review' => false,
             ...($leavesEarlierVerdictAsItWas ? [] : [
+                'my_review_state' => match ($event) {
+                    SubmitReviewEvent::Approve => ReviewState::Approved,
+                    SubmitReviewEvent::RequestChanges => ReviewState::ChangesRequested,
+                    SubmitReviewEvent::Comment => ReviewState::Commented,
+                },
                 'my_review_submitted_at' => now(),
                 'my_review_commit_sha' => $commitSha,
             ]),

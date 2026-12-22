@@ -71,13 +71,20 @@ class InboxController extends Controller
 
     public function markAllAsRead(GithubClient $github): RedirectResponse
     {
+        $newest = GithubNotification::query()->latest('github_updated_at')->first()?->github_updated_at;
+
+        if ($newest === null) {
+            return back();
+        }
+
         try {
-            $github->markAllNotificationsAsRead();
+            // A second later than the newest one here, so that one is included.
+            $github->markAllNotificationsAsRead($newest->copy()->addSecond());
         } catch (RequestException|ConnectionException $exception) {
             return back()->with('error', GithubClient::describeFailure($exception));
         }
 
-        GithubNotification::query()->where('is_unread', true)->update(['is_unread' => false]);
+        GithubNotification::query()->where('is_unread', true)->where('github_updated_at', '<=', $newest)->update(['is_unread' => false]);
 
         return back()->with('success', 'All notifications marked as read.');
     }

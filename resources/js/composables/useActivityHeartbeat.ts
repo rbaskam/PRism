@@ -1,3 +1,4 @@
+import { showLockScreenIfLocked } from '@/components/pull-request/utils';
 import { postJson } from '@/lib/http';
 import type { SharedData } from '@/types';
 import { usePage } from '@inertiajs/vue3';
@@ -17,7 +18,7 @@ export function useActivityHeartbeat(): void {
     const signalActivity = useThrottleFn(
         () => {
             if (page.props.appLock?.enabled) {
-                postJson(route('activity.store')).catch(() => undefined);
+                postJson(route('activity.store')).catch(showLockScreenIfLocked);
             }
         },
         HEARTBEAT_INTERVAL_MS,

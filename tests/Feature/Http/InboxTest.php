@@ -30,3 +30,24 @@ it('marks a notification as read on GitHub without sending a body', function () 
     expect($notification->fresh()->is_unread)->toBeFalse();
     Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH' && $request->body() === '');
 });
+
+it('marks only the notifications the user has seen as read, not ones that arrived since', function () {
+    Http::preventStrayRequests();
+    onboardedAccount();
+    $seen = GithubNotification::factory()->create(['is_unread' => true, 'github_updated_at' => '2026-10-13 09:00:00']);
+    Http::fake(['api.github.com/notifications' => Http::response(null, 205)]);
+
+    $this->post(route('inbox.read-all'))->assertSessionHas('success');
+
+    expect($seen->fresh()->is_unread)->toBeFalse();
+    Http::assertSent(fn (Request $request): bool => $request['last_read_at'] === '2026-10-13T09:00:01Z');
+});
+
+it('asks GitHub for nothing when there are no notifications to mark as read', function () {
+    Http::fake();
+    onboardedAccount();
+
+    $this->post(route('inbox.read-all'))->assertSessionMissing('error');
+
+    Http::assertNothingSent();
+});

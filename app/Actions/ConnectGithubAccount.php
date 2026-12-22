@@ -2,9 +2,11 @@
 
 namespace App\Actions;
 
+use App\Enums\AlertType;
 use App\Enums\GithubTokenSource;
 use App\Jobs\PollNotifications;
 use App\Jobs\SyncGithub;
+use App\Models\Alert;
 use App\Models\GithubAccount;
 use App\Models\GithubNotification;
 use App\Models\PendingReviewComment;
@@ -82,21 +84,24 @@ class ConnectGithubAccount
     }
 
     /**
-     * Forget the previous account's GitHub notifications, its comments waiting to be posted with a review (they
-     * would otherwise be posted as the new account), the pull requests it recently viewed, and how it was involved in
-     * each pull request: review requests, its reviews, authorship, assignments, mentions and comments. The next sync
-     * works these out again for the new account. Tracked repositories, AI reviews and everything else made in the app
-     * stay.
+     * Forget the previous account's GitHub notifications and the alerts about them, its comments waiting to be posted
+     * with a review (they would otherwise be posted as the new account), the pull requests it recently viewed, and how
+     * it was involved in each pull request: review requests, its reviews, authorship, assignments, mentions and
+     * comments. The next sync works these out again for the new account. Tracked repositories, AI reviews and
+     * everything else made in the app stay.
      */
     private function forgetPreviousAccount(): void
     {
         GithubNotification::query()->delete();
+        Alert::query()->where('type', '!=', AlertType::ReviewFinished)->delete();
         PendingReviewComment::query()->delete();
 
         PullRequest::query()->update([
             'is_review_requested_from_me' => false,
             'is_review_requested_directly' => false,
             'requested_via_teams' => json_encode([]),
+            'answered_team_requests' => json_encode([]),
+            'review_requested_at' => null,
             'is_authored_by_me' => false,
             'is_assigned_to_me' => false,
             'is_mentioned' => false,
