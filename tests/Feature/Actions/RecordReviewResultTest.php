@@ -215,3 +215,86 @@ it('moves an earlier finding to the line it is on now', function (?int $line, in
 
     expect($finding->fresh()->line)->toBe($expected);
 })->with(['moved' => [55, 55], 'not said' => [null, 40]]);
+
+/**
+ * What a second review makes of an earlier finding on line 20, as [line, body, status, is it open] per finding.
+ *
+ * @param  array<string, mixed>  $earlier
+ * @param  array<string, mixed>  $answer  what Claude says about the earlier finding
+ * @return array{findings: list<array{?int, string, string, bool}>, new: int, still_present: int, resolved: int}
+ */
+function reviewAgain(array $earlier, ?array $answer, ?int $reportedLine): array
+{
+    $firstRun = ReviewRun::factory()->create();
+    $finding = ReviewFinding::factory()->for($firstRun)->create([
+        'pull_request_id' => $firstRun->pull_request_id,
+        'path' => 'app/Foo.php',
+        'category' => FindingCategory::Security,
+        'title' => 'Missing authorization check',
+        'line' => 20,
+        'body' => 'Anyone can delete it.',
+        'status' => FindingStatus::Read,
+        ...$earlier,
+    ]);
+    $secondRun = ReviewRun::factory()->create(['pull_request_id' => $firstRun->pull_request_id]);
+
+    app(RecordReviewResult::class)->handle($secondRun, [
+        'findings' => [['category' => 'security', 'severity' => 'high', 'path' => 'app/Foo.php', 'line' => $reportedLine, 'title' => $finding->title, 'body' => 'Anyone can rename it.', 'suggestion' => null]],
+        'previous_findings' => $answer === null ? [] : [['id' => $finding->id, ...$answer]],
+    ]);
+
+    return [
+        'findings' => ReviewFinding::query()->orderBy('id')->get()->map(fn (ReviewFinding $finding): array => [$finding->line, $finding->body, $finding->status->value, $finding->resolved_at === null])->all(),
+        'new' => $secondRun->fresh()->new_findings_count,
+        'still_present' => $secondRun->fresh()->repeated_findings_count,
+        'resolved' => $secondRun->fresh()->resolved_findings_count,
+    ];
+}
+
+it('keeps a new finding that has the title of an earlier one in another place', function (array $earlier, ?array $answer, array $expectedEarlier, int $stillPresent, int $resolved) {
+    expect(reviewAgain($earlier, $answer, 80))->toBe([
+        'findings' => [$expectedEarlier, [80, 'Anyone can rename it.', 'new', true]],
+        'new' => 1,
+        'still_present' => $stillPresent,
+        'resolved' => $resolved,
+    ]);
+})->with([
+    'the earlier one is fixed' => [[], ['still_present' => false, 'line' => null], [20, 'Anyone can delete it.', 'read', false], 0, 1],
+    'the earlier one is still there' => [[], ['still_present' => true, 'line' => 20], [20, 'Anyone can delete it.', 'read', true], 1, 0],
+    'the earlier one moved' => [[], ['still_present' => true, 'line' => 25], [25, 'Anyone can delete it.', 'read', true], 1, 0],
+    'the user dismissed the earlier one' => [['status' => FindingStatus::NotUseful], ['still_present' => true, 'line' => 20], [20, 'Anyone can delete it.', 'not_useful', true], 0, 0],
+    'the earlier one was fixed before' => [['resolved_at' => '2026-12-01 10:00:00'], null, [20, 'Anyone can delete it.', 'read', false], 0, 0],
+    'the earlier one is about the whole file' => [['line' => null], ['still_present' => true, 'line' => null], [null, 'Anyone can delete it.', 'read', true], 1, 0],
+]);
+
+it('recognises an earlier finding that Claude reports again', function (array $earlier, ?array $answer, ?int $reportedLine, ?int $expectedLine) {
+    expect(reviewAgain($earlier, $answer, $reportedLine))->toBe([
+        'findings' => [[$expectedLine, 'Anyone can rename it.', 'read', true]],
+        'new' => 0,
+        'still_present' => 1,
+        'resolved' => 0,
+    ]);
+})->with([
+    'on the same line' => [[], ['still_present' => true, 'line' => 20], 20, 20],
+    'on the line new commits moved it to' => [[], ['still_present' => true, 'line' => 25], 25, 25],
+    'on the same line, although Claude calls it fixed' => [[], ['still_present' => false, 'line' => null], 20, 20],
+    'without saying where the earlier one is now' => [[], ['still_present' => true, 'line' => null], 33, 33],
+    'instead of answering for the earlier one' => [[], null, 33, 33],
+    'without a line' => [[], null, null, 20],
+    'about the whole file' => [['line' => null], ['still_present' => true, 'line' => null], null, null],
+    'on the same line after it was fixed for a while' => [['resolved_at' => '2026-12-01 10:00:00'], null, 20, 20],
+    'with a fingerprint from an earlier version of PRism' => [['title' => 'Die Größe wird nicht geprüft', 'fingerprint' => 'made-differently'], null, 20, 20],
+]);
+
+it('keeps the line of a finding with the commit it is numbered in', function (?int $line, string $expectedCommit) {
+    $firstRun = ReviewRun::factory()->create(['head_sha' => 'first']);
+    $finding = ReviewFinding::factory()->for($firstRun)->create(['pull_request_id' => $firstRun->pull_request_id, 'line' => 40, 'last_seen_review_run_id' => $firstRun->id]);
+    $secondRun = ReviewRun::factory()->create(['pull_request_id' => $firstRun->pull_request_id, 'head_sha' => 'second']);
+
+    app(RecordReviewResult::class)->handle($secondRun, [
+        'findings' => [],
+        'previous_findings' => [['id' => $finding->id, 'still_present' => true, 'line' => $line]],
+    ]);
+
+    expect($finding->fresh()->commitSha())->toBe($expectedCommit);
+})->with(['Claude says where it is now' => [55, 'second'], 'Claude leaves that open' => [null, 'first']]);

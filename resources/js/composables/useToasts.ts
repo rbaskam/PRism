@@ -1,3 +1,4 @@
+import { isDialogOpen } from '@/lib/utils';
 import { ref } from 'vue';
 
 export interface Toast {
@@ -17,11 +18,19 @@ export function useToasts() {
         toasts.value = toasts.value.filter((toast) => toast.id !== id);
     }
 
+    /** A dialog covers the corner, so the time a message stays only runs while none is open. */
     function showToast(type: Toast['type'], message: string): void {
         const id = nextId++;
+        let secondsLeft = type === 'error' ? 8 : 4;
 
         toasts.value.push({ id, type, message });
-        setTimeout(() => dismissToast(id), type === 'error' ? 8000 : 4000);
+
+        const timer = setInterval(() => {
+            if (!isDialogOpen() && --secondsLeft === 0) {
+                clearInterval(timer);
+                dismissToast(id);
+            }
+        }, 1000);
     }
 
     /** The lock screen says nothing about the pull requests behind it. */

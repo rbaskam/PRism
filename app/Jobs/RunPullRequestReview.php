@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Actions\RecordReviewResult;
+use App\Actions\RefreshPullRequest;
 use App\Enums\AiTaskStatus;
 use App\Enums\AlertType;
 use App\Models\GithubAccount;
@@ -57,6 +58,7 @@ class RunPullRequestReview implements ShouldQueue
         PullRequestReviewPrompt $prompt,
         RecordReviewResult $recordResult,
         Alerts $alerts,
+        RefreshPullRequest $refresh,
     ): void {
         $run = $this->reviewRun;
 
@@ -66,18 +68,21 @@ class RunPullRequestReview implements ShouldQueue
         }
 
         $pullRequest = $run->pullRequest->load('repository');
+        $account = GithubAccount::current();
 
         $deadline = now()->addSeconds($this->timeout - self::SAVING_SECONDS);
-        $run->update([
-            'status' => AiTaskStatus::Running,
-            'started_at' => now(),
-            'error' => null,
-            // Commits synced while it waited are in the diff Claude reads, so they are part of what gets reviewed.
-            'head_sha' => $pullRequest->head_sha ?? $run->head_sha,
-        ]);
+        $run->update(['status' => AiTaskStatus::Running, 'started_at' => now(), 'error' => null]);
+
+        // Claude reads the diff from GitHub, which can have commits PRism hasn't synced yet. Without a connection the
+        // review goes on with what is known: Claude may still have the code in the local checkout.
+        if ($account !== null) {
+            rescue(fn (): array => $refresh->handle($pullRequest, $account));
+        }
+
+        $run->update(['head_sha' => $pullRequest->head_sha ?? $run->head_sha]);
 
         try {
-            $result = $checkout->using($pullRequest, function (?string $worktree) use ($claude, $prompt, $run, $pullRequest, $deadline): ClaudeResult {
+            $result = $checkout->using($pullRequest, function (?string $worktree) use ($claude, $prompt, $run, $pullRequest, $account, $deadline): ClaudeResult {
                 // Worth saying: the user linked a checkout and expects Claude to have read more than the diff.
                 if ($worktree === null && $pullRequest->repository->localCheckoutPath() !== null) {
                     $run->update(['checkout_failed' => true]);
@@ -88,7 +93,7 @@ class RunPullRequestReview implements ShouldQueue
                     jsonSchema: PullRequestReviewPrompt::schema(),
                     systemPrompt: $prompt->systemPrompt($pullRequest, $pullRequest->findings()->whereNull('resolved_at')->get(), $worktree !== null),
                     workingDirectory: $worktree,
-                    githubToken: GithubAccount::current()?->token,
+                    githubToken: $account?->token,
                     timeoutSeconds: ClaudeCode::timeoutBefore(
                         $worktree === null ? $deadline : $deadline->copy()->subSeconds(Git::REMOVE_WORKTREE_TIMEOUT),
                         self::CLAUDE_TIMEOUT,

@@ -40,7 +40,7 @@ import DiffFile from './DiffFile.vue';
 import FilePath from './FilePath.vue';
 import { useLineDraft, type LineBox } from './line-draft';
 import PendingCommentCard from './PendingCommentCard.vue';
-import { isOpenFinding } from './utils';
+import { isOpenFinding, isTyping } from './utils';
 
 /**
  * The pull request's changed files, GitHub style: mark files as viewed, filter them, and select lines to comment on
@@ -84,7 +84,7 @@ const syncWarning = ref<string | null>(null);
 const retrying = ref(false);
 
 /** The lines the user selected and what they are writing about them. */
-const { draft: lineDraft, select, openBox, closeBox, checkSelection, resume } = useLineDraft(props.pullRequest.id);
+const { draft: lineDraft, isWriting, select, openBox, closeBox, checkSelection, resume } = useLineDraft(props.pullRequest.id);
 
 resume();
 
@@ -226,15 +226,40 @@ watch(
     { immediate: true },
 );
 
+/**
+ * Whether the user is writing about lines they can see. The box then stays there until they click another line number.
+ * An empty one moves along with the selection, and so does one in a file that's collapsed or filtered out.
+ */
+const isWritingInSight = computed(() => {
+    const path = lineDraft.selection?.path;
+
+    return isWriting.value && path !== undefined && (expanded[path] ?? true) && visibleFiles.value.some((file) => file.path === path);
+});
+
 /*
- * The file j, k, v or the file list last moved to. The last files of a pull request can't scroll up to the toolbar, so
- * there the scroll position doesn't tell which one the user is on. Scrolling by hand lets go of it.
+ * The file the user is on: the one they last moved to with a key or the file list, which is outlined, or the one they
+ * last clicked in. The last files of a pull request can't scroll up to the toolbar, so there the scroll position doesn't
+ * tell. Scrolling by hand lets go of it.
  */
 const currentPath = ref<string | null>(null);
+const isCurrentOutlined = ref(false);
 let isScrollingToFile = false;
 
+function setCurrent(path: string | null, isOutlined: boolean = false): void {
+    currentPath.value = path;
+    isCurrentOutlined.value = isOutlined;
+}
+
+function letGoOfCurrent(): void {
+    const page = document.documentElement;
+
+    if (page.scrollHeight > page.clientHeight) {
+        setCurrent(null);
+    }
+}
+
 function moveTo(file: PullRequestFile): void {
-    currentPath.value = file.path;
+    setCurrent(file.path, true);
     isScrollingToFile = true;
     nextTick(() => fileCard(file.path)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
 }
@@ -245,12 +270,12 @@ function jumpTo(file: PullRequestFile): void {
 }
 
 useEventListener(window, 'scrollend', () => (isScrollingToFile = false), { capture: true, passive: true });
-useEventListener(window, ['wheel', 'touchmove'], () => (currentPath.value = null), { passive: true });
-useEventListener(window, 'pointerdown', (event: PointerEvent) => {
-    const card = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-file-path]') : null;
+useEventListener(window, ['wheel', 'touchmove'], letGoOfCurrent, { passive: true });
+useEventListener(window, ['pointerdown', 'focusin'], (event: Event) => {
+    const path = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-file-path]')?.dataset.filePath : undefined;
 
-    if (card?.dataset.filePath !== currentPath.value) {
-        currentPath.value = null;
+    if (path !== currentPath.value && (path !== undefined || event.type === 'pointerdown')) {
+        setCurrent(path ?? null);
     }
 });
 
@@ -302,7 +327,7 @@ function showNextUnviewed(file: PullRequestFile): void {
         return;
     }
 
-    currentPath.value = file.path;
+    setCurrent(file.path, true);
     nextTick(() => {
         const card = fileCard(file.path);
 
@@ -335,25 +360,16 @@ function selectLine({ path, patch }: PullRequestFile, index: number, extend: boo
     }
 }
 
-/** While the user is writing, selecting code is for copying it. A click on a line number does move the box. */
 function selectRows({ path, patch }: PullRequestFile, fromIndex: number, toIndex: number): void {
-    if (lineDraft.box === null) {
-        select({ path, anchor: fromIndex, focus: toIndex }, patch);
-    }
+    select({ path, anchor: fromIndex, focus: toIndex }, patch);
 }
 
 /** Asking Claude needs Claude connected. The comment box opens either way, and says when commenting is turned off. */
 function openComposer(box: LineBox): void {
-    if (box === 'comment' || props.permissions.can_run_review) {
+    if (lineDraft.selection && (box === 'comment' || props.permissions.can_run_review)) {
         openBox(box);
+        showDiff(lineDraft.selection.path);
     }
-}
-
-function isTyping(target: EventTarget | null): boolean {
-    return (
-        target instanceof HTMLElement &&
-        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || !!target.closest('[role="dialog"]'))
-    );
 }
 
 /**
@@ -411,15 +427,18 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
         return;
     }
 
-    if (SCROLL_KEYS.includes(event.key)) {
-        currentPath.value = null;
+    // The diff takes the arrow keys to select lines, unless the user is writing about some.
+    if (SCROLL_KEYS.includes(event.key) && !event.defaultPrevented) {
+        letGoOfCurrent();
+    } else if (SCROLL_KEYS.includes(event.key) && lineDraft.selection) {
+        setCurrent(lineDraft.selection.path, true);
     }
 
     if (event.metaKey || event.ctrlKey || event.altKey) {
         return;
     }
 
-    if (lineDraft.box === null) {
+    if (!isWritingInSight.value) {
         const fileShortcuts: Record<string, () => void> = { j: () => moveToFile(1), k: () => moveToFile(-1), v: toggleCurrentViewed };
 
         if (fileShortcuts[event.key] && !(event.target instanceof HTMLElement && event.target.closest('[data-finding-id]'))) {
@@ -434,10 +453,10 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
         return;
     }
 
-    if (event.key === 'a' && lineDraft.box === null && props.permissions.can_run_review) {
+    if (event.key === 'a' && !isWritingInSight.value && props.permissions.can_run_review) {
         event.preventDefault();
         openComposer('ask');
-    } else if (event.key === 'c' && lineDraft.box === null) {
+    } else if (event.key === 'c' && !isWritingInSight.value) {
         event.preventDefault();
         openComposer('comment');
     } else if (event.key === 'Escape') {
@@ -736,7 +755,7 @@ watch(
                     :expanded="expanded[file.path] ?? true"
                     :diff-requested="diffRequested[file.path] ?? false"
                     :force-render="forceRendered[file.path] ?? false"
-                    :current="currentPath === file.path"
+                    :current="isCurrentOutlined && currentPath === file.path"
                     :threads="threadsForPath.get(file.path) ?? NO_THREADS"
                     :review-threads="reviewThreadsForPath.get(file.path) ?? NO_REVIEW_THREADS"
                     :findings="findingsForPath.get(file.path) ?? NO_FINDINGS"
@@ -744,6 +763,7 @@ watch(
                     :reply-drafts="replyDrafts"
                     :selection="lineDraft.selection?.path === file.path ? lineDraft.selection : null"
                     :composer="lineDraft.selection?.path === file.path ? lineDraft.box : null"
+                    :selection-locked="isWritingInSight"
                     :permissions="permissions"
                     :layout="layout"
                     @toggle-viewed="(value: boolean) => setViewed(file, value)"

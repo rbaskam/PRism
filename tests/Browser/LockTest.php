@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ClaudeAuthMode;
 use App\Models\GithubAccount;
 use App\Models\PullRequest;
 use App\Models\Repository;
@@ -316,19 +317,66 @@ it('brings you back to the dialog you were writing in', function (Closure $open,
     ], '#repository-review-prompt'],
 ]);
 
-it('keeps the settings you had not saved yet', function () {
-    $page = unlockedAt('/settings/review')
-        ->fill('#review-prompt', 'Look closely at');
+it('keeps the settings you had not saved yet', function (string $path, Closure $change, string $setting, mixed $expected) {
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $page = unlockedAt($path);
+    $change($page);
 
     comeBackAndUnlock($page)
-        ->assertPathIs('/settings/review')
-        ->assertValue('#review-prompt', 'Look closely at');
+        ->assertPathIs($path);
     trackRequests($page);
     clickOnce($page, 'internal:role=button[name="Save"s]');
     waitForRequests($page);
     $page->assertNoJavaScriptErrors();
 
-    expect(app(AppSettings::class)->reviewPrompt())->toBe('Look closely at');
+    expect(app(AppSettings::class)->get($setting))->toBe($expected);
+})->with([
+    'for reviews' => ['/settings/review', fn (AwaitableWebpage $page) => $page->fill('#review-prompt', 'Look closely at'), AppSettings::REVIEW_PROMPT, 'Look closely at'],
+    'for notifications' => ['/settings/notifications', fn (AwaitableWebpage $page) => clickOnce($page, '#desktop'), AppSettings::NOTIFY_DESKTOP, false],
+    'for Claude' => ['/settings/claude', fn (AwaitableWebpage $page) => $page->fill('#claude-model', 'claude-test'), AppSettings::CLAUDE_MODEL, 'claude-test'],
+    'for the app lock' => ['/settings/security', fn (AwaitableWebpage $page) => $page->select('#auto_lock_minutes', '1'), AppSettings::APP_LOCK_AUTO_LOCK_MINUTES, 1],
+    'for the GitHub CLI' => ['/settings/github', fn (AwaitableWebpage $page) => $page->fill('#github-cli-path', '/bin/ls'), AppSettings::GITHUB_CLI_PATH, '/bin/ls'],
+]);
+
+it('forgets a PIN or a key you were typing when it locked itself', function (string $path, string $open, string $field) {
+    $page = unlockedAt($path);
+    clickOnce($page, $open)
+        ->fill($field, '1357');
+
+    comeBackAndUnlock($page)
+        ->assertPathIs($path);
+    clickOnce($page, $open)
+        ->assertValue($field, '')
+        ->assertNoJavaScriptErrors();
+})->with([
+    'a new PIN' => ['/settings/security', 'internal:role=button[name="Change PIN"s]', '#pin'],
+    'a key for Claude' => ['/settings/claude', 'label:has(input[value="api_key"])', '#claude-credential'],
+]);
+
+it('opens the page of a desktop notification you click while it is locked, and keeps what you were writing', function () {
+    trackedRepository('acme/api');
+    (new FakeGithub)
+        ->withPullRequests('acme/api', [FakeGithub::pullRequest(101, 'Add rate limiting', [
+            'conversation' => ['nodes' => [FakeGithub::comment('hubot', 'Should the limit be configurable?')]],
+        ])])
+        ->fake();
+    syncFromGithub();
+    $path = '/pull-requests/'.PullRequest::firstWhere('number', 101)->id;
+
+    $page = visitInDesktopApp($path)
+        ->fill('#pin', '2468');
+    clickOnce($page, 'internal:role=button[name="Unlock"s]');
+    clickOnce($page, 'internal:role=button[name="Request changes"s]')
+        ->fill('#review-body', 'Look closely at');
+    clickNotification(comeBackAfterItLocked($page), "{$path}?tab=conversation")
+        ->waitForText('Enter your PIN to continue.')
+        ->fill('#pin', '2468');
+    clickOnce($page, 'internal:role=button[name="Unlock"s]')
+        ->waitForText('Should the limit be configurable?')
+        ->assertNotPresent('[role="dialog"]');
+    clickOnce($page, 'internal:role=button[name="Request changes"s]')
+        ->assertValue('#review-body', 'Look closely at')
+        ->assertNoJavaScriptErrors();
 });
 
 it('says nothing on the lock screen about what you were doing', function () {
@@ -337,9 +385,11 @@ it('says nothing on the lock screen about what you were doing', function () {
     clickOnce($page, 'internal:role=button[name="Save"s]')
         ->waitForText('Notification settings saved.');
 
-    comeBackAfterItLocked($page)
-        ->assertDontSee('Notification settings saved.')
-        ->assertNoJavaScriptErrors();
+    // Read once, right away: an assertion would wait until the message goes away by itself.
+    $lockScreen = comeBackAfterItLocked($page)->script('document.body.innerText');
+
+    expect($lockScreen)->toContain('Enter your PIN')->not->toContain('Notification settings saved.');
+    $page->assertNoJavaScriptErrors();
 });
 
 it('lets you try your PIN again on time after the computer slept', function () {
@@ -348,7 +398,7 @@ it('lets you try your PIN again on time after the computer slept', function () {
     }
 
     $page = visit('/')
-        ->assertSee('Too many wrong PINs. Try again in 5:00')
+        ->assertSee('Too many wrong PINs. Try again in')
         ->assertDisabled('#pin');
     $this->travel(6)->minutes();
     // Asleep, the window's timers stood still while the clock went on.

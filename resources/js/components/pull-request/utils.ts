@@ -27,6 +27,14 @@ export interface DraftTarget {
     diffHunk?: string | null;
 }
 
+/** Whether the user is typing there, or in a dialog: keys then mean text rather than a shortcut, and the focus should stay. */
+export function isTyping(target: EventTarget | null): boolean {
+    return (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || !!target.closest('[role="dialog"]'))
+    );
+}
+
 type BadgeVariant = 'default' | 'secondary' | 'outline' | 'success' | 'danger' | 'warning' | 'info' | 'muted';
 
 /**

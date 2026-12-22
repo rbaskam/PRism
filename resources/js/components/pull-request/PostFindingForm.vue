@@ -8,7 +8,7 @@ import type { ReviewFinding } from '@/types';
 import { Loader2, MapPin, Send } from 'lucide-vue-next';
 import { onBeforeUnmount } from 'vue';
 import FindingTitle from './FindingTitle.vue';
-import { useDialog } from './page-view';
+import { usePageView } from './page-view';
 import SeverityBadge from './SeverityBadge.vue';
 import { findingLocation, refreshConversation } from './utils';
 
@@ -21,12 +21,13 @@ const props = defineProps<{
     finding: ReviewFinding;
 }>();
 
-const open = useDialog(props.pullRequestId, 'post-finding');
+const view = usePageView(props.pullRequestId);
 
 const {
     draft: comment,
     isSending,
     errors,
+    problem,
     send,
     reset,
 } = useDraft(`finding:${props.finding.id}:comment`, () => ({
@@ -42,14 +43,25 @@ onBeforeUnmount(() => {
     }
 });
 
+/** While this finding is being posted, the user may close the dialog and open it for another one. */
+function isOpen(): boolean {
+    return view.dialog === 'post-finding' && view.findingId === props.finding.id;
+}
+
+function close(): void {
+    if (isOpen()) {
+        view.dialog = null;
+    }
+}
+
 async function submit(): Promise<void> {
     if (comment.body.trim() === '') {
         return;
     }
 
-    if (await send('POST', route('findings.post', { finding: props.finding.id }), { body: comment.body })) {
+    if (await send('POST', route('findings.post', { finding: props.finding.id }), { body: comment.body }, isOpen)) {
         reset();
-        open.value = false;
+        close();
         refreshConversation(props.pullRequestId);
     }
 }
@@ -96,8 +108,8 @@ function handleKeydown(event: KeyboardEvent): void {
             <p class="text-xs text-muted-foreground">Markdown is supported. Press ⌘/Ctrl + Enter to post.</p>
         </div>
 
-        <DialogFooter pinned class="gap-2">
-            <Button type="button" variant="outline" @click="open = false">Cancel</Button>
+        <DialogFooter pinned class="gap-2" :problem="problem">
+            <Button type="button" variant="outline" @click="close">Cancel</Button>
             <Button type="submit" :disabled="isSending || comment.body.trim() === ''">
                 <Loader2 v-if="isSending" class="animate-spin" />
                 <Send v-else />

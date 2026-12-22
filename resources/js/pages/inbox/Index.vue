@@ -85,10 +85,11 @@ const subjectLabels: Record<string, string> = {
 
 /** Notifications marked as read while the request is in flight, so the row updates instantly. */
 const markingAsRead = ref<Set<number>>(new Set());
-const markingAll = ref(false);
+/** The button above the list is at work. */
+const isMarkingList = ref(false);
 
 function isUnread(notification: GithubNotification): boolean {
-    return notification.is_unread && !markingAsRead.value.has(notification.id) && !markingAll.value;
+    return notification.is_unread && !markingAsRead.value.has(notification.id);
 }
 
 const unreadCount = computed(() => props.notifications.filter(isUnread).length);
@@ -138,6 +139,17 @@ const visibleNotifications = computed(() =>
 
 const hasExtraFilters = computed(() => reasonFilter.value !== null || searchTerms.value.length > 0);
 
+/** What the button above the list marks as read: never something a filter hides. */
+const visibleUnread = computed(() => visibleNotifications.value.filter(isUnread));
+
+const markListLabel = computed(() => {
+    if (isMarkingList.value) {
+        return 'Marking as read…';
+    }
+
+    return hasExtraFilters.value && visibleUnread.value.length > 0 ? `Mark ${visibleUnread.value.length} as read` : 'Mark all as read';
+});
+
 function toggleReason(reason: string): void {
     reasonFilter.value = reasonFilter.value === reason ? null : reason;
 }
@@ -164,33 +176,32 @@ function open(notification: GithubNotification): void {
     openExternal(notification.html_url);
 }
 
-function markAsRead(notification: GithubNotification): void {
-    router.post(
-        route('inbox.read', { notification: notification.id }),
-        {},
-        {
-            preserveScroll: true,
-            onStart: () => (markingAsRead.value = new Set(markingAsRead.value).add(notification.id)),
-            onFinish: () => {
-                const remaining = new Set(markingAsRead.value);
-                remaining.delete(notification.id);
-                markingAsRead.value = remaining;
-            },
+function sendAsRead(notifications: GithubNotification[], url: string, data: Record<string, number[] | string | null> = {}): void {
+    const ids = notifications.map(({ id }) => id);
+
+    router.post(url, data, {
+        preserveScroll: true,
+        onStart: () => (markingAsRead.value = new Set([...markingAsRead.value, ...ids])),
+        onFinish: () => {
+            markingAsRead.value = new Set([...markingAsRead.value].filter((id) => !ids.includes(id)));
+            isMarkingList.value = false;
         },
-    );
+    });
 }
 
-/** Up to the newest one listed, also when the filters hide it: ones that arrived since the page loaded stay unread. */
-function markAllAsRead(): void {
-    router.post(
-        route('inbox.read-all'),
-        { up_to: props.notifications[0]?.updated_at ?? null },
-        {
-            preserveScroll: true,
-            onStart: () => (markingAll.value = true),
-            onFinish: () => (markingAll.value = false),
-        },
-    );
+function markAsRead(notification: GithubNotification): void {
+    sendAsRead([notification], route('inbox.read', { notification: notification.id }));
+}
+
+/** Without filters that's every one up to the newest listed: ones that arrived since the page loaded stay unread. */
+function markListAsRead(): void {
+    isMarkingList.value = true;
+
+    if (hasExtraFilters.value) {
+        sendAsRead(visibleUnread.value, route('inbox.read-some'), { notifications: visibleUnread.value.map(({ id }) => id) });
+    } else {
+        sendAsRead(props.notifications, route('inbox.read-all'), { up_to: props.notifications[0]?.updated_at ?? null });
+    }
 }
 </script>
 
@@ -199,10 +210,10 @@ function markAllAsRead(): void {
         <Head title="Inbox" />
 
         <template #header-actions>
-            <Button variant="outline" size="sm" :disabled="unreadCount === 0 || markingAll" @click="markAllAsRead">
-                <Loader2 v-if="markingAll" class="animate-spin" />
+            <Button variant="outline" size="sm" :disabled="visibleUnread.length === 0 || isMarkingList" @click="markListAsRead">
+                <Loader2 v-if="isMarkingList" class="animate-spin" />
                 <CheckCheck v-else />
-                Mark all as read
+                {{ markListLabel }}
             </Button>
         </template>
 
@@ -320,7 +331,10 @@ function markAllAsRead(): void {
                             :aria-label="subjectLabels[notification.subject_type] ?? notification.subject_type"
                         />
                         <div class="space-y-1 min-w-0 flex-1">
-                            <p :class="cn('truncate text-sm', isUnread(notification) ? 'font-semibold' : 'text-muted-foreground')">
+                            <p
+                                :class="cn('line-clamp-2 text-sm wrap-anywhere', isUnread(notification) ? 'font-semibold' : 'text-muted-foreground')"
+                                :title="notification.subject_title"
+                            >
                                 {{ notification.subject_title }}
                             </p>
                             <div class="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">

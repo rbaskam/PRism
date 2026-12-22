@@ -63,6 +63,8 @@ const {
     draft: fix,
     isSending,
     errors,
+    problem,
+    clearErrors,
     send,
     reset,
 } = useDraft(`pull-request:${props.pullRequest.id}:fix`, () => ({
@@ -134,7 +136,7 @@ watch(open, (isOpen) => {
     // Some may have been fixed or resolved since they were chosen.
     fix.findingIds = fix.findingIds.filter((id) => openFindings.value.some((finding) => finding.id === id));
     fix.threadIds = fix.threadIds.filter((id) => unresolvedThreads.value.some((thread) => thread.id === id));
-    errors.value = {};
+    clearErrors();
 });
 
 function toggleFinding(id: number, checked: boolean): void {
@@ -150,18 +152,28 @@ async function submit(): Promise<void> {
         return;
     }
 
-    const accepted = await send('POST', route('pull-requests.code-changes.store', { pullRequest: props.pullRequest.id }), {
-        target: chosenTarget.value,
-        instructions: fix.instructions.trim() === '' ? null : fix.instructions,
-        ...(fix.findingIds.length > 0 ? { finding_ids: fix.findingIds } : {}),
-        ...(selectedComments.value.length > 0 ? { comments: selectedComments.value.slice(0, MAX_COMMENTS) } : {}),
-    });
+    const sent = JSON.stringify(fix);
+    const accepted = await send(
+        'POST',
+        route('pull-requests.code-changes.store', { pullRequest: props.pullRequest.id }),
+        {
+            target: chosenTarget.value,
+            instructions: fix.instructions.trim() === '' ? null : fix.instructions,
+            ...(fix.findingIds.length > 0 ? { finding_ids: fix.findingIds } : {}),
+            ...(selectedComments.value.length > 0 ? { comments: selectedComments.value.slice(0, MAX_COMMENTS) } : {}),
+        },
+        () => open.value,
+    );
 
     if (accepted) {
         celebrate('FIX_WITH_CLAUDE');
-        reset();
-        open.value = false;
-        view.tab = 'changes';
+
+        // While it was being sent, the user may have opened the dialog for something else.
+        if (JSON.stringify(fix) === sent) {
+            reset();
+            open.value = false;
+            view.tab = 'changes';
+        }
     }
 }
 
@@ -348,9 +360,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     </span>
                 </p>
 
-                <InputError :message="otherError" />
-
-                <DialogFooter pinned class="gap-2">
+                <DialogFooter pinned class="gap-2" :problem="problem ?? otherError">
                     <Button type="button" variant="outline" @click="open = false">Cancel</Button>
                     <Button type="submit" :disabled="!canSubmit">
                         <Loader2 v-if="isSending" class="animate-spin" />

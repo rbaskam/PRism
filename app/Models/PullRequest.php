@@ -45,9 +45,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $my_review_submitted_at
  * @property string|null $my_review_commit_sha
  * @property Carbon|null $review_requested_at
+ * @property Carbon|null $review_requests_handled_until
  * @property bool $is_review_requested_from_me
  * @property bool $is_review_requested_directly
- * @property bool $is_review_request_handled
  * @property list<string>|null $requested_via_teams
  * @property list<string>|null $answered_team_requests
  * @property list<array<string, string>>|null $requested_reviewers
@@ -140,9 +140,9 @@ class PullRequest extends Model
         'my_review_submitted_at',
         'my_review_commit_sha',
         'review_requested_at',
+        'review_requests_handled_until',
         'is_review_requested_from_me',
         'is_review_requested_directly',
-        'is_review_request_handled',
         'requested_via_teams',
         'answered_team_requests',
         'requested_reviewers',
@@ -180,9 +180,9 @@ class PullRequest extends Model
             'my_review_state' => ReviewState::class,
             'my_review_submitted_at' => 'datetime',
             'review_requested_at' => 'datetime',
+            'review_requests_handled_until' => 'datetime',
             'is_review_requested_from_me' => 'boolean',
             'is_review_requested_directly' => 'boolean',
-            'is_review_request_handled' => 'boolean',
             'requested_via_teams' => 'array',
             'answered_team_requests' => 'array',
             'requested_reviewers' => 'array',

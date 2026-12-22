@@ -3,6 +3,7 @@
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\PullRequest;
 use App\Services\AppSettings;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('keeps a flash message for the page when a background poll arrives first', function () {
@@ -22,6 +23,7 @@ it('keeps a flash message for the page when a background poll arrives first', fu
 });
 
 it('keeps what went wrong for the page when one of its own JSON requests arrives first', function (Closure $request) {
+    Queue::fake();
     onboardedAccount();
     app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
     $pullRequest = PullRequest::factory()->create();

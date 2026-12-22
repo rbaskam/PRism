@@ -76,6 +76,8 @@ const props = defineProps<{
     selection: LineSelection | null;
     /** The box open under the selection: a question for Claude or a comment for GitHub. */
     composer: LineBox | null;
+    /** The user is writing about the selected lines, here or in another file. */
+    selectionLocked: boolean;
     permissions: PullRequestPermissions;
     layout: 'unified' | 'split';
 }>();
@@ -481,6 +483,7 @@ function toggleViewed(value: boolean): void {
                     :can-expand-end="canExpandEnd"
                     :expanding="expanding"
                     :selected-range="selectedRange"
+                    :selection-locked="selectionLocked"
                     :after-indexes="afterIndexes"
                     @line-click="(index: number, extend: boolean) => emit('line-click', index, extend)"
                     @select-rows="(fromIndex: number, toIndex: number) => emit('select-rows', fromIndex, toIndex)"

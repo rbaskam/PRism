@@ -84,6 +84,8 @@ const {
     draft: review,
     isSending,
     errors,
+    problem,
+    clearErrors,
     send,
     reset,
 } = useDraft(`pull-request:${props.pullRequest.id}:review`, () => ({
@@ -139,7 +141,7 @@ watch(open, (isOpen) => {
 
     review.event = isEventDisabled(props.initialEvent) ? 'COMMENT' : props.initialEvent;
     review.findingIds = selectedFindingIds.value;
-    errors.value = {};
+    clearErrors();
 });
 
 function toggleFinding(id: number, checked: boolean): void {
@@ -152,7 +154,8 @@ function selectAllFindings(select: boolean): void {
 
 async function removePendingComment(comment: PendingReviewComment): Promise<void> {
     removingId.value = comment.id;
-    await sendChange('DELETE', route('pending-comments.destroy', { pendingComment: comment.id }));
+    clearErrors();
+    await sendChange('DELETE', route('pending-comments.destroy', { pendingComment: comment.id }), {}, (message) => (problem.value = message));
     removingId.value = null;
 }
 
@@ -162,12 +165,17 @@ async function submit(): Promise<void> {
     }
 
     const event = review.event;
-    const accepted = await send('POST', route('pull-requests.reviews.store', { pullRequest: props.pullRequest.id }), {
-        event,
-        body: review.body.trim() === '' ? null : review.body,
-        head_sha: props.headSha,
-        ...(props.permissions.can_post_findings && selectedFindingIds.value.length > 0 ? { finding_ids: selectedFindingIds.value } : {}),
-    });
+    const accepted = await send(
+        'POST',
+        route('pull-requests.reviews.store', { pullRequest: props.pullRequest.id }),
+        {
+            event,
+            body: review.body.trim() === '' ? null : review.body,
+            head_sha: props.headSha,
+            ...(props.permissions.can_post_findings && selectedFindingIds.value.length > 0 ? { finding_ids: selectedFindingIds.value } : {}),
+        },
+        () => open.value,
+    );
 
     if (accepted) {
         celebrate(event);
@@ -336,7 +344,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     <SettingsHint v-else message="Attaching AI findings is off" />
                 </div>
 
-                <DialogFooter pinned class="gap-2">
+                <DialogFooter pinned class="gap-2" :problem="problem">
                     <Button type="button" variant="outline" @click="open = false">Cancel</Button>
                     <Button type="submit" :disabled="!canSubmit" :class="selectedOption.submitClass">
                         <Loader2 v-if="isSending" class="animate-spin" />

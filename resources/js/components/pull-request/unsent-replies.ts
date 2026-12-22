@@ -12,5 +12,9 @@ export function useUnsentReply(pullRequestId: number, inReplyTo: number | null) 
 
 /** A follow-up in a question thread that isn't asked yet. */
 export function useUnsentFollowUp(questionId: number) {
-    return useDraft(`question:${questionId}:follow-up`, () => ({ prompt: '' }));
+    return useDraft(`question:${questionId}:follow-up`, () => ({
+        prompt: '',
+        /** Cancelling closes the box and keeps the text for the next time it's opened. */
+        isOpen: false,
+    }));
 }

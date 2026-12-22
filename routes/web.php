@@ -136,6 +136,7 @@ Route::middleware(EnsureAppIsUnlocked::class)->group(function () {
 
             Route::get('inbox', [InboxController::class, 'index'])->name('inbox.index');
             Route::post('inbox/read-all', [InboxController::class, 'markAllAsRead'])->name('inbox.read-all');
+            Route::post('inbox/read-some', [InboxController::class, 'markSomeAsRead'])->name('inbox.read-some');
             Route::get('alerts', [AlertController::class, 'index'])->name('alerts.index');
             Route::post('alerts/read-all', [AlertController::class, 'markAllAsRead'])->name('alerts.read-all');
             Route::post('alerts/{alert}/read', [AlertController::class, 'markAsRead'])->name('alerts.read');

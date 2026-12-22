@@ -254,12 +254,18 @@ it('keeps a comment on its lines after a force push only while they have the sam
     $pullRequest = PullRequest::factory()->for(trackedRepository('acme/api'))->create(['number' => 7, 'head_sha' => 'newsha']);
     $comment = fn (string $path, string $body, array $attributes = []) => PendingReviewComment::factory()->for($pullRequest)->create(['path' => $path, 'line' => 2, 'body' => $body, 'head_sha' => 'oldsha', ...$attributes]);
     $comment('same.php', 'On the same code', ['start_line' => 1]);
+    $comment('elsewhere.php', 'On a line that is in another function now');
+    $comment('longer.php', 'On lines of which the first changed', ['start_line' => 1, 'line' => 6]);
     $comment('moved.php', 'On code that moved');
     $comment('gone.php', 'On a file that is gone');
     $comment('same.php', 'On a removed line', ['side' => 'LEFT']);
     $comment('moved.php', 'On a removed line of a changed file', ['side' => 'LEFT']);
     Http::fake([
         'api.github.com/repos/acme/api/contents/same.php*' => Http::response("one\ntwo\n"),
+        'api.github.com/repos/acme/api/contents/elsewhere.php?ref=oldsha' => Http::response("function delete() {\n    return true;\n}\n"),
+        'api.github.com/repos/acme/api/contents/elsewhere.php?ref=newsha' => Http::response("function create() {\n    return true;\n}\nfunction delete() {\n    return true;\n}\n"),
+        'api.github.com/repos/acme/api/contents/longer.php?ref=oldsha' => Http::response("1\n2\n3\n4\n5\n6\n"),
+        'api.github.com/repos/acme/api/contents/longer.php?ref=newsha' => Http::response("one\n2\n3\n4\n5\n6\n"),
         'api.github.com/repos/acme/api/contents/moved.php?ref=oldsha' => Http::response("one\ntwo\n"),
         'api.github.com/repos/acme/api/contents/moved.php?ref=newsha' => Http::response("zero\none\ntwo\n"),
         'api.github.com/repos/acme/api/contents/gone.php?ref=oldsha' => Http::response("one\ntwo\n"),
@@ -275,6 +281,8 @@ it('keeps a comment on its lines after a force push only while they have the sam
     expect($review['commit_id'])->toBe('newsha')
         ->and(array_column($review['comments'], 'body'))->toBe(['On the same code', 'On a removed line'])
         ->and($review['body'])->toBe(implode("\n\n---\n\n", [
+            "`elsewhere.php:2`\n\nOn a line that is in another function now",
+            "`longer.php:1-6`\n\nOn lines of which the first changed",
             "`moved.php:2`\n\nOn code that moved",
             "`gone.php:2`\n\nOn a file that is gone",
             "`moved.php:2`\n\nOn a removed line of a changed file",

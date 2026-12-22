@@ -23,6 +23,11 @@ const props = withDefaults(
         afterIndexes?: Set<number>;
         /** False for a read-only diff: line numbers can't be clicked and nothing can be selected. */
         interactive?: boolean;
+        /**
+         * The user is writing about the selected lines. Selecting code is for copying it then, and the arrow keys scroll.
+         * Only a click on a line number still chooses other lines.
+         */
+        selectionLocked?: boolean;
         layout?: 'unified' | 'split';
         /** Unchanged lines hidden above each hunk, by the hunk header's row index, that can be revealed. */
         hiddenAbove?: Map<number, number>;
@@ -35,6 +40,7 @@ const props = withDefaults(
         selectedRange: null,
         afterIndexes: () => new Set<number>(),
         interactive: true,
+        selectionLocked: false,
         layout: 'unified',
         hiddenAbove: () => new Map<number, number>(),
         canExpandEnd: false,
@@ -180,7 +186,7 @@ function handleMousedown(event: MouseEvent): void {
 
 /** Dragging across code selects the rows the text selection starts and ends in. */
 function handleMouseup(event: MouseEvent): void {
-    if (!props.interactive || (event.target as HTMLElement).closest('[data-gutter]')) {
+    if (!props.interactive || props.selectionLocked || (event.target as HTMLElement).closest('[data-gutter]')) {
         return;
     }
 
@@ -215,6 +221,7 @@ const selectableIndexes = computed(() => props.lines.filter(isSelectable).map((l
 function handleKeydown(event: KeyboardEvent): void {
     if (
         !props.interactive ||
+        props.selectionLocked ||
         event.target !== scroller.value ||
         event.metaKey ||
         event.ctrlKey ||

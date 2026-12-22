@@ -43,6 +43,25 @@ it('lists alerts under the bell and opens one where it happened', function () {
     expect($alert->fresh()->read_at)->not->toBeNull();
 });
 
+it('opens the page of a desktop notification you click, and keeps what you were writing', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $this->github->withPullRequests('acme/api', [FakeGithub::pullRequest(102, 'Fix login redirect')]);
+    syncFromGithub();
+    [$first, $second] = [PullRequest::firstWhere('number', 101), PullRequest::firstWhere('number', 102)];
+    $comment = 'textarea[placeholder="Add a comment to the pull request…"]';
+
+    $page = visitInDesktopApp("/pull-requests/{$first->id}?tab=conversation")
+        ->waitForText('Should the limit be configurable?')
+        ->fill($comment, 'Yes, because');
+    clickNotification($page, "/pull-requests/{$second->id}")
+        ->waitForText('Fix login redirect')
+        ->assertPathIs("/pull-requests/{$second->id}")
+        ->back()
+        ->waitForText('Should the limit be configurable?')
+        ->assertValue($comment, 'Yes, because')
+        ->assertNoJavaScriptErrors();
+});
+
 it('slides the list of alerts in from the edge of the window', function () {
     Alert::factory()->create(['title' => 'New activity on your pull request']);
 

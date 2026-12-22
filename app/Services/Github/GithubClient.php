@@ -6,6 +6,7 @@ use App\Enums\SubmitReviewEvent;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -502,6 +503,43 @@ class GithubClient
     }
 
     /**
+     * Mark some notifications as read. GitHub only takes them one by one, so this sends a few at the same time. Returns
+     * the ones it marked and what went wrong with another, if anything did.
+     *
+     * @param  list<string>  $threadIds
+     * @return array{marked: list<string>, problem: Throwable|null}
+     */
+    public function markNotificationsAsRead(array $threadIds): array
+    {
+        $marked = [];
+        $problem = null;
+
+        foreach (array_chunk($threadIds, 10) as $batch) {
+            $answers = Http::pool(fn (Pool $pool): array => array_map(
+                fn (string $threadId) => $this->configure($pool->as($threadId))->send('PATCH', "/notifications/threads/{$threadId}"),
+                $batch,
+            ));
+
+            foreach ($answers as $threadId => $answer) {
+                $failure = $answer instanceof Response ? $answer->toException() : $answer;
+
+                if ($failure === null) {
+                    $marked[] = (string) $threadId;
+                } elseif ($problem === null || self::isNotFound($problem)) {
+                    $problem = $failure;
+                }
+            }
+
+            // One that is gone says nothing about the others. Anything else, such as a limit, stops those too.
+            if ($problem !== null && ! self::isNotFound($problem)) {
+                break;
+            }
+        }
+
+        return ['marked' => $marked, 'problem' => $problem];
+    }
+
+    /**
      * Mark every notification up to a time as read. Without one GitHub also marks those that arrived since the last
      * poll, which the user hasn't seen.
      */
@@ -661,7 +699,12 @@ class GithubClient
 
     private function request(): PendingRequest
     {
-        return Http::baseUrl(self::BASE_URL)
+        return $this->configure(Http::createPendingRequest());
+    }
+
+    private function configure(PendingRequest $request): PendingRequest
+    {
+        return $request->baseUrl(self::BASE_URL)
             ->withToken($this->token)
             ->withHeaders([
                 'Accept' => 'application/vnd.github+json',
@@ -693,6 +736,11 @@ class GithubClient
         return $response->header('X-RateLimit-Remaining') === '0'
             || $response->header('Retry-After') !== ''
             || str_contains(strtolower((string) $response->json('message')), 'rate limit');
+    }
+
+    private static function isNotFound(Throwable $exception): bool
+    {
+        return $exception instanceof RequestException && $exception->response->notFound();
     }
 
     /**

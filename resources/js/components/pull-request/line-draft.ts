@@ -120,7 +120,8 @@ export function useLineDraft(pullRequestId: number) {
             return;
         }
 
-        const interrupted = isWriting.value ? path : null;
+        // What is on its way to the server isn't waiting for other lines. If it's refused, it comes back here.
+        const interrupted = isWriting.value && sendingAs.value === null ? path : null;
 
         select(null);
         draft.interrupted = interrupted;
@@ -212,7 +213,7 @@ export function useLineDraft(pullRequestId: number) {
         });
     }
 
-    return { draft, sendingAs, select, openBox, closeBox, checkSelection, resume, comment, ask };
+    return { draft, sendingAs, isWriting, select, openBox, closeBox, checkSelection, resume, comment, ask };
 }
 
 /** The lines a question is about, the way the server takes them. */

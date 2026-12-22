@@ -61,6 +61,20 @@ it('marks a notification as read on GitHub', function () {
         ->and(GithubNotification::firstWhere('github_id', '2')->is_unread)->toBeFalse();
 });
 
+it('marks only what the filters show as read', function () {
+    $page = visit('/inbox');
+    clickOnce($page, 'button[aria-pressed]:has-text("Mentioned")')
+        ->assertDontSee('Add rate limiting');
+    clickOnce($page, 'internal:role=button[name="Mark 1 as read"s]')
+        ->waitForText('1 notification marked as read.')
+        ->assertVisible('internal:role=button[name="Unread 2"s]')
+        ->assertNoJavaScriptErrors();
+
+    expect($this->github->sent('PATCH', '/notifications/threads/2'))->toHaveCount(1)
+        ->and($this->github->sent('PUT', '/notifications'))->toBe([])
+        ->and(GithubNotification::query()->where('is_unread', true)->orderBy('github_id')->pluck('github_id')->all())->toBe(['1', '3']);
+});
+
 it('marks everything on the page as read on GitHub, and nothing that arrived since it was opened', function () {
     $page = visit('/inbox')->assertSee('Add rate limiting');
     $arrivedSince = GithubNotification::factory()->create(['github_updated_at' => '2026-10-13 09:30:00', 'subject_title' => 'Add an export']);

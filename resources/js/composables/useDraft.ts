@@ -1,3 +1,4 @@
+import { useToasts } from '@/composables/useToasts';
 import { sendChange, type ChangeMethod } from '@/lib/changes';
 import { usePage } from '@inertiajs/vue3';
 import { onBeforeUnmount, onScopeDispose, reactive, ref, type Ref } from 'vue';
@@ -7,8 +8,14 @@ export interface Draft<T extends object> {
     isSending: Ref<boolean>;
     /** What is wrong with each field, after the server refused it. */
     errors: Ref<Record<string, string>>;
-    /** Sends it, and resolves to whether it was accepted. Reset the draft then; otherwise it is still there. */
-    send: (method: ChangeMethod, url: string, data: Record<string, unknown>) => Promise<boolean>;
+    /** What stopped it otherwise, for a dialog to show. Everywhere else it's said in the corner. */
+    problem: Ref<string | null>;
+    clearErrors: () => void;
+    /**
+     * Sends it, and resolves to whether it was accepted. Reset the draft then; otherwise it is still there. A dialog
+     * passes whether it's still open, since it covers the corner where problems are said.
+     */
+    send: (method: ChangeMethod, url: string, data: Record<string, unknown>, isDialogOpen?: () => boolean) => Promise<boolean>;
     reset: () => void;
 }
 
@@ -24,31 +31,50 @@ function createDraft(empty: () => object): StoredDraft {
     const draft = reactive(empty());
     const isSending = ref(false);
     const errors = ref<Record<string, string>>({});
+    const problem = ref<string | null>(null);
+    const { showToast } = useToasts();
+
+    function clearErrors(): void {
+        errors.value = {};
+        problem.value = null;
+    }
 
     return {
         draft,
         isSending,
         errors,
+        problem,
+        clearErrors,
         boxes: 0,
         isEmpty: () => JSON.stringify(draft) === JSON.stringify(empty()),
-        async send(method, url, data) {
+        async send(method, url, data, isDialogOpen) {
             if (isSending.value) {
                 return false;
             }
 
             isSending.value = true;
-            errors.value = {};
+            clearErrors();
 
-            const outcome = await sendChange(method, url, data);
+            const outcome = await sendChange(method, url, data, (message) => {
+                if (isDialogOpen?.()) {
+                    problem.value = message;
+                } else {
+                    showToast('error', message);
+                }
+            });
 
             errors.value = outcome.errors;
             isSending.value = false;
+
+            if (isDialogOpen && !isDialogOpen()) {
+                Object.values(outcome.errors).forEach((message) => showToast('error', message));
+            }
 
             return outcome.accepted;
         },
         reset() {
             Object.assign(draft, empty());
-            errors.value = {};
+            clearErrors();
         },
     };
 }

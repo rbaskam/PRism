@@ -50,13 +50,13 @@ class SyncRepositoryPullRequests
             );
 
             $seenIds[] = $pullRequest->id;
-            $isRequestHandled = $this->handleReviewRequest($pullRequest, $node, $account);
+            $isNewlyRequested = $this->handleReviewRequests($pullRequest, $this->mapper->requestedOnGithubSince($node, $account));
 
             if ($isFirstSync) {
                 continue;
             }
 
-            if ($isRequestHandled) {
+            if ($isNewlyRequested) {
                 $newlyRequested->push($pullRequest);
             }
 
@@ -73,19 +73,23 @@ class SyncRepositoryPullRequests
     }
 
     /**
-     * Note that a sync saw the review request GitHub lists for the user, and tell whether this was the first to. A
-     * draft's request counts once the draft is ready for review. The user's lists can't tell: they also count a review
-     * GitHub dismissed as awaiting, and opening the pull request can bring in its request before a sync does.
+     * Note up to when a sync has seen the user's review requests, and tell whether they are asked again since: every
+     * request GitHub still lists is newer than what the last sync saw. A draft's request counts once the draft is
+     * ready for review.
      *
-     * @param  array<string, mixed>  $node
+     * The user's lists can't tell. They also count a review GitHub dismissed as awaiting, opening the pull request can
+     * bring in its request before a sync does, and the user can answer and be asked again between two syncs.
      */
-    private function handleReviewRequest(PullRequest $pullRequest, array $node, GithubAccount $account): bool
+    private function handleReviewRequests(PullRequest $pullRequest, ?Carbon $requestedSince): bool
     {
-        if ($pullRequest->is_review_request_handled || $pullRequest->is_draft || ! $this->mapper->isRequestedOnGithub($node, $account)) {
+        if ($requestedSince === null || $pullRequest->is_draft) {
             return false;
         }
 
-        return $pullRequest->update(['is_review_request_handled' => true]);
+        $handledUntil = $pullRequest->review_requests_handled_until;
+        $pullRequest->update(['review_requests_handled_until' => $requestedSince->max($pullRequest->github_updated_at)]);
+
+        return $handledUntil === null || $requestedSince->gt($handledUntil);
     }
 
     /**
@@ -120,7 +124,6 @@ class SyncRepositoryPullRequests
                 'closed_at' => isset($state['closed_at']) ? Carbon::parse($state['closed_at']) : now(),
                 'merged_at' => isset($state['merged_at']) ? Carbon::parse($state['merged_at']) : null,
                 'is_review_requested_from_me' => false,
-                'is_review_request_handled' => false,
             ]);
         }
     }

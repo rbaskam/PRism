@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getInitials } from '@/composables/useInitials';
+import { useKeptWhileLocked } from '@/composables/useDraft';
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
@@ -291,6 +292,11 @@ function untrack(repository: Repository): void {
  * GitHub CLI.
  */
 const cliForm = useForm({ github_cli_path: props.githubCli.path_override ?? '' });
+
+Object.assign(
+    cliForm,
+    useKeptWhileLocked('settings:github-cli', () => (cliForm.isDirty ? cliForm.data() : null)),
+);
 
 useUnsavedChangesGuard(() => cliForm.isDirty);
 

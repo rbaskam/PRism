@@ -65,8 +65,32 @@ class InboxController extends Controller
     }
 
     /**
-     * Mark the notifications the user sees as read. The page says up to which time that is, because more can have
-     * arrived since it was loaded.
+     * Mark some notifications as read: the ones the page's filters show.
+     */
+    public function markSomeAsRead(Request $request, GithubClient $github): RedirectResponse
+    {
+        $request->validate([
+            'notifications' => ['required', 'array', 'max:'.GithubNotification::LISTED],
+            'notifications.*' => ['integer'],
+        ]);
+
+        /** @var list<string> $threadIds */
+        $threadIds = GithubNotification::query()->whereKey($request->array('notifications'))->where('is_unread', true)->pluck('github_id')->all();
+        ['marked' => $marked, 'problem' => $problem] = $github->markNotificationsAsRead($threadIds);
+
+        GithubNotification::query()->whereIn('github_id', $marked)->update(['is_unread' => false]);
+
+        if ($problem !== null) {
+            $progress = $marked === [] ? '' : sprintf(' %d of %d notifications were marked as read.', count($marked), count($threadIds));
+
+            return back()->with('error', GithubClient::describeFailure($problem).$progress);
+        }
+
+        return back()->with('success', trans_choice('{1} 1 notification marked as read.|[0,*] :count notifications marked as read.', count($marked)));
+    }
+
+    /**
+     * Mark every notification as read, up to the newest one the page listed: more can have arrived since it was loaded.
      */
     public function markAllAsRead(Request $request, GithubClient $github): RedirectResponse
     {

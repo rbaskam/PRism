@@ -8,6 +8,7 @@ import type { QuestionTarget } from './code-questions';
 import { formatLineRange } from './diff';
 import type { LineAction } from './line-draft';
 import SettingsHint from './SettingsHint.vue';
+import { isTyping } from './utils';
 
 /**
  * Writes a review comment on highlighted lines. "Comment" posts it to GitHub straight away; "Add to review" keeps it
@@ -75,6 +76,10 @@ function insertSuggestion(): void {
 }
 
 onMounted(() => {
+    if (isTyping(document.activeElement)) {
+        return;
+    }
+
     container.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 
     nextTick(() => {

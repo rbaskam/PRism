@@ -2,12 +2,14 @@
 
 namespace App\Listeners;
 
+use App\Events\PageRequested;
 use App\Models\Alert;
 use App\Providers\NativeAppServiceProvider;
 use App\Services\DesktopNotifier;
 use Native\Desktop\Events\Notifications\NotificationClicked;
 use Native\Desktop\Facades\Shell;
 use Native\Desktop\Facades\Window;
+use Native\Desktop\Windows\Window as NativeWindow;
 
 /**
  * Opens the alert behind a desktop notification when the user clicks it, the same as opening it under the bell in
@@ -43,7 +45,13 @@ class OpenNotificationTarget
             return;
         }
 
+        $isWindowOpen = collect(Window::all())->contains(fn (NativeWindow $window): bool => $window->getId() === NativeAppServiceProvider::MAIN_WINDOW);
         NativeAppServiceProvider::openMainWindow();
-        Window::get(NativeAppServiceProvider::MAIN_WINDOW)->url(url($alert->url));
+
+        if ($isWindowOpen) {
+            PageRequested::dispatch($alert->url);
+        } else {
+            Window::get(NativeAppServiceProvider::MAIN_WINDOW)->url(url($alert->url));
+        }
     }
 }

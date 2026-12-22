@@ -8,10 +8,17 @@ namespace App\Services\Github;
  */
 class CommentedCode
 {
+    /**
+     * How many lines above and below have to read the same too, as many as a diff shows. A line such as "}" or
+     * "return true;" can be in many places.
+     */
+    private const LINES_AROUND = 3;
+
     public function __construct(private readonly GithubClient $github) {}
 
     /**
-     * Whether the lines a comment is about read the same in another commit, so the comment can go there instead.
+     * Whether the lines a comment is about, and those around them, read the same in another commit, so the comment can
+     * go there instead.
      *
      * @param  array{path: string, line: int, side?: string, start_line?: int}  $comment  As GitHub's "create a review" API takes it.
      */
@@ -34,13 +41,16 @@ class CommentedCode
     }
 
     /**
+     * The commented lines with those around them, by their number.
+     *
      * @param  array{line: int, start_line?: int}  $comment
-     * @return list<string>
+     * @return array<int, string>
      */
     private static function lines(string $file, array $comment): array
     {
-        $start = $comment['start_line'] ?? $comment['line'];
+        $lines = explode("\n", str_replace("\r\n", "\n", $file));
+        $first = max(0, ($comment['start_line'] ?? $comment['line']) - 1 - self::LINES_AROUND);
 
-        return array_slice(explode("\n", str_replace("\r\n", "\n", $file)), $start - 1, $comment['line'] - $start + 1);
+        return array_slice($lines, $first, $comment['line'] + self::LINES_AROUND - $first, preserve_keys: true);
     }
 }

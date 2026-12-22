@@ -107,11 +107,11 @@ class ConnectGithubAccount
 
         PullRequest::query()->update([
             'is_review_requested_from_me' => false,
-            'is_review_request_handled' => false,
             'is_review_requested_directly' => false,
             'requested_via_teams' => json_encode([]),
             'answered_team_requests' => json_encode([]),
             'review_requested_at' => null,
+            'review_requests_handled_until' => null,
             'is_authored_by_me' => false,
             'is_assigned_to_me' => false,
             'is_mentioned' => false,

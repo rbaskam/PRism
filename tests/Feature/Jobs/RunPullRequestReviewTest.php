@@ -16,6 +16,7 @@ use App\Services\Git\Git;
 use App\Services\Git\PullRequestCheckout;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Queue\MaxAttemptsExceededException;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 
@@ -132,6 +133,27 @@ it('reviews the commits synced while it waited in the queue, and says so', funct
     'new commits' => ['syncedsha', 'syncedsha'],
     'no commit known' => [null, 'queuedsha'],
 ]);
+
+it('reviews the commits pushed since the last sync, and brings the pull request up to date', function () {
+    GithubAccount::factory()->create(['token' => 'ghp_test']);
+    connectClaude();
+    $pullRequest = PullRequest::factory()->for(trackedRepository('acme/app', ['local_path' => sys_get_temp_dir()]))->create(['number' => 7, 'head_sha' => 'syncedsha']);
+    $run = ReviewRun::factory()->queued()->for($pullRequest)->create(['head_sha' => 'syncedsha']);
+    Http::fake(['api.github.com/graphql' => Http::response(['data' => ['repository' => ['pullRequest' => githubPullRequestNode(['number' => 7, 'headRefOid' => 'pushedsha'])]]])]);
+    Process::fake([
+        '*rev-parse*refs/prism/pr-7*' => Process::result('pushedsha'),
+        '*--output-format*' => Process::result(claudeOutput(['summary' => 's', 'verdict' => 'approve', 'findings' => [], 'previous_findings' => []])),
+        '*' => Process::result(''),
+    ]);
+
+    RunPullRequestReview::dispatchSync($run);
+
+    expect($run->fresh())->head_sha->toBe('pushedsha')->checkout_failed->toBeFalse()
+        ->and($pullRequest->fresh()->head_sha)->toBe('pushedsha');
+    Process::assertRan(fn (PendingProcess $process): bool => in_array('worktree', $process->command, true)
+        && in_array('add', $process->command, true)
+        && end($process->command) === 'pushedsha');
+});
 
 it('tells Claude about earlier findings and the user decisions on them', function () {
     GithubAccount::factory()->create();

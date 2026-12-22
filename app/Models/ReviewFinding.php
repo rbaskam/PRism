@@ -98,7 +98,7 @@ class ReviewFinding extends Model
     }
 
     /**
-     * The latest review that still found it. Its line is from that review's commit.
+     * The latest review that said where it is. Its line is numbered in that review's commit.
      *
      * @return BelongsTo<ReviewRun, $this>
      */
@@ -108,9 +108,8 @@ class ReviewFinding extends Model
     }
 
     /**
-     * Build the stable fingerprint used to recognise the same finding across review runs. The line is left out, because
-     * new commits move it: when a review raises the same thing in several places of a file, they are told apart by
-     * their $occurrence.
+     * Build the stable fingerprint of a problem in a file. The line is left out, because new commits move it: the same
+     * problem in several places of a file is told apart by its $occurrence.
      */
     public static function fingerprintFor(?string $path, FindingCategory $category, string $title, int $occurrence = 1): string
     {
@@ -121,7 +120,7 @@ class ReviewFinding extends Model
     }
 
     /**
-     * The commit its line is numbered in: the one Claude last saw it in.
+     * The commit its line is numbered in.
      */
     public function commitSha(): ?string
     {

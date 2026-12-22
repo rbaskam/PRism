@@ -37,8 +37,13 @@ function describeProblem(error: unknown): string {
     return error.status === NOT_FOUND ? 'This is no longer in PRism, so nothing was sent.' : (error.reason ?? error.message);
 }
 
+function showProblem(message: string): void {
+    useToasts().showToast('error', message);
+}
+
 /**
- * Sends a change, such as a comment, and says in the corner what came of it.
+ * Sends a change, such as a comment, and says in the corner what came of it. A dialog covers the corner, so one says
+ * itself what went wrong (`sayProblem`).
  *
  * It is a request of its own, not an Inertia visit: Inertia stops telling the page about a visit when the next one
  * starts or the page is left, so the page wouldn't know whether a comment was posted.
@@ -46,7 +51,12 @@ function describeProblem(error: unknown): string {
  * The page is read again before this finishes. That shows the change, or what stopped it: the lock screen when the app
  * has locked itself, and the offer to restart PRism when its server has stopped.
  */
-export async function sendChange(method: ChangeMethod, url: string, data: Record<string, unknown> = {}): Promise<ChangeOutcome> {
+export async function sendChange(
+    method: ChangeMethod,
+    url: string,
+    data: Record<string, unknown> = {},
+    sayProblem: (message: string) => void = showProblem,
+): Promise<ChangeOutcome> {
     const { showToast } = useToasts();
     const outcome: ChangeOutcome = { accepted: false, errors: {} };
 
@@ -69,7 +79,7 @@ export async function sendChange(method: ChangeMethod, url: string, data: Record
 
         // The lock screen speaks for itself.
         if (fields.length === 0 && !(error instanceof HttpError && error.status === LOCKED)) {
-            showToast('error', describeProblem(error));
+            sayProblem(describeProblem(error));
         }
     }
 

@@ -69,7 +69,7 @@ class PullRequestFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'is_review_requested_from_me' => true,
             'is_review_requested_directly' => true,
-            'is_review_request_handled' => true,
+            'review_requests_handled_until' => now(),
         ]);
     }
 
@@ -82,7 +82,7 @@ class PullRequestFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'is_review_requested_from_me' => true,
             'is_review_requested_directly' => false,
-            'is_review_request_handled' => true,
+            'review_requests_handled_until' => now(),
             'requested_via_teams' => [$team],
         ]);
     }

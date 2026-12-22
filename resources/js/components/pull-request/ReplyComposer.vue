@@ -42,7 +42,7 @@ const props = withDefaults(
 const MAX_CONTEXT_COMMENTS = 50;
 const MAX_CONTEXT_BODY_LENGTH = 20000;
 
-const { draft: reply, isSending, errors, send } = useUnsentReply(props.pullRequestId, props.inReplyTo);
+const { draft: reply, isSending, errors, clearErrors, send } = useUnsentReply(props.pullRequestId, props.inReplyTo);
 const container = ref<HTMLElement | null>(null);
 /** Whether the user opened the box here. One with text in it is always open, also when that was written elsewhere. */
 const opened = ref(!props.collapsible || reply.body !== '');
@@ -71,7 +71,7 @@ async function expand(): Promise<void> {
 
 function clear(): void {
     reply.body = '';
-    errors.value = {};
+    clearErrors();
 
     if (props.collapsible) {
         opened.value = false;

@@ -130,7 +130,7 @@ describe('automatic AI reviews of one pull request over several syncs', function
     it('starts no second one when a team is asked as well while the user is still being asked', function () {
         $this->account->update(['teams' => [['organization' => 'acme', 'slug' => 'reviewers', 'name' => 'Reviewers']]]);
         $byName = FakeGithub::requestedFrom('octocat');
-        $byTeam = FakeGithub::requestedFromTeam('acme', 'reviewers');
+        $byTeam = FakeGithub::requestedFromTeam('acme', 'reviewers', '2026-10-03T10:00:00Z');
 
         expect(($this->reviewsAfter)($byName))->toBe(1)
             ->and(($this->reviewsAfter)(array_merge_recursive($byName, $byTeam)))->toBe(1);
@@ -141,17 +141,36 @@ describe('automatic AI reviews of one pull request over several syncs', function
             ->and(($this->reviewsAfter)(FakeGithub::reviewedBy('octocat', 'CHANGES_REQUESTED'), FakeGithub::onceRequestedFrom('octocat')))->toBe(1)
             ->and(($this->reviewsAfter)(FakeGithub::reviewedBy('octocat', 'CHANGES_REQUESTED'), FakeGithub::requestedFrom('octocat', '2026-10-03T10:00:00Z')))->toBe(2);
     });
+
+    it('starts another when the user reviewed and was asked again since the last sync', function () {
+        expect(($this->reviewsAfter)(FakeGithub::requestedFrom('octocat')))->toBe(1)
+            ->and(($this->reviewsAfter)(FakeGithub::reviewedBy('octocat', 'CHANGES_REQUESTED'), FakeGithub::requestedFrom('octocat', '2026-10-03T10:00:00Z')))->toBe(2);
+    });
+
+    it('starts no second one when the user approves while a sync is still reading what was there before', function () {
+        expect(($this->reviewsAfter)(FakeGithub::requestedFrom('octocat')))->toBe(1);
+        $this->node = githubPullRequestNode([...FakeGithub::reviewedBy('octocat', 'APPROVED'), ...FakeGithub::onceRequestedFrom('octocat')]);
+        app(RefreshPullRequest::class)->handle(PullRequest::sole(), $this->account);
+        expect(PullRequest::sole()->is_review_requested_from_me)->toBeFalse();
+
+        expect(($this->reviewsAfter)(FakeGithub::requestedFrom('octocat')))->toBe(1);
+    });
+
+    it('starts no second one for a request that is too old for GitHub to say when it was made', function () {
+        $requested = ['reviewRequests' => FakeGithub::requestedFrom('octocat')['reviewRequests']];
+
+        expect(($this->reviewsAfter)($requested))->toBe(1)
+            ->and(($this->reviewsAfter)($requested))->toBe(1);
+    });
 });
 
 it('does not take review requests that were open before PRism remembered them for new ones', function () {
-    $awaiting = PullRequest::factory()->awaitingMyReview()->create();
+    $awaiting = PullRequest::factory()->awaitingMyReview()->create(['github_updated_at' => '2026-12-01 10:00:00']);
     $draft = PullRequest::factory()->awaitingMyReview()->create(['is_draft' => true]);
-    $other = PullRequest::factory()->create();
-    Schema::table('pull_requests', fn (Blueprint $table) => $table->dropColumn('is_review_request_handled'));
+    Schema::table('pull_requests', fn (Blueprint $table) => $table->dropColumn('review_requests_handled_until'));
 
-    (require database_path('migrations/2026_12_22_123403_add_is_review_request_handled_to_pull_requests_table.php'))->up();
+    (require database_path('migrations/2026_12_22_123403_add_review_requests_handled_until_to_pull_requests_table.php'))->up();
 
-    expect($awaiting->fresh()->is_review_request_handled)->toBeTrue()
-        ->and($draft->fresh()->is_review_request_handled)->toBeFalse()
-        ->and($other->fresh()->is_review_request_handled)->toBeFalse();
+    expect($awaiting->fresh()->review_requests_handled_until?->toDateTimeString())->toBe('2026-12-01 10:00:00')
+        ->and($draft->fresh()->review_requests_handled_until)->toBeNull();
 });

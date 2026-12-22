@@ -88,7 +88,7 @@ it('posts a finding on the commit Claude last saw it in, or on the latest one wh
     $finding = ReviewFinding::factory()->for($pullRequest)->create(['path' => 'app/Foo bar.php', 'line' => 2, 'last_seen_review_run_id' => $lastSeen->id]);
     $commits = [];
     Http::fake([
-        'api.github.com/repos/acme/api/contents/app/Foo%20bar.php?ref=seensha' => Http::response("<?php\n\$total += 1;\n"),
+        'api.github.com/repos/acme/api/contents/app/Foo%20bar.php?ref=seensha' => Http::response("<?php\n\$total += 1;\n\n\nreturn \$total;\n"),
         'api.github.com/repos/acme/api/contents/app/Foo%20bar.php?ref=latestsha' => Http::response($latestCode),
         'api.github.com/repos/acme/api/pulls/7/comments' => function (Request $request) use (&$commits) {
             $commits[] = $request['commit_id'];
@@ -105,8 +105,9 @@ it('posts a finding on the commit Claude last saw it in, or on the latest one wh
     expect($commits)->toBe($expectedCommits)
         ->and($finding->fresh()->github_comment_id)->toBe($expectedComment);
 })->with([
-    'the line is still there' => ["<?php\r\n\$total += 1;\r\nreturn \$total;\r\n", ['seensha', 'latestsha'], 777],
-    'other code is on that line' => ["<?php\n\n\$total += 1;\n", ['seensha'], 888],
+    'the line is still there' => ["<?php\r\n\$total += 1;\r\n\r\n\r\nreturn \$total;\r\n// The end\r\n", ['seensha', 'latestsha'], 777],
+    'other code is on that line' => ["<?php\n\n\$total += 1;\n\n\nreturn \$total;\n", ['seensha'], 888],
+    'the same line is in other code' => ["<?php\n\$total += 1;\nsave(\$total);\n", ['seensha'], 888],
 ]);
 
 it('falls back to a conversation comment when the line is outside the diff', function () {

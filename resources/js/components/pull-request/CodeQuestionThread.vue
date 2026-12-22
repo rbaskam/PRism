@@ -45,11 +45,10 @@ const emit = defineEmits<{
 
 const { draft: followUp, isSending, errors, send, reset } = useUnsentFollowUp(props.thread.root.id);
 
-const open = ref(props.defaultOpen || followUp.prompt !== '');
+const open = ref(props.defaultOpen || followUp.isOpen);
 const confirmingDelete = ref(false);
 const deleting = ref(false);
 const retryingId = ref<number | null>(null);
-const followUpOpen = ref(followUp.prompt !== '');
 const followUpComposer = useTemplateRef('followUpComposer');
 const copiedId = ref<number | null>(null);
 
@@ -99,7 +98,7 @@ async function copySuggestion(question: CodeQuestion): Promise<void> {
 }
 
 async function openFollowUp(): Promise<void> {
-    followUpOpen.value = true;
+    followUp.isOpen = true;
     await nextTick();
     followUpComposer.value?.focusPrompt();
 }
@@ -113,7 +112,6 @@ async function askFollowUp(): Promise<void> {
 
     if (accepted) {
         reset();
-        followUpOpen.value = false;
     }
 }
 
@@ -287,7 +285,7 @@ async function destroy(): Promise<void> {
 
             <div class="bg-muted/20 px-4 py-2.5">
                 <AskClaudeComposer
-                    v-if="followUpOpen"
+                    v-if="followUp.isOpen"
                     ref="followUpComposer"
                     v-model:prompt="followUp.prompt"
                     :target="target"
@@ -295,7 +293,7 @@ async function destroy(): Promise<void> {
                     :is-sending="isSending"
                     :errors="errors"
                     variant="follow-up"
-                    @cancel="followUpOpen = false"
+                    @cancel="followUp.isOpen = false"
                     @submit="askFollowUp"
                 />
                 <button

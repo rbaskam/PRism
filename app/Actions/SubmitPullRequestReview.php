@@ -182,7 +182,9 @@ class SubmitPullRequestReview
      */
     private static function asText(array $comment): string
     {
-        return "`{$comment['path']}:{$comment['line']}`\n\n{$comment['body']}";
+        $lines = isset($comment['start_line']) ? "{$comment['start_line']}-{$comment['line']}" : $comment['line'];
+
+        return "`{$comment['path']}:{$lines}`\n\n{$comment['body']}";
     }
 
     /**

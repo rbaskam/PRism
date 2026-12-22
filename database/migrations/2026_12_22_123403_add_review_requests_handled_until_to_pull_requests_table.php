@@ -13,14 +13,14 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('pull_requests', function (Blueprint $table) {
-            $table->boolean('is_review_request_handled')->default(false);
+            $table->timestamp('review_requests_handled_until')->nullable();
         });
 
-        // The requests that are open now aren't news, so updating PRism doesn't start a review of every one of them.
+        // The requests PRism already knows aren't news, so updating it doesn't start a review of every one of them. A
+        // draft's request still is once the draft is ready for review.
         DB::table('pull_requests')
-            ->where('is_review_requested_from_me', true)
             ->where('is_draft', false)
-            ->update(['is_review_request_handled' => true]);
+            ->update(['review_requests_handled_until' => DB::raw('github_updated_at')]);
     }
 
     /**
@@ -29,7 +29,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('pull_requests', function (Blueprint $table) {
-            $table->dropColumn('is_review_request_handled');
+            $table->dropColumn('review_requests_handled_until');
         });
     }
 };

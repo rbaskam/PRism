@@ -8,6 +8,7 @@ import { computed, nextTick, onMounted, ref } from 'vue';
 import { questionStarters, type QuestionTarget } from './code-questions';
 import { formatLineRange } from './diff';
 import DiffHunk from './DiffHunk.vue';
+import { isTyping } from './utils';
 
 /**
  * Writes a question for Claude about highlighted lines, or a follow-up in an existing question thread.
@@ -49,7 +50,7 @@ function focusPrompt(): void {
 defineExpose({ focusPrompt });
 
 onMounted(() => {
-    if (!isFollowUp.value) {
+    if (!isFollowUp.value && !isTyping(document.activeElement)) {
         container.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         focusPrompt();
     }

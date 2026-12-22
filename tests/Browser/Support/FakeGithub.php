@@ -135,17 +135,17 @@ final class FakeGithub
     }
 
     /**
-     * Node fields for a review requested from a team, made on 1 October.
+     * Node fields for a review requested from a team, made on 1 October unless given.
      *
      * @return array<string, mixed>
      */
-    public static function requestedFromTeam(string $organization, string $slug): array
+    public static function requestedFromTeam(string $organization, string $slug, string $at = '2026-10-01T10:00:00Z'): array
     {
         $team = ['__typename' => 'Team', 'slug' => $slug, 'name' => Str::headline($slug), 'organization' => ['login' => $organization]];
 
         return [
             'reviewRequests' => ['nodes' => [['requestedReviewer' => $team]]],
-            'reviewRequestedEvents' => ['nodes' => [['createdAt' => '2026-10-01T10:00:00Z', 'requestedReviewer' => $team]]],
+            'reviewRequestedEvents' => ['nodes' => [['createdAt' => $at, 'requestedReviewer' => $team]]],
         ];
     }
 

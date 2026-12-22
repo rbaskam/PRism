@@ -2,6 +2,7 @@
 
 use App\Models\GithubNotification;
 use App\Models\PullRequest;
+use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -163,6 +164,39 @@ it('keeps every notification unread when GitHub fails to mark them as read', fun
         ->assertSessionMissing('success');
     expect(GithubNotification::where('is_unread', true)->count())->toBe(2);
 });
+
+it('marks only the notifications it is told to as read', function () {
+    $listed = GithubNotification::factory()->count(12)->sequence(fn (Sequence $sequence): array => ['github_id' => (string) (1001 + $sequence->index)])->create(['is_unread' => true]);
+    $hiddenByFilter = GithubNotification::factory()->create(['is_unread' => true]);
+    $alreadyRead = GithubNotification::factory()->create(['is_unread' => false]);
+    Http::fake(['api.github.com/notifications/threads/*' => Http::response(null, 205)]);
+
+    $response = $this->from(route('inbox.index'))->post(route('inbox.read-some'), ['notifications' => [...$listed->modelKeys(), $alreadyRead->id]]);
+
+    $response->assertRedirect(route('inbox.index'))->assertSessionHas('success', '12 notifications marked as read.');
+    expect(GithubNotification::where('is_unread', true)->pluck('id')->all())->toBe([$hiddenByFilter->id]);
+    Http::assertSentCount(12);
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH'
+        && $request->url() === 'https://api.github.com/notifications/threads/1012'
+        && $request->hasHeader('Authorization'));
+});
+
+it('keeps the notifications unread that GitHub did not mark, and says why', function (Closure $answer, array $expectedUnread, string $error) {
+    GithubNotification::factory()->count(12)->sequence(fn (Sequence $sequence): array => ['github_id' => (string) ($sequence->index + 1)])->create(['is_unread' => true]);
+    Http::fake([
+        'api.github.com/notifications/threads/2' => $answer,
+        'api.github.com/notifications/threads/*' => Http::response(null, 205),
+    ]);
+
+    $response = $this->post(route('inbox.read-some'), ['notifications' => GithubNotification::pluck('id')->all()]);
+
+    $response->assertSessionHas('error', $error)->assertSessionMissing('success');
+    expect(GithubNotification::where('is_unread', true)->pluck('github_id')->all())->toBe($expectedUnread);
+})->with([
+    'it no longer has one of them' => [fn () => Http::response(['message' => 'Not Found'], 404), ['2'], 'GitHub returned 404: Not Found 11 of 12 notifications were marked as read.'],
+    'it takes no more, so the rest is not sent' => [fn () => Http::response(['message' => 'Slow down'], 429), ['2', '11', '12'], 'GitHub returned 429: Slow down 9 of 12 notifications were marked as read.'],
+    'it cannot be reached' => [fn () => Http::failedConnection(), ['2', '11', '12'], 'Could not reach GitHub. Check your internet connection. 9 of 12 notifications were marked as read.'],
+]);
 
 it('counts only the unread notifications it lists in the sidebar', function () {
     GithubNotification::factory()->create(['is_unread' => true, 'github_updated_at' => now()->subDays(20)]);
