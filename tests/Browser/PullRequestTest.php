@@ -961,3 +961,69 @@ it('says when Claude reviewed without the linked checkout', function () {
         ->assertSeeIn('[data-checkout-failed]', 'Claude worked from the diff alone')
         ->assertNoJavaScriptErrors();
 });
+
+it('scrolls the row of tabs to the one that is open', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $isInSight = <<<'JS'
+        () => {
+            const tab = document.querySelector('[role="tab"][data-state="active"]');
+            const box = tab.getBoundingClientRect();
+            const row = tab.closest('.overflow-x-auto').getBoundingClientRect();
+
+            return box.left >= row.left && box.right <= row.right;
+        }
+        JS;
+
+    $page = visit("/pull-requests/{$pullRequest->id}?tab=history")
+        ->resize(960, 640)
+        ->assertScript($isInSight);
+    $page->navigate("/pull-requests/{$pullRequest->id}?tab=history")
+        ->assertSee('Review history')
+        ->assertScript($isInSight)
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps the actions of a pull request on one row in the smallest window', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewRun::factory()->for($pullRequest)->create();
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->resize(960, 640)
+        ->assertSeeIn('[data-pull-request-actions]', 'Fix with Claude')
+        ->assertScript('new Set([...document.querySelectorAll("[data-pull-request-actions] button")].map((button) => Math.round(button.getBoundingClientRect().top))).size', 1)
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps the submit button in sight in a review dialog that is taller than the window', function () {
+    app(AppSettings::class)->set(AppSettings::ALLOW_POSTING_FINDINGS, true);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewFinding::factory()->count(8)->for(ReviewRun::factory()->for($pullRequest))->create(['pull_request_id' => $pullRequest->id]);
+
+    $page = visit("/pull-requests/{$pullRequest->id}")->resize(960, 640);
+    clickOnce($page, 'internal:role=button[name="Comment"s]')
+        ->assertSee('Attach AI findings')
+        ->assertScript(<<<'JS'
+            () => {
+                const dialog = document.querySelector('[role="dialog"]');
+                const submit = dialog.querySelector('button[type="submit"]').getBoundingClientRect();
+
+                const bottom = dialog.getBoundingClientRect().bottom;
+                const footer = dialog.querySelector('button[type="submit"]').parentElement.getBoundingClientRect();
+
+                // Nothing may show under the buttons either.
+                return dialog.scrollHeight > dialog.clientHeight && submit.bottom <= bottom && Math.abs(footer.bottom - bottom) <= 2;
+            }
+            JS)
+        ->assertNoJavaScriptErrors();
+});
+
+it('highlights the open pull request once in the sidebar', function () {
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $pullRequest->update(['review_requested_at' => now()]);
+
+    visit("/pull-requests/{$pullRequest->id}")
+        ->assertPresent("[data-recently-added-pull-requests] [data-sidebar-pull-request=\"{$pullRequest->id}\"]")
+        ->assertPresent("[data-recent-pull-requests] [data-sidebar-pull-request=\"{$pullRequest->id}\"]")
+        ->assertCount('[data-sidebar-pull-request] [data-active="true"]', 1)
+        ->assertNoJavaScriptErrors();
+});

@@ -98,7 +98,27 @@ const activeTab = ref(requestedTab !== null && tabs.includes(requestedTab) ? req
 const tabScroller = ref<HTMLElement | null>(null);
 const { arrivedState: tabScrollEdges, measure: measureTabScroll } = useScroll(tabScroller);
 
-useResizeObserver(tabScroller, () => measureTabScroll());
+/** Scrolls the row, never the page, until the chosen tab is clear of the faded edges. */
+function revealActiveTab(): void {
+    const row = tabScroller.value;
+    const tab = row?.querySelectorAll<HTMLElement>('[role="tab"]')[tabs.indexOf(activeTab.value)];
+
+    if (row && tab) {
+        const { left, width } = tab.getBoundingClientRect();
+        const rowBox = row.getBoundingClientRect();
+
+        row.scrollLeft += left + width / 2 - (rowBox.left + rowBox.width / 2);
+    }
+}
+
+/** The row grows when a count arrives, such as the conversation's, so both it and its frame are watched. */
+const tabRow = computed(() => (tabScroller.value?.firstElementChild ?? null) as HTMLElement | null);
+
+useResizeObserver([tabScroller, tabRow], () => {
+    revealActiveTab();
+    measureTabScroll();
+});
+watch(activeTab, revealActiveTab, { flush: 'post' });
 
 const tabScrollerMask = computed(() => {
     const start = tabScrollEdges.left ? 'black' : 'transparent';
@@ -291,7 +311,7 @@ function openPostDialog(finding: ReviewFinding): void {
 
                 <Tabs v-model="activeTab" class="min-w-0">
                     <div ref="tabScroller" class="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0" :style="tabScrollerMask">
-                        <TabsList>
+                        <TabsList class="*:gap-1 *:px-2.5">
                             <TabsTrigger value="findings">
                                 <Loader2 v-if="isReviewRunning" class="size-3.5 animate-spin text-violet-500" />
                                 <Sparkles v-else class="size-3.5" />

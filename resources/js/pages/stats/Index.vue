@@ -213,8 +213,8 @@ const mostExpensive = computed(() => Math.max(0, ...props.claude.repositories.ma
                     </div>
 
                     <p class="text-xs text-muted-foreground">
-                        {{ $page.props.name }} notes when you were asked to review as it syncs a pull request, starting with this version. Pull
-                        requests that were closed before then count as reviews, but not as requests.
+                        {{ $page.props.name }} notes when you were asked to review as it syncs a pull request. Pull requests that were closed before
+                        it started doing so count as reviews, but not as requests.
                     </p>
                 </template>
             </section>

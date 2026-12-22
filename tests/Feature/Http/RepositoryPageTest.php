@@ -28,9 +28,9 @@ it('lists the tracked repositories by name with their pull request counts', func
         ->has('repositories', 2)
         ->where('repositories.0.id', $api->id)
         ->where('repositories.0.local_path', '/Users/octocat/Code/api')
-        ->where('repositories.0.counts', ['open' => 1, 'awaiting' => 1, 'approved' => 0])
+        ->where('repositories.0.counts', ['open' => 1, 'awaiting' => 1, 'approved' => 0, 'changes_requested' => 0])
         ->where('repositories.1.id', $web->id)
-        ->where('repositories.1.counts', ['open' => 0, 'awaiting' => 0, 'approved' => 0]));
+        ->where('repositories.1.counts', ['open' => 0, 'awaiting' => 0, 'approved' => 0, 'changes_requested' => 0]));
 });
 
 it('shows no repositories until some are tracked', function () {

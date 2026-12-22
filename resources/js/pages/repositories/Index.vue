@@ -44,6 +44,10 @@ function approvedCount(repository: Repository): number {
     return repository.counts?.approved ?? 0;
 }
 
+function changesRequestedCount(repository: Repository): number {
+    return repository.counts?.changes_requested ?? 0;
+}
+
 /** Repositories waiting on the user's review first, then the busiest. */
 const sortedRepositories = computed(() =>
     [...props.repositories].sort(
@@ -62,12 +66,18 @@ const totals = computed(() => ({
     awaiting: props.repositories.reduce((total, repository) => total + awaitingCount(repository), 0),
 }));
 
+/** A thick edge in the colour of the most pressing status, or a plain border when there is none. */
 function cardBorder(repository: Repository): string {
     if (awaitingCount(repository) > 0) {
-        return attentionStyles.awaiting.border;
+        return cn('border-l-[3px]', attentionStyles.awaiting.border);
     }
 
-    return approvedCount(repository) > 0 ? attentionStyles.approved.border : 'border-l-transparent';
+    if (changesRequestedCount(repository) > 0) {
+        return cn('border-l-[3px]', attentionStyles.changes_requested.border);
+    }
+
+    // The padding makes up for the thinner edge, so the text lines up with the other cards.
+    return approvedCount(repository) > 0 ? cn('border-l-[3px]', attentionStyles.approved.border) : 'pl-[calc(1rem+2px)]';
 }
 
 onKeyStroke('/', (event) => {
@@ -175,7 +185,7 @@ function onSearchEscape(event: KeyboardEvent): void {
                     :href="route('repositories.show', { repository: repository.id })"
                     :class="
                         cn(
-                            'flex flex-col gap-3 rounded-lg border border-l-[3px] bg-card p-4 shadow-xs transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
+                            'flex flex-col gap-3 rounded-lg border bg-card p-4 shadow-xs transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
                             cardBorder(repository),
                         )
                     "
@@ -209,11 +219,18 @@ function onSearchEscape(event: KeyboardEvent): void {
                             <span class="size-1.5 rounded-full" :class="attentionStyles.awaiting.dot" />
                             {{ awaitingCount(repository) }} awaiting your review
                         </Badge>
+                        <Badge v-if="changesRequestedCount(repository) > 0" variant="warning">
+                            <span class="size-1.5 rounded-full" :class="attentionStyles.changes_requested.dot" />
+                            {{ changesRequestedCount(repository) }} changes requested
+                        </Badge>
                         <Badge v-if="approvedCount(repository) > 0" variant="success">
                             <span class="size-1.5 rounded-full" :class="attentionStyles.approved.dot" />
                             {{ approvedCount(repository) }} approved by you
                         </Badge>
-                        <span v-if="awaitingCount(repository) === 0 && approvedCount(repository) === 0" class="text-xs text-muted-foreground">
+                        <span
+                            v-if="awaitingCount(repository) + changesRequestedCount(repository) + approvedCount(repository) === 0"
+                            class="text-xs text-muted-foreground"
+                        >
                             Nothing waiting on you
                         </span>
                     </div>

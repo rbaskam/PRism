@@ -28,8 +28,8 @@ it('lists tracked repositories with their counts, and their open pull requests b
 
     $response->assertOk()
         ->assertJsonPath('repositories', [
-            ['id' => $api->id, 'full_name' => 'acme/api', 'counts' => ['open' => 1, 'awaiting' => 0, 'approved' => 0]],
-            ['id' => $web->id, 'full_name' => 'acme/web', 'counts' => ['open' => 1, 'awaiting' => 1, 'approved' => 0]],
+            ['id' => $api->id, 'full_name' => 'acme/api', 'counts' => ['open' => 1, 'awaiting' => 0, 'approved' => 0, 'changes_requested' => 0]],
+            ['id' => $web->id, 'full_name' => 'acme/web', 'counts' => ['open' => 1, 'awaiting' => 1, 'approved' => 0, 'changes_requested' => 0]],
         ])
         ->assertJsonPath('pull_requests.*.id', [$mine->id, $awaiting->id, $closed->id])
         ->assertJsonPath('pull_requests.1', [
@@ -58,7 +58,7 @@ it('counts an approved pull request with review comments drafted in PRism as awa
     $response = $this->getJson(route('quick-switcher'));
 
     $response->assertOk()
-        ->assertJsonPath('repositories.0.counts', ['open' => 2, 'awaiting' => 1, 'approved' => 0])
+        ->assertJsonPath('repositories.0.counts', ['open' => 2, 'awaiting' => 1, 'approved' => 0, 'changes_requested' => 0])
         ->assertJsonPath('pull_requests.*.id', [$drafted->id, $assigned->id])
         ->assertJsonPath('pull_requests.*.attention', ['awaiting', 'assigned']);
 });

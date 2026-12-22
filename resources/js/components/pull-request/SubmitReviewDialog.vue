@@ -282,7 +282,7 @@ function handleKeydown(event: KeyboardEvent): void {
                     <SettingsHint v-else message="Attaching AI findings is off" />
                 </div>
 
-                <DialogFooter class="gap-2">
+                <DialogFooter pinned class="gap-2">
                     <Button type="button" variant="outline" @click="open = false">Cancel</Button>
                     <Button type="submit" :disabled="!canSubmit" :class="selectedOption.submitClass">
                         <Loader2 v-if="form.processing" class="animate-spin" />

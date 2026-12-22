@@ -11,8 +11,14 @@ import { computed, ref } from 'vue';
  * The pull requests the user opened most recently, so they can get back to ones they started reviewing without
  * searching for them again.
  */
+const props = defineProps<{
+    /** Whether "Recently added" is shown above this list. */
+    isBelowRecentlyAdded: boolean;
+}>();
+
 const page = usePage<SharedData>();
 const pullRequests = computed(() => page.props.recentPullRequests ?? []);
+const listAbove = computed(() => (props.isBelowRecentlyAdded ? page.props.recentlyAddedPullRequests : undefined));
 const clearing = ref(false);
 
 /**
@@ -37,6 +43,7 @@ async function clear(): Promise<void> {
         name="recently-viewed"
         label="Recently viewed"
         :pull-requests="pullRequests"
+        :list-above="listAbove"
         empty-hint="Pull requests you open appear here."
         data-recent-pull-requests
     >

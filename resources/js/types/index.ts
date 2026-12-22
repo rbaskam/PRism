@@ -163,7 +163,7 @@ export interface Repository {
     local_path: string | null;
     synced_at: string | null;
     /** Present when the repository was loaded with pull request counts. */
-    counts?: { open: number; awaiting: number; approved: number };
+    counts?: { open: number; awaiting: number; approved: number; changes_requested: number };
 }
 
 /** A repository the GitHub account can access, as returned by GET /github/repositories. */

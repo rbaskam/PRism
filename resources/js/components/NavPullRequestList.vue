@@ -29,6 +29,8 @@ const props = defineProps<{
     emptyHint: string;
     /** Show how long ago each pull request was added. */
     showAddedTime?: boolean;
+    /** The list above this one: the open pull request is highlighted there when it is in both, so only one row looks selected. */
+    listAbove?: RecentPullRequest[];
 }>();
 
 const page = usePage();
@@ -86,6 +88,10 @@ function isActive(pullRequest: RecentPullRequest): boolean {
     return page.url.split(/[?#]/)[0] === path;
 }
 
+function isHighlighted(pullRequest: RecentPullRequest): boolean {
+    return isActive(pullRequest) && !props.listAbove?.some((other) => other.id === pullRequest.id);
+}
+
 /** "Merged", "Closed" or "Draft", read out after the number since the icon alone shows it. */
 function stateLabel(pullRequest: RecentPullRequest): string | null {
     return closedStateLabel(pullRequest)?.label ?? (pullRequest.is_draft ? 'Draft' : null);
@@ -114,7 +120,7 @@ function stateLabel(pullRequest: RecentPullRequest): string | null {
                         <SidebarMenuButton
                             as-child
                             class="h-auto py-1.5 transition-[width,height,padding,color,background-color] duration-150"
-                            :is-active="isActive(pullRequest)"
+                            :is-active="isHighlighted(pullRequest)"
                         >
                             <Link
                                 :href="route('pull-requests.show', { pullRequest: pullRequest.id })"

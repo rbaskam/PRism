@@ -230,7 +230,7 @@ export interface ClaudeConnectionSettings {
                     <template v-else>
                         <p class="font-medium">{{ status.installed ? "Claude Code couldn't be started" : "Claude Code wasn't found" }}</p>
                         <p v-if="status.binary" class="font-mono text-xs break-all text-muted-foreground">{{ status.binary }}</p>
-                        <p class="wrap-break-word whitespace-pre-line text-muted-foreground">{{ status.error }}</p>
+                        <p v-if="status.installed" class="wrap-break-word whitespace-pre-line text-muted-foreground">{{ status.error }}</p>
                         <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
                             <ExternalLink
                                 href="https://claude.com/claude-code"

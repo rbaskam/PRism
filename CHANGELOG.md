@@ -22,7 +22,11 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 - Lists of pull requests show the ones awaiting your review first. If your list was sorted by **Recently updated**, the previous default, it moves to the new order once; you can switch back and PRism remembers it.
 - **Finish your review** starts on **Comment** instead of **Approve**, so you can't approve by accident.
 - Unread notifications in the inbox are tinted with your accent colour instead of always being blue.
-- The pull request page uses less space above the tabs in a low window.
+- A pull request's header is shorter: the buttons to review and to run Claude share one row, and **Snooze** and **Open on GitHub** are icons at the top right.
+- Repository cards also show how many pull requests you requested changes on.
+- The open pull request is highlighted once in the sidebar, not in both lists.
+- The review prompt settings mark the placeholders your prompt uses with a tick.
+- Times in the inbox line up on the right; the buttons take their place when you point at a notification.
 
 ### Fixed
 
@@ -33,6 +37,9 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 - Findings you marked **Not useful** or **Not a blocker** are no longer offered when you submit a review, and **Not a blocker** findings no longer show in the diff.
 - The number of pull requests awaiting your review, in the sidebar and on the Dock icon, leaves out repositories you no longer track.
 - A pull request opens with a message when GitHub can't return its conversation, instead of an error page.
+- The tab you open on a pull request is scrolled into view when the tabs don't all fit, and they now fit in a laptop window.
+- **Cancel** and **Submit** stay in sight in a dialog that is taller than the window.
+- Repository cards with nothing waiting on you have a border on their left side again.
 - Times are rounded the same way everywhere, so a pull request no longer says "2 days ago" in one place and "1 day" in another.
 
 ## [0.34.1] - 2026-12-21
