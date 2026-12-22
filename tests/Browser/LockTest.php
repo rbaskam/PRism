@@ -191,8 +191,10 @@ it('shows the lock screen as soon as you come back after it locked itself, and r
     clickOnce($page, 'internal:role=button[name="Unlock"s]')
         ->waitForText('My pull requests')
         ->navigate('/repositories')
-        ->assertPathIs('/repositories');
+        ->waitForText('Manage repositories');
     $this->travel(6)->minutes();
+    // The browser's clock moves on too: it reports activity at most every 30 seconds, and the mouse may just have moved.
+    $page->script('function () { const now = Date.now; Date.now = () => now() + 6 * 60 * 1000; }');
 
     $page->keys('#app', 'a');
     $page->waitForText('Enter your PIN to continue.')
