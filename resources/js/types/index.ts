@@ -276,6 +276,8 @@ export interface PullRequest {
     closed_at: string | null;
     merged_at: string | null;
     synced_at: string | null;
+    /** On the pull request's own page: nothing has happened on GitHub since the conversation was read. */
+    is_conversation_current?: boolean;
 }
 
 export interface ReviewFinding {
@@ -356,6 +358,8 @@ export interface PendingReviewComment {
     start_line: number | null;
     line: number;
     body: string;
+    /** The commit it was written on. */
+    head_sha: string | null;
     created_at: string | null;
 }
 

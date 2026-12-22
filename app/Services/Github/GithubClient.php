@@ -3,6 +3,7 @@
 namespace App\Services\Github;
 
 use App\Enums\SubmitReviewEvent;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
@@ -16,6 +17,16 @@ use Throwable;
 class GithubClient
 {
     public const BASE_URL = 'https://api.github.com';
+
+    /**
+     * The most notifications GitHub sends at once.
+     */
+    public const NOTIFICATIONS_PER_PAGE = 50;
+
+    /**
+     * How many pages of notifications to read: together as many as the inbox shows.
+     */
+    public const NOTIFICATION_PAGES = 4;
 
     private const MAX_REPOSITORY_PAGES = 10;
 
@@ -418,11 +429,12 @@ class GithubClient
             $request = $request->withHeaders(['If-Modified-Since' => $lastModified]);
         }
 
-        $response = $request->get('/notifications', [
+        $query = [
             'all' => 'true',
-            'per_page' => 50,
+            'per_page' => self::NOTIFICATIONS_PER_PAGE,
             'since' => now()->subDays(14)->toIso8601ZuluString(),
-        ]);
+        ];
+        $response = $request->get('/notifications', $query);
 
         if ($response->status() === 304) {
             return ['not_modified' => true, 'last_modified' => $lastModified, 'notifications' => []];
@@ -431,8 +443,27 @@ class GithubClient
         return [
             'not_modified' => false,
             'last_modified' => $response->throw()->header('Last-Modified') ?: null,
-            'notifications' => $response->json(),
+            'notifications' => [...$response->json(), ...$this->olderNotifications($query, count($response->json()))],
         ];
+    }
+
+    /**
+     * The pages after the first, as far back as the inbox shows. After a weekend away there can be several.
+     *
+     * @param  array<string, mixed>  $query
+     * @return list<array<string, mixed>>
+     */
+    private function olderNotifications(array $query, int $countOnPage): array
+    {
+        $notifications = [];
+
+        for ($page = 2; $countOnPage === self::NOTIFICATIONS_PER_PAGE && $page <= self::NOTIFICATION_PAGES; $page++) {
+            $onPage = $this->readRequest()->get('/notifications', [...$query, 'page' => $page])->throw()->json();
+            $countOnPage = count($onPage);
+            array_push($notifications, ...$onPage);
+        }
+
+        return $notifications;
     }
 
     public function markNotificationAsRead(string $threadId): void
@@ -441,9 +472,13 @@ class GithubClient
         $this->request()->send('PATCH', "/notifications/threads/{$threadId}")->throw();
     }
 
-    public function markAllNotificationsAsRead(): void
+    /**
+     * Mark every notification up to a time as read. Without one GitHub also marks those that arrived since the last
+     * poll, which the user hasn't seen.
+     */
+    public function markAllNotificationsAsRead(CarbonInterface $upTo): void
     {
-        $this->request()->put('/notifications', ['read' => true])->throw();
+        $this->request()->put('/notifications', ['read' => true, 'last_read_at' => $upTo->toIso8601ZuluString()])->throw();
     }
 
     /**

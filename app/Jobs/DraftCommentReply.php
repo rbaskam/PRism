@@ -62,9 +62,14 @@ class DraftCommentReply implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
+        // Written before the queue gave up on the job: the draft stays.
+        if ($this->draft->fresh()?->status->isActive() !== true) {
+            return;
+        }
+
         $this->draft->update([
             'status' => AiTaskStatus::Failed,
-            'error' => $exception?->getMessage() ?? 'Drafting the reply stopped unexpectedly.',
+            'error' => ClaudeException::describe($exception),
         ]);
     }
 

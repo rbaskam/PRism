@@ -307,3 +307,19 @@ it('records whether the linked checkout could be used', function (?string $local
     'new commits were pushed while it waited' => [sys_get_temp_dir(), 'newersha', true],
     'none is linked' => [null, 'abc123', false],
 ]);
+
+it('leaves a review cancelled just as Claude finished cancelled', function () {
+    GithubAccount::factory()->create();
+    connectClaude();
+    $run = ReviewRun::factory()->queued()->create();
+    Process::fake(['*' => function () use ($run) {
+        ReviewRun::findOrFail($run->id)->cancel();
+
+        return Process::result(claudeOutput(['summary' => 's', 'verdict' => 'approve', 'findings' => [], 'previous_findings' => []]));
+    }]);
+
+    RunPullRequestReview::dispatchSync($run);
+
+    expect($run->fresh())->status->toBe(AiTaskStatus::Cancelled)->summary->toBeNull()
+        ->and(Alert::count())->toBe(0);
+});

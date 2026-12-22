@@ -12,6 +12,7 @@ use App\Models\Repository;
 use App\Models\ReviewFinding;
 use App\Models\ReviewRun;
 use App\Services\AppSettings;
+use App\Services\UpdateChecker;
 use Illuminate\Support\Facades\Queue;
 use Tests\Browser\Support\FakeGithub;
 
@@ -662,6 +663,26 @@ it('says when nothing matches in the quick switcher', function () {
         ->assertNoJavaScriptErrors();
 });
 
+it('says what changed after an update, with the button that closes it ready to press', function () {
+    githubWithPullRequestsForOctocat();
+    syncFromGithub();
+    app(AppSettings::class)->set(UpdateChecker::LAST_SEEN_VERSION, '0.35.0');
+    config(['prism.version' => '0.36.0']);
+
+    $page = visit('/')
+        ->assertSee("What's new in PRism v0.36.0")
+        ->assertScript('document.activeElement.textContent.trim()', 'Got it');
+    trackRequests($page);
+    $page->keys('internal:role=button[name="Got it"s]', 'Enter')
+        ->assertMissing('[role="dialog"]');
+    waitForRequests($page);
+
+    $page->navigate('/')
+        ->assertSee('Add rate limiting')
+        ->assertDontSee("What's new in PRism")
+        ->assertNoJavaScriptErrors();
+});
+
 it('shows counts as dots and keeps search in reach when the sidebar is collapsed to icons', function () {
     githubWithPullRequestsForOctocat();
     syncFromGithub();
@@ -672,6 +693,7 @@ it('shows counts as dots and keeps search in reach when the sidebar is collapsed
         ->assertScript('document.querySelector("[data-collapsible]")?.dataset.collapsible', 'icon')
         ->assertVisible('[data-collapsed-badge]')
         ->assertMissing('[data-sidebar="menu-badge"]')
+        ->assertMissing('[data-sidebar="header"] a span')
         ->assertScript('document.querySelector("[data-collapsed-badge]").textContent.trim()', '3 awaiting your review');
 
     clickOnce($page, 'internal:role=button[name="Search…"s]')

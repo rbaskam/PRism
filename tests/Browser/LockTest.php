@@ -183,3 +183,49 @@ it('fits in the smallest window', function () {
         ->assertScript($fits, true)
         ->assertNoJavaScriptErrors();
 });
+
+it('shows the lock screen as soon as you come back after it locked itself, and returns to the page you were on', function () {
+    app(AppSettings::class)->set(AppSettings::APP_LOCK_AUTO_LOCK_MINUTES, 5);
+    $page = visit('/')
+        ->fill('#pin', '2468');
+    clickOnce($page, 'internal:role=button[name="Unlock"s]')
+        ->waitForText('My pull requests')
+        ->navigate('/repositories')
+        ->assertPathIs('/repositories');
+    $this->travel(6)->minutes();
+
+    $page->keys('#app', 'a');
+    $page->waitForText('Enter your PIN to continue.')
+        ->assertPathIs('/lock')
+        ->fill('#pin', '2468');
+    clickOnce($page, 'internal:role=button[name="Unlock"s]')
+        ->waitForText('Manage repositories')
+        ->assertPathIs('/repositories')
+        ->assertNoJavaScriptErrors();
+});
+
+it('waits with Touch ID until you look at the app', function () {
+    $lock = Mockery::mock(AppLock::class, [app(AppSettings::class)])->makePartial();
+    $lock->shouldReceive('biometricsAvailable')->andReturnTrue();
+    $lock->shouldReceive('biometricsLabel')->andReturn('Touch ID');
+    $lock->shouldReceive('verifyWithBiometrics')->once()->andReturnTrue();
+    app()->instance(AppLock::class, $lock);
+
+    $page = visit('/')
+        ->fill('#pin', '2468');
+    clickOnce($page, 'internal:role=button[name="Unlock"s]')
+        ->waitForText('My pull requests')
+        ->navigate('/settings/security');
+    app(AppSettings::class)->set(AppSettings::APP_LOCK_USE_BIOMETRICS, true);
+    // The window is behind another app when it locks.
+    $page->script('function () { document.hasFocus = () => false; }');
+    clickOnce($page, 'internal:role=button[name="Lock now"i]')
+        ->waitForText('Enter your PIN to continue.')
+        ->assertPathIs('/lock');
+    $lock->shouldNotHaveReceived('verifyWithBiometrics');
+
+    $page->script('function () { window.dispatchEvent(new Event("focus")); }');
+    $page->waitForText('App lock')
+        ->assertPathIs('/settings/security')
+        ->assertNoJavaScriptErrors();
+});

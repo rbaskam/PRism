@@ -10,6 +10,36 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+### Changed
+
+- New commits no longer throw away what you're writing. The files and the conversation load again by themselves, and a comment or question you haven't sent stays where it was. If its file changed, PRism asks you to select the lines again and keeps your text.
+- Comments and questions written before new commits arrived are marked **written on an earlier commit**, and are posted on the commit you were looking at.
+- Tracking a repository no longer reports every open pull request in it as new, or starts AI reviews of them.
+- PRism checks for a new version again within 15 minutes when a check fails, for example because you were offline.
+- The accent colour you chose in Settings → Appearance is outlined in that colour.
+- When the only AI review of a pull request failed, you see what went wrong and **Try again**, without **No AI review yet** underneath.
+- **What's new** opens with **Got it** ready to press.
+
+### Fixed
+
+- Syncing, reviews and notifications no longer fail now and then because PRism's own database was busy.
+- Commenting on a pull request after you approved it or requested changes keeps your approval or request in PRism, as it does on GitHub.
+- A finding is posted on the lines Claude saw it on, even when new commits have moved them.
+- A review you cancel just as it finishes stays cancelled, and deleting a question stops Claude working on it.
+- When Claude runs out of time, PRism says so and after how long. You also get an alert when an answer or a fix fails.
+- **Try again** on a failed fix chooses the same review comments again.
+- **Mark all as read** in the Inbox only marks the notifications you can see, not ones that arrived since.
+- You get a new alert when a pull request you already heard about needs you for another reason, such as a mention after a review request.
+- The Inbox fetches up to 200 notifications from GitHub, so it no longer stops at the newest 50.
+- Marking notifications as read brings them back if it fails, instead of hiding them.
+- Connecting another GitHub account clears the previous account's alerts and review requests.
+- When GitHub can't be reached while you connect, PRism says so instead of showing an error page.
+- PRism goes to the lock screen as soon as it locks, and back to the page you were on when you unlock it. Touch ID waits until PRism is the window in front.
+- The window opens at its usual size when you open PRism from a notification.
+- Links with underscores in Claude's answers go to the right address.
+- The collapsed sidebar no longer shows part of the app's name beside the logo.
+- Small badges are the same height everywhere and line up with the text beside them.
+
 ## [0.36.0] - 2026-12-22
 
 ### Changed

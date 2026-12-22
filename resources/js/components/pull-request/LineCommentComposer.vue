@@ -98,6 +98,7 @@ function submit(mode: 'comment' | 'review' = 'comment'): void {
             side: props.target.side,
             start_line: props.target.startLine,
             line: props.target.endLine,
+            head_sha: props.target.headSha ?? null,
         },
         pageVisit({
             onStart: () => {

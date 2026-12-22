@@ -7,6 +7,8 @@ use App\Enums\GithubTokenSource;
 use App\Models\GithubAccount;
 use App\Services\AppSettings;
 use App\Services\Github\GithubCli;
+use App\Services\Github\GithubClient;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -60,6 +62,8 @@ class GithubConnectionController extends Controller
                     ? 'GitHub rejected that token. Check it has not expired.'
                     : 'Could not reach GitHub: '.$exception->response->reason(),
             ]);
+        } catch (ConnectionException $exception) {
+            throw ValidationException::withMessages([$errorKey => GithubClient::describeFailure($exception)]);
         }
 
         return redirect()

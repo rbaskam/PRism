@@ -16,7 +16,8 @@ class ClaudeSettingsController extends Controller
     public function edit(ClaudeCode $claude, AppSettings $settings): Response
     {
         return Inertia::render('settings/Claude', [
-            'status' => $claude->status(),
+            // Only when the page asks for it: it runs Claude Code, and the sidebar refreshes in the background.
+            'status' => fn (): array => $claude->status(),
             'settings' => $settings->claudeConnectionSettings(),
             'authModes' => collect(ClaudeAuthMode::cases())->map(fn (ClaudeAuthMode $mode): array => [
                 'value' => $mode->value,

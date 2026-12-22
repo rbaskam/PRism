@@ -11,6 +11,7 @@ use App\Services\Github\GithubCli;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
@@ -268,9 +269,14 @@ class ClaudeCode
             ->timeout($timeoutSeconds);
         $arguments = $this->arguments($binary, $jsonSchema, $systemPrompt, $allowedTools, $tools);
 
-        $result = $keepRunning === null
-            ? $process->run($arguments)
-            : $this->runWhile($process, $arguments, $keepRunning, $timeoutSeconds);
+        try {
+            $result = $keepRunning === null
+                ? $process->run($arguments)
+                : $this->runWhile($process, $arguments, $keepRunning, $timeoutSeconds);
+        } catch (ProcessTimedOutException) {
+            // The exception's own message is the whole command, with everything Claude was told.
+            throw $this->ranOutOfTime($timeoutSeconds);
+        }
 
         if ($result->failed() && trim($result->output()) === '') {
             throw new ClaudeException(trim($result->errorOutput()) ?: "Claude Code exited with code {$result->exitCode()}.");
@@ -387,13 +393,18 @@ class ClaudeCode
 
                 throw $stopped
                     ? new ClaudeStoppedException('Claude was stopped before it finished.')
-                    : new ClaudeException('Claude Code did not finish within '.intdiv($timeoutSeconds, 60).' minutes.');
+                    : $this->ranOutOfTime($timeoutSeconds);
             }
 
             Sleep::for(self::POLL_MILLISECONDS)->milliseconds();
         }
 
         return $process->wait();
+    }
+
+    private function ranOutOfTime(int $timeoutSeconds): ClaudeException
+    {
+        return new ClaudeException('Claude Code did not finish within '.intdiv($timeoutSeconds, 60).' minutes.');
     }
 
     private function defaultWorkingDirectory(): string

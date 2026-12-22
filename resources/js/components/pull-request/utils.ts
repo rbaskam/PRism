@@ -1,5 +1,7 @@
+import { HttpError, LOCKED } from '@/lib/http';
 import type {
     AiTaskStatus,
+    CodeChange,
     CodeChangeStatus,
     CodeChangeTarget,
     PullRequest,
@@ -32,6 +34,21 @@ type BadgeVariant = 'default' | 'secondary' | 'outline' | 'success' | 'danger' |
  */
 export function pageVisit(options: VisitOptions = {}): VisitOptions {
     return { preserveScroll: true, except: ['conversation', 'files'], ...options };
+}
+
+/**
+ * A background request was refused because the app locked itself while the user was away. Reloading the page brings up
+ * the lock screen, which returns to this page once it's unlocked.
+ */
+export function showLockScreenIfLocked(error: unknown): void {
+    if (error instanceof HttpError && error.status === LOCKED) {
+        router.reload(pageVisit());
+    }
+}
+
+/** Whether a comment or question was written on an earlier commit than the one on screen. */
+export function isOnEarlierCommit(written: { head_sha: string | null }, headSha: string | null): boolean {
+    return written.head_sha !== null && headSha !== null && written.head_sha !== headSha;
 }
 
 /** Whether the redirect back carried an error flash, e.g. GitHub rejected the request. */
@@ -207,5 +224,7 @@ export function codeChangeBlockers(permissions: PullRequestPermissions): Setting
 export interface CodeChangeDraft {
     instructions?: string | null;
     findingIds?: number[];
+    /** Review comments to address, chosen again when their threads are still unresolved. */
+    comments?: CodeChange['comments'];
     target?: CodeChangeTarget;
 }

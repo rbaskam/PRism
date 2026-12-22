@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $start_line
  * @property int $line
  * @property string $body
+ * @property string|null $head_sha The commit whose diff the comment was written on.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -39,6 +40,7 @@ class PendingReviewComment extends Model
         'start_line',
         'line',
         'body',
+        'head_sha',
     ];
 
     /**

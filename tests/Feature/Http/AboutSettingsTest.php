@@ -321,3 +321,11 @@ it('stops showing what is new once the user dismisses it', function () {
     expect(app(UpdateChecker::class)->unseenVersion())->toBeNull()
         ->and(app(AppSettings::class)->get(UpdateChecker::LAST_SEEN_VERSION))->toBe('0.1.0');
 });
+
+it('does not say the app is up to date when GitHub cannot be reached', function () {
+    Http::fake(['api.github.com/*' => Http::failedConnection()]);
+
+    $this->from(route('settings.about'))->post(route('updates.check'))
+        ->assertSessionMissing('success')
+        ->assertSessionHas('error', 'Could not check for updates. Check your internet connection and try again.');
+});

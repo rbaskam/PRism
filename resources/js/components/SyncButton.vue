@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ClaudeActivityMenu from '@/components/ClaudeActivityMenu.vue';
+import { pageVisit, showLockScreenIfLocked } from '@/components/pull-request/utils';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { postJson } from '@/lib/http';
 import type { SharedData } from '@/types';
@@ -22,13 +23,16 @@ const updateNotice = computed(() => {
     return page.props.update ? `Update available: v${page.props.update.version}` : null;
 });
 
-/** Repositories sync in the background; reload the page shortly after to pick up the results. */
+/**
+ * Repositories sync in the background; reload the page shortly after to pick up the results. A pull request's page keeps
+ * its changed files and conversation, so a half-written comment stays, and reads them again itself when they changed.
+ */
 function reloadOnceSynced(): void {
     syncing.value = true;
 
     setTimeout(() => {
         syncing.value = false;
-        router.reload();
+        router.reload(pageVisit());
     }, 4000);
 }
 
@@ -36,11 +40,10 @@ function sync(): void {
     router.post(
         route('sync'),
         {},
-        {
-            preserveScroll: true,
+        pageVisit({
             onStart: () => (syncing.value = true),
             onFinish: reloadOnceSynced,
-        },
+        }),
     );
 }
 
@@ -59,8 +62,9 @@ useEventListener(window, 'focus', async () => {
         if (result.syncing) {
             reloadOnceSynced();
         }
-    } catch {
+    } catch (error) {
         // The next scheduled sync picks the changes up instead.
+        showLockScreenIfLocked(error);
     }
 });
 

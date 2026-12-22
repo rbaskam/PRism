@@ -40,6 +40,8 @@ class AboutController extends Controller
             $latest = $updates->check();
         } catch (RequestException $exception) {
             return back()->with('error', 'Could not check for updates: GitHub returned '.$exception->response->status().'.');
+        } catch (ConnectionException) {
+            return back()->with('error', 'Could not check for updates. Check your internet connection and try again.');
         }
 
         return back()->with('success', match (true) {

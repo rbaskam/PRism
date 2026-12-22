@@ -214,3 +214,22 @@ it('leaves cancelled changes alone when the queue gives up on their job', functi
 
     expect($change->fresh())->status->toBe(CodeChangeStatus::Cancelled)->error->toBeNull();
 });
+
+it('keeps finished changes and their worktree when the queue gives up on a job that was already done', function () {
+    Process::fake();
+    $change = CodeChange::factory()->create(['status' => CodeChangeStatus::Ready, 'worktree_path' => sys_get_temp_dir()]);
+
+    (new MakeCodeChanges($change))->failed(new RuntimeException('Attempted too many times.'));
+
+    expect($change->fresh())->status->toBe(CodeChangeStatus::Ready)->error->toBeNull();
+    Process::assertNothingRan();
+});
+
+it('says when Claude could not make the changes', function () {
+    $change = CodeChange::factory()->running()->create();
+
+    (new MakeCodeChanges($change))->failed(new RuntimeException('Usage limit reached.'));
+
+    expect($change->fresh())->status->toBe(CodeChangeStatus::Failed)->error->toBe('Usage limit reached.')
+        ->and(Alert::sole()->title)->toBe("Claude couldn't make the changes");
+});

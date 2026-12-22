@@ -41,3 +41,16 @@ it('stops counting reviews in a repository that is no longer tracked', function 
 
     $this->get(route('dashboard'))->assertInertia(fn ($page) => $page->where('counts.awaiting_review', 0));
 });
+
+it('syncs a repository tracked again like a new one, so what happened in between is not news', function () {
+    Queue::fake([SyncRepository::class]);
+    onboardedAccount();
+    $repository = Repository::factory()->untracked()->create(['synced_at' => now()->subWeeks(3)]);
+
+    $this->put(route('tracked-repositories.update'), ['repositories' => [$repository->only(['github_id', 'owner', 'name', 'full_name', 'html_url'])]]);
+
+    expect($repository->fresh())
+        ->is_tracked->toBeTrue()
+        ->synced_at->toBeNull();
+    Queue::assertPushed(SyncRepository::class);
+});

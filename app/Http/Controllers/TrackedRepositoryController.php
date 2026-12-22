@@ -49,6 +49,8 @@ class TrackedRepositoryController extends Controller
             ]);
 
             if ($tracked->wasRecentlyCreated || $tracked->wasChanged('is_tracked')) {
+                // Tracked again: what happened in the meantime isn't news, so it syncs like a new one.
+                $tracked->update(['synced_at' => null]);
                 SyncRepository::dispatch($tracked);
             }
         }

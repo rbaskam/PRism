@@ -73,6 +73,11 @@ class LockController extends Controller
         $this->appLock->lock($request->session());
         Inertia::clearHistory();
 
+        // Unlocking returns to the page the user locked.
+        if (str_starts_with(url()->previous(), url('/').'/')) {
+            $request->session()->put('url.intended', url()->previous());
+        }
+
         return redirect()->route('lock.show');
     }
 }

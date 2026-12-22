@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\RefreshPullRequest;
+use App\Models\GithubAccount;
 use App\Models\PullRequest;
 use App\Models\ReviewFinding;
 use App\Models\ReviewRun;
@@ -110,4 +112,26 @@ it('says the conversation could not be loaded when GitHub answers with a GraphQL
         ->assertInertia(fn (Assert $page) => $page->loadDeferredProps(fn (Assert $reload) => $reload
             ->where('conversation.error', fn (?string $error): bool => str_contains((string) $error, 'Something went wrong'))
             ->etc()));
+});
+
+it('notices a comment added while the conversation was being loaded, and leaves out a review still being written', function () {
+    onboardedAccount();
+    $pullRequest = PullRequest::factory()->create(['title' => 'Add dark mode']);
+    $review = ['id' => 'PRR_1', 'databaseId' => 1, 'body' => 'Half a thought', 'bodyHTML' => '<p>Half a thought</p>', 'submittedAt' => null, 'url' => null, 'author' => ['login' => 'octocat', 'avatarUrl' => null]];
+    Http::fake(['api.github.com/graphql' => Http::response(['data' => ['repository' => ['pullRequest' => githubPullRequestNode([
+        'number' => $pullRequest->number,
+        'updatedAt' => now()->subMinute()->toIso8601ZuluString(),
+        'reviewThreads' => ['nodes' => []],
+        'conversation' => ['nodes' => []],
+        'reviews' => ['nodes' => [[...$review, 'state' => 'PENDING'], [...$review, 'id' => 'PRR_2', 'state' => 'APPROVED']]],
+    ])]]])]);
+
+    $conversation = app(RefreshPullRequest::class)->handle($pullRequest, GithubAccount::current());
+
+    expect(array_column($conversation['reviews'], 'node_id'))->toBe(['PRR_2'])
+        ->and($pullRequest->hasCurrentConversation())->toBeTrue();
+
+    $pullRequest->update(['github_updated_at' => now()->subSeconds(30)]);
+
+    expect($pullRequest->hasCurrentConversation())->toBeFalse();
 });

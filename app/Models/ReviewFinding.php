@@ -98,6 +98,16 @@ class ReviewFinding extends Model
     }
 
     /**
+     * The latest review that still found it. Its line is from that review's commit.
+     *
+     * @return BelongsTo<ReviewRun, $this>
+     */
+    public function lastSeenReviewRun(): BelongsTo
+    {
+        return $this->belongsTo(ReviewRun::class, 'last_seen_review_run_id');
+    }
+
+    /**
      * Build the stable fingerprint used to recognise the same finding across review runs.
      */
     public static function fingerprintFor(?string $path, FindingCategory $category, string $title): string

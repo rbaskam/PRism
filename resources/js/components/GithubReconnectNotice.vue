@@ -13,7 +13,7 @@ const page = usePage<SharedData>();
 <template>
     <div
         v-if="page.props.github?.needs_reconnect"
-        class="mx-4 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+        class="mx-4 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 lg:mx-6 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
         role="alert"
         data-reconnect-github
     >

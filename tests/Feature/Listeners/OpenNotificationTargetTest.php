@@ -15,7 +15,7 @@ beforeEach(function () {
 
 it('marks the alert as read and opens it in the app when its desktop notification is clicked', function () {
     URL::forceRootUrl('http://127.0.0.1:8100');
-    Http::fake(['*/api/window/url' => Http::response()]);
+    Http::fake(['*/api/window/*' => Http::response()]);
     $windows = Window::fake()->alwaysReturnWindows([new NativeWindow('main')]);
     $alert = Alert::factory()->create(['url' => '/pull-requests/7?tab=findings']);
 
@@ -23,7 +23,8 @@ it('marks the alert as read and opens it in the app when its desktop notificatio
 
     expect($alert->fresh()->read_at)->not->toBeNull();
     $windows->assertOpened('main');
-    Http::assertSent(fn (Request $request): bool => $request['id'] === 'main'
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/window/url')
+        && $request['id'] === 'main'
         && $request['url'] === 'http://127.0.0.1:8100/pull-requests/7?tab=findings');
 });
 

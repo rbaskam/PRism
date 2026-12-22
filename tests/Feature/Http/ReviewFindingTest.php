@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\FindingStatus;
+use App\Models\PullRequest;
 use App\Models\ReviewFinding;
+use App\Models\ReviewRun;
 use App\Services\AppSettings;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -75,7 +77,23 @@ it('posts a finding on its line in the diff', function () {
     Http::assertSent(fn (Request $request): bool => $request['body'] === 'Edited by me'
         && $request['path'] === 'app/Foo.php'
         && $request['line'] === 10
-        && $request['commit_id'] === $pullRequest->head_sha);
+        && $request['commit_id'] === $finding->reviewRun->head_sha);
+});
+
+it('posts a finding on the commit Claude last saw it in, or on the latest one once a force push took that away', function () {
+    onboardedAccount();
+    app(AppSettings::class)->set(AppSettings::ALLOW_POSTING_FINDINGS, true);
+    $pullRequest = PullRequest::factory()->create(['head_sha' => 'latestsha']);
+    $lastSeen = ReviewRun::factory()->for($pullRequest)->create(['head_sha' => 'seensha']);
+    $finding = ReviewFinding::factory()->for($pullRequest)->create(['path' => 'app/Foo.php', 'line' => 10, 'last_seen_review_run_id' => $lastSeen->id]);
+    Http::fake(['api.github.com/*' => Http::sequence()
+        ->push(['message' => 'commit_id is not part of the pull request'], 422)
+        ->push(['id' => 777, 'html_url' => 'https://example.com/c/777'], 201)]);
+
+    $this->post(route('findings.post', $finding), ['body' => 'Please fix']);
+
+    expect(Http::recorded()->map(fn (array $exchange): string => $exchange[0]['commit_id'])->all())->toBe(['seensha', 'latestsha'])
+        ->and($finding->fresh()->github_comment_id)->toBe(777);
 });
 
 it('falls back to a conversation comment when the line is outside the diff', function () {

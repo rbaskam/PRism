@@ -28,12 +28,15 @@ class PullRequestCommentController extends Controller
             'side' => ['required_with:path', 'in:LEFT,RIGHT'],
             'line' => ['required_with:path', 'integer', 'min:1'],
             'start_line' => ['nullable', 'integer', 'min:1', 'lte:line'],
+            // The commit whose diff the user commented on: newer ones may have been synced or pushed since.
+            'head_sha' => ['nullable', 'string', 'max:64'],
         ]);
 
         $repository = $pullRequest->repository->full_name;
         $isLineComment = isset($validated['path']);
+        $commitSha = $validated['head_sha'] ?? $pullRequest->head_sha;
 
-        if ($isLineComment && $pullRequest->head_sha === null) {
+        if ($isLineComment && $commitSha === null) {
             return back()->with('error', 'This pull request has no commits to comment on yet. Sync with GitHub and try again.');
         }
 
@@ -44,7 +47,7 @@ class PullRequestCommentController extends Controller
                 $github->createReviewComment(
                     $repository,
                     $pullRequest->number,
-                    (string) $pullRequest->head_sha,
+                    (string) $commitSha,
                     $validated['path'],
                     $validated['line'],
                     $validated['body'],

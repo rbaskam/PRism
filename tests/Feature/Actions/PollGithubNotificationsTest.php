@@ -9,6 +9,7 @@ use App\Models\GithubNotification;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Services\AppSettings;
+use App\Services\Github\GithubClient;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -297,4 +298,77 @@ it('keeps alerts for the bell when desktop notifications are off', function () {
 
     expect(Alert::sole()->title)->toBe('You were mentioned');
     Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/notification'));
+});
+
+it('alerts about a review request on a pull request that had another notification before', function () {
+    Queue::fake([SyncRepository::class]);
+    $account = GithubAccount::factory()->create(['notifications_polled_at' => now()->subMinute()]);
+    GithubNotification::factory()->create([
+        'github_id' => '100',
+        'reason' => 'comment',
+        'github_updated_at' => '2026-10-13 09:00:00',
+        'desktop_notified_at' => '2026-10-13 09:00:00',
+    ]);
+    Http::fake([
+        'api.github.com/notifications*' => Http::response([githubNotificationThread('100', 'review_requested', updatedAt: '2026-10-13T10:00:00Z')]),
+        '*/api/notification' => Http::response(['reference' => 'x']),
+    ]);
+
+    app(PollGithubNotifications::class)->handle($account);
+
+    expect(Alert::sole()->title)->toBe('Review requested');
+});
+
+it('keeps alerting about activity on the user\'s own pull request after they were mentioned on it', function () {
+    Queue::fake([SyncRepository::class]);
+    $account = GithubAccount::factory()->create(['notifications_polled_at' => now()->subMinute()]);
+    PullRequest::factory()->for(trackedRepository('acme/app'))->authoredByMe()->create(['number' => 12]);
+    GithubNotification::factory()->create([
+        'github_id' => '100',
+        'reason' => 'mention',
+        'github_updated_at' => '2026-10-13 09:00:00',
+        'desktop_notified_at' => '2026-10-13 09:00:00',
+    ]);
+    Http::fake([
+        'api.github.com/notifications*' => Http::response([githubNotificationThread('100', 'mention', updatedAt: '2026-10-13T10:00:00Z')]),
+        '*/api/notification' => Http::response(['reference' => 'x']),
+    ]);
+
+    app(PollGithubNotifications::class)->handle($account);
+
+    expect(Alert::sole())
+        ->type->toBe(AlertType::MyPullRequests)
+        ->title->toBe('New activity on your pull request');
+});
+
+it('alerts about a second comment soon after the first when this computer\'s clock runs fast', function () {
+    Queue::fake([SyncRepository::class]);
+    $this->travelTo('2026-10-13 09:05:00');
+    $account = GithubAccount::factory()->create(['notifications_polled_at' => now()->subMinute()]);
+    Http::fake([
+        'api.github.com/notifications*' => Http::sequence()
+            ->push([githubNotificationThread('200', 'author', updatedAt: '2026-10-13T09:00:00Z')])
+            ->push([githubNotificationThread('200', 'author', updatedAt: '2026-10-13T09:01:00Z')]),
+        '*/api/notification' => Http::response(['reference' => 'x']),
+    ]);
+
+    app(PollGithubNotifications::class)->handle($account);
+    app(PollGithubNotifications::class)->handle($account);
+
+    expect(Alert::count())->toBe(2);
+});
+
+it('reads every page of notifications after a while away', function () {
+    Queue::fake([SyncRepository::class]);
+    $account = GithubAccount::factory()->create(['notifications_polled_at' => now()->subDays(3)]);
+    $firstPage = array_map(fn (int $number): array => githubNotificationThread((string) $number, 'subscribed', $number), range(1, GithubClient::NOTIFICATIONS_PER_PAGE));
+    Http::fake([
+        'api.github.com/notifications*' => Http::sequence()->push($firstPage)->push([githubNotificationThread('900', 'review_requested', 900)]),
+        '*/api/notification' => Http::response(['reference' => 'x']),
+    ]);
+
+    app(PollGithubNotifications::class)->handle($account);
+
+    expect(GithubNotification::count())->toBe(51)
+        ->and(Alert::sole()->title)->toBe('Review requested');
 });

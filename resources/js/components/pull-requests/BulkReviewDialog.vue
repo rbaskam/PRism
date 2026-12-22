@@ -58,8 +58,8 @@ function confirm(): void {
                     Review {{ plural(pullRequests.length, 'pull request') }} with AI?
                 </DialogTitle>
                 <DialogDescription>
-                    Claude Code reviews each one read-only in the background, one at a time, with its repository's review prompt. Nothing is written
-                    to GitHub until you decide to post it.
+                    Claude Code reviews each one read-only in the background, with its repository's review prompt. Nothing is written to GitHub until
+                    you decide to post it.
                 </DialogDescription>
             </DialogHeader>
 

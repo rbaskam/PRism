@@ -29,6 +29,8 @@ class CodeQuestionController extends Controller
             'end_line' => ['required', 'integer', 'gte:start_line'],
             'selected_code' => ['required', 'string', 'max:50000'],
             'prompt' => ['required', 'string', 'max:5000'],
+            // The commit whose diff the question is about: newer ones may have been synced or pushed since.
+            'head_sha' => ['nullable', 'string', 'max:64'],
             'parent_id' => ['nullable', 'integer', Rule::exists('code_questions', 'id')->where('pull_request_id', $pullRequest->id)],
         ]);
 
@@ -38,7 +40,7 @@ class CodeQuestionController extends Controller
             ...$validated,
             'parent_id' => $parent?->id,
             'status' => AiTaskStatus::Queued,
-            'head_sha' => $pullRequest->head_sha,
+            'head_sha' => $validated['head_sha'] ?? $pullRequest->head_sha,
             'model' => $settings->claudeModel(),
         ]);
 

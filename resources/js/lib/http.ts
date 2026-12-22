@@ -1,3 +1,23 @@
+/** What the server answers with when the app has locked itself. */
+export const LOCKED = 423;
+
+/** A request the server refused, with a message the UI can show as is. */
+export class HttpError extends Error {
+    constructor(
+        message: string,
+        public readonly status: number,
+    ) {
+        super(message);
+    }
+}
+
+function httpError(status: number, body: { message?: unknown } | null, failureLabel: string): HttpError {
+    const message =
+        typeof body?.message === 'string' && body.message !== '' ? `${failureLabel}: ${body.message}` : `${failureLabel} (error ${status}).`;
+
+    return new HttpError(message, status);
+}
+
 /** Read Laravel's XSRF-TOKEN cookie so plain fetch requests pass CSRF protection. */
 export function xsrfToken(): string {
     const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
@@ -10,13 +30,7 @@ export async function getJson<T>(url: string, failureLabel = 'Request failed'): 
     const response = await fetch(url, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
 
     if (!response.ok) {
-        const body = await response.json().catch(() => null);
-
-        throw new Error(
-            typeof body?.message === 'string' && body.message !== ''
-                ? `${failureLabel}: ${body.message}`
-                : `${failureLabel} (error ${response.status}).`,
-        );
+        throw httpError(response.status, await response.json().catch(() => null), failureLabel);
     }
 
     return (await response.json()) as T;
@@ -51,15 +65,11 @@ export async function sendJson<T>(
     const body = await response.json().catch(() => null);
 
     if (response.status === 419) {
-        throw new Error('Your session expired. Reload the page and try again.');
+        throw new HttpError('Your session expired. Reload the page and try again.', response.status);
     }
 
     if (!response.ok) {
-        throw new Error(
-            typeof body?.message === 'string' && body.message !== ''
-                ? `${failureLabel}: ${body.message}`
-                : `${failureLabel} (error ${response.status}).`,
-        );
+        throw httpError(response.status, body, failureLabel);
     }
 
     return body as T;

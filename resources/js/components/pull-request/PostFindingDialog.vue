@@ -37,7 +37,7 @@ watch(
 );
 
 function submit(): void {
-    if (!props.finding || !form.body.trim()) {
+    if (!props.finding || form.processing || !form.body.trim()) {
         return;
     }
 

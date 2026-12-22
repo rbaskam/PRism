@@ -85,20 +85,37 @@ const composer = ref<'ask' | 'comment' | null>(null);
 const composerPrompt = ref('');
 const commentBody = ref('');
 
-/** Seed local state from the server whenever the file list is (re)loaded. */
+/** Told when new commits changed the file the user was writing about, since its lines have to be chosen again. */
+const interrupted = ref<string | null>(null);
+
+/**
+ * Seed local state from the server whenever the file list is (re)loaded. A file that is the same as before stays open
+ * or closed the way the user left it, with the lines they selected.
+ */
 watch(
     () => props.files,
-    (files) => {
-        for (const state of [viewed, changedSinceViewed, expanded]) {
-            for (const key of Object.keys(state)) {
-                delete state[key];
-            }
-        }
+    (files, previous) => {
+        const before = new Map(previous?.files.map((file) => [file.path, file]));
 
         for (const file of files.files) {
+            const known = before.get(file.path);
+
+            if (!known || known.patch !== file.patch || viewed[file.path] !== file.is_viewed) {
+                expanded[file.path] = !file.is_viewed;
+            }
+
             viewed[file.path] = file.is_viewed;
             changedSinceViewed[file.path] = file.changed_since_viewed;
-            expanded[file.path] = !file.is_viewed;
+        }
+
+        const path = selection.value?.path;
+
+        // The selection counts rows of the diff, so in a changed diff it would point at other lines.
+        if (path !== undefined && before.get(path)?.patch !== files.files.find((file) => file.path === path)?.patch) {
+            const isWriting = (composer.value === 'comment' ? commentBody.value : composer.value === 'ask' ? composerPrompt.value : '').trim() !== '';
+
+            interrupted.value = isWriting ? path : null;
+            clearSelection();
         }
     },
     { immediate: true },
@@ -273,6 +290,12 @@ function selectLine(path: string, index: number, extend: boolean): void {
     }
 }
 
+watch(selection, (selected) => {
+    if (selected) {
+        interrupted.value = null;
+    }
+});
+
 function selectRows(path: string, fromIndex: number, toIndex: number): void {
     selection.value = { path, anchor: fromIndex, focus: toIndex };
 }
@@ -308,12 +331,14 @@ function isTyping(target: EventTarget | null): boolean {
 
 /** The file whose header is at the top of the list, or the first one when the list hasn't been scrolled to yet. */
 function currentFileIndex(): number {
+    // A file scrolled to sits just below the toolbar, which itself sits below the pull request's bar.
+    const toolbarBottom = toolbar.value?.getBoundingClientRect().bottom ?? 0;
     let current = -1;
 
     visibleFiles.value.forEach((file, index) => {
         const top = fileCard(file.path)?.getBoundingClientRect().top;
 
-        if (top !== undefined && top <= toolbarHeight.value + 16) {
+        if (top !== undefined && top <= toolbarBottom + 16) {
             current = index;
         }
     });
@@ -560,6 +585,22 @@ watch(
                 </button>
             </p>
 
+            <p
+                v-if="interrupted"
+                class="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+                role="alert"
+            >
+                <AlertTriangle class="mt-px size-3.5 shrink-0" />
+                <span class="min-w-0 flex-1">
+                    New commits changed <span class="font-mono break-all">{{ interrupted }}</span>. Select the lines again to carry on: what you wrote
+                    is kept.
+                </span>
+                <button type="button" class="opacity-75 hover:opacity-100" @click="interrupted = null">
+                    <X class="size-3.5" />
+                    <span class="sr-only">Dismiss</span>
+                </button>
+            </p>
+
             <p class="flex items-start gap-1.5 px-1 text-xs text-muted-foreground">
                 <MessageSquarePlus class="mt-px size-3.5 shrink-0" />
                 <span>
@@ -632,6 +673,7 @@ watch(
                     v-model:prompt="composerPrompt"
                     v-model:comment="commentBody"
                     :file="file"
+                    :head-sha="files.head_sha"
                     :pull-request="pullRequest"
                     :viewed="viewed[file.path] ?? false"
                     :changed-since-viewed="changedSinceViewed[file.path] ?? false"

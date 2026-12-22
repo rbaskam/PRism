@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\AlertType;
 use App\Enums\GithubTokenSource;
 use App\Jobs\PollNotifications;
 use App\Jobs\SyncGithub;
+use App\Models\Alert;
 use App\Models\GithubAccount;
 use App\Models\GithubNotification;
 use App\Models\PendingReviewComment;
@@ -50,6 +52,15 @@ it('rejects a token GitHub does not accept', function () {
     $response = $this->post(route('github.connection.token'), ['token' => 'ghp_expired']);
 
     $response->assertSessionHasErrors(['token' => 'GitHub rejected that token. Check it has not expired.']);
+    expect(GithubAccount::count())->toBe(0);
+});
+
+it('says there is no connection when GitHub cannot be reached', function () {
+    Http::fake(['api.github.com/*' => Http::failedConnection()]);
+
+    $response = $this->post(route('github.connection.token'), ['token' => 'ghp_test']);
+
+    $response->assertSessionHasErrors(['token' => 'Could not reach GitHub. Check your internet connection.']);
     expect(GithubAccount::count())->toBe(0);
 });
 
@@ -131,6 +142,9 @@ it('forgets the previous account\'s notifications and review requests when a dif
     $pullRequest = PullRequest::factory()->for($repository)->awaitingTeamReview()->approvedByMe()->authoredByMe()->create(['is_assigned_to_me' => true, 'last_viewed_at' => now()]);
     $reviewRun = ReviewRun::factory()->for($pullRequest)->create();
     PendingReviewComment::factory()->for($pullRequest)->create();
+    $pullRequest->update(['review_requested_at' => now(), 'answered_team_requests' => ['acme/api-team']]);
+    Alert::factory()->create(['type' => AlertType::ReviewRequests]);
+    $aiReviewAlert = Alert::factory()->create(['type' => AlertType::ReviewFinished]);
     Http::fake(githubUserResponses(githubUser(7, 'monalisa')));
 
     $response = $this->post(route('github.connection.token'), ['token' => 'ghp_test']);
@@ -148,6 +162,9 @@ it('forgets the previous account\'s notifications and review requests when a dif
         ->is_assigned_to_me->toBeFalse()
         ->my_review_state->toBeNull()
         ->last_viewed_at->toBeNull()
+        ->review_requested_at->toBeNull()
+        ->answered_team_requests->toBe([])
+        ->and(Alert::sole()->id)->toBe($aiReviewAlert->id)
         ->and($repository->fresh()->is_tracked)->toBeTrue()
         ->and($reviewRun->fresh())->not->toBeNull();
     Queue::assertPushed(SyncGithub::class);

@@ -79,3 +79,20 @@ it('refuses to reply while replying is turned off', function () {
     $response->assertSessionHas('error', 'Replying to comments is turned off in Settings → PR review.');
     Http::assertNothingSent();
 });
+
+it('comments on the commit whose diff was on screen, not one synced since', function () {
+    onboardedAccount();
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $pullRequest = PullRequest::factory()->create(['head_sha' => 'latestsha']);
+    Http::fake(['api.github.com/*' => Http::response(['id' => 1], 201)]);
+
+    $this->post(route('pull-requests.comments.store', $pullRequest), [
+        'body' => 'This loop never ends.',
+        'path' => 'app/Foo.php',
+        'side' => 'RIGHT',
+        'line' => 12,
+        'head_sha' => 'seensha',
+    ])->assertSessionHas('success', 'Comment added.');
+
+    Http::assertSent(fn (Request $request): bool => $request['commit_id'] === 'seensha');
+});

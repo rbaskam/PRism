@@ -32,7 +32,9 @@ const accents: { value: Accent; label: string; swatch: string }[] = [
             @click="updateAccent(value)"
             :class="[
                 'flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors',
-                accent === value ? 'border-foreground/40 bg-muted font-medium' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                accent === value
+                    ? 'border-primary bg-primary/5 font-medium ring-1 ring-primary'
+                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
             ]"
         >
             <span :class="['flex size-4 items-center justify-center rounded-full', swatch]">

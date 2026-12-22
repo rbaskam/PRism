@@ -275,7 +275,7 @@ function lockNow(): void {
                             <div class="space-y-1">
                                 <Label
                                     :for="biometrics.available ? 'use_biometrics' : undefined"
-                                    :class="cn('flex items-center gap-2', biometrics.available && 'cursor-pointer')"
+                                    :class="cn('flex min-h-6 items-center gap-2', biometrics.available && 'cursor-pointer')"
                                 >
                                     <Fingerprint class="size-4 text-muted-foreground" />
                                     Unlock with {{ biometricsLabel }}

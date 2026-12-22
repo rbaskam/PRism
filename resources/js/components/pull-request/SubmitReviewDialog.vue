@@ -12,11 +12,12 @@ import { useForm } from '@inertiajs/vue3';
 import { Check, Clock, Loader2, MessageSquare, XCircle } from 'lucide-vue-next';
 import { computed, watch, type Component } from 'vue';
 import { formatLineRange } from './diff';
+import EarlierCommitBadge from './EarlierCommitBadge.vue';
 import FindingLocation from './FindingLocation.vue';
 import FindingTitle from './FindingTitle.vue';
 import SettingsHint from './SettingsHint.vue';
 import SeverityBadge from './SeverityBadge.vue';
-import { failedWithFlash, isOpenFinding, pageVisit, refreshConversation } from './utils';
+import { failedWithFlash, isOnEarlierCommit, isOpenFinding, pageVisit, refreshConversation } from './utils';
 
 /**
  * Approve, request changes or comment on the pull request, optionally attaching AI findings as inline comments.
@@ -85,10 +86,14 @@ const form = useForm<{ event: SubmitReviewEvent; body: string; finding_ids: numb
 /** Findings that can still be attached: not posted before, not fixed since and not dismissed by the user. */
 const attachableFindings = computed(() => props.findings.filter((finding) => !finding.is_posted && isOpenFinding(finding)));
 
+/** A finding can be posted, dismissed or fixed while the dialog is open; it's no longer attached then. */
+const selectedFindingIds = computed(() => form.finding_ids.filter((id) => attachableFindings.value.some((finding) => finding.id === id)));
+
 const selectedOption = computed(() => eventOptions.find((option) => option.value === form.event) ?? eventOptions[2]);
 
 const isBodyRequired = computed(
-    () => form.event === 'REQUEST_CHANGES' || (form.event === 'COMMENT' && form.finding_ids.length === 0 && props.pendingComments.length === 0),
+    () =>
+        form.event === 'REQUEST_CHANGES' || (form.event === 'COMMENT' && selectedFindingIds.value.length === 0 && props.pendingComments.length === 0),
 );
 
 const canSubmit = computed(() => !form.processing && (!isBodyRequired.value || form.body.trim() !== ''));
@@ -100,7 +105,7 @@ const bodyPlaceholder = computed(() => {
         case 'REQUEST_CHANGES':
             return 'What needs to change before this can merge?';
         default:
-            return form.finding_ids.length > 0 || props.pendingComments.length > 0 ? 'Optional summary for your comments' : 'Leave a comment';
+            return selectedFindingIds.value.length > 0 || props.pendingComments.length > 0 ? 'Optional summary for your comments' : 'Leave a comment';
     }
 });
 
@@ -114,7 +119,7 @@ watch(open, (isOpen) => {
     }
 
     form.event = isEventDisabled(props.initialEvent) ? 'COMMENT' : props.initialEvent;
-    form.finding_ids = form.finding_ids.filter((id) => attachableFindings.value.some((finding) => finding.id === id));
+    form.finding_ids = selectedFindingIds.value;
     form.clearErrors();
 });
 
@@ -135,7 +140,7 @@ function submit(): void {
         event: data.event,
         body: data.body.trim() === '' ? null : data.body,
         head_sha: props.headSha,
-        ...(props.permissions.can_post_findings && data.finding_ids.length > 0 ? { finding_ids: data.finding_ids } : {}),
+        ...(props.permissions.can_post_findings && selectedFindingIds.value.length > 0 ? { finding_ids: selectedFindingIds.value } : {}),
     })).post(
         route('pull-requests.reviews.store', { pullRequest: props.pullRequest.id }),
         pageVisit({
@@ -225,6 +230,7 @@ function handleKeydown(event: KeyboardEvent): void {
                                     >{{ comment.path }} · {{ formatLineRange(comment.start_line ?? comment.line, comment.line) }}</span
                                 >
                                 <span class="line-clamp-2 block text-sm wrap-anywhere">{{ comment.body }}</span>
+                                <EarlierCommitBadge v-if="isOnEarlierCommit(comment, headSha)" />
                             </span>
                         </li>
                     </ul>
@@ -236,7 +242,7 @@ function handleKeydown(event: KeyboardEvent): void {
                             <p class="text-sm font-medium">
                                 Attach AI findings
                                 <span class="font-normal text-muted-foreground"
-                                    >({{ form.finding_ids.length }} of {{ attachableFindings.length }})</span
+                                    >({{ selectedFindingIds.length }} of {{ attachableFindings.length }})</span
                                 >
                             </p>
                             <div class="flex items-center gap-2 text-xs">

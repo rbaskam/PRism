@@ -27,12 +27,16 @@ class PostFindingToPullRequest
         $repository = $pullRequest->repository->full_name;
         $comment = null;
 
-        if ($finding->path !== null && $finding->line !== null && $pullRequest->head_sha !== null) {
-            try {
-                $comment = $this->github->createReviewComment($repository, $pullRequest->number, $pullRequest->head_sha, $finding->path, $finding->line, $body);
-            } catch (RequestException $exception) {
-                if (! GithubClient::isUnprocessable($exception)) {
-                    throw $exception;
+        if ($finding->path !== null && $finding->line !== null) {
+            foreach ($this->commits($finding) as $commitSha) {
+                try {
+                    $comment = $this->github->createReviewComment($repository, $pullRequest->number, $commitSha, $finding->path, $finding->line, $body);
+
+                    break;
+                } catch (RequestException $exception) {
+                    if (! GithubClient::isUnprocessable($exception)) {
+                        throw $exception;
+                    }
                 }
             }
         }
@@ -50,5 +54,18 @@ class PostFindingToPullRequest
         ]);
 
         return $finding;
+    }
+
+    /**
+     * The commits to try the comment on. The finding's line is from the commit Claude last saw it in, and newer ones
+     * can have moved it. The latest commit comes second, for when a force push took that one off the pull request.
+     *
+     * @return list<string>
+     */
+    private function commits(ReviewFinding $finding): array
+    {
+        $reviewRun = $finding->lastSeenReviewRun ?? $finding->reviewRun;
+
+        return array_values(array_unique(array_filter([$reviewRun->head_sha, $finding->pullRequest->head_sha])));
     }
 }

@@ -104,3 +104,21 @@ it('keeps pending comments when commenting has been turned off since', function 
     expect(PendingReviewComment::count())->toBe(1);
     Http::assertNothingSent();
 });
+
+it('remembers the commit a comment was written on', function (array $sent, string $expected) {
+    app(AppSettings::class)->set(AppSettings::ALLOW_REPLYING_TO_COMMENTS, true);
+    $pullRequest = PullRequest::factory()->create(['head_sha' => 'latestsha']);
+
+    $this->post(route('pull-requests.pending-comments.store', $pullRequest), [
+        'body' => 'Extract this into a method.',
+        'path' => 'app/Foo.php',
+        'side' => 'RIGHT',
+        'line' => 12,
+        ...$sent,
+    ]);
+
+    expect($pullRequest->pendingReviewComments()->sole()->head_sha)->toBe($expected);
+})->with([
+    'the diff on screen' => [['head_sha' => 'seensha'], 'seensha'],
+    'the latest one when the page does not say' => [[], 'latestsha'],
+]);

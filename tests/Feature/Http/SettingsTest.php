@@ -3,12 +3,14 @@
 use App\Enums\AlertType;
 use App\Enums\ClaudeAuthMode;
 use App\Enums\NotificationSound;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\SyncGithub;
 use App\Models\Setting;
 use App\Services\AppSettings;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Native\Desktop\DataObjects\QueueConfig;
 use Native\Desktop\Facades\QueueWorker;
 
@@ -199,4 +201,18 @@ it('plays the sound picked on the page in a test notification before it is saved
 
     $response->assertSessionHas('success', 'Test notification sent.');
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/notification') && $request['sound'] === 'Hero');
+});
+
+it('does not run Claude Code when the page only refreshes its sidebar', function () {
+    onboardedAccount();
+    Process::fake();
+
+    $this->get(route('settings.claude'), [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+        'X-Inertia-Partial-Component' => 'settings/Claude',
+        'X-Inertia-Partial-Data' => 'counts',
+    ])->assertOk();
+
+    Process::assertNothingRan();
 });

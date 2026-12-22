@@ -30,18 +30,19 @@ class EnsureAppIsUnlocked
             $justLocked = $this->appLock->wasUnlocked($session);
             $this->appLock->lock($session);
 
-            if ($request->expectsJson() && ! $request->header(Header::INERTIA)) {
-                return response()->json(['message' => 'The app is locked.'], Response::HTTP_LOCKED);
-            }
-
-            if ($request->isMethod('GET') && ! $this->isBackgroundRequest($request)) {
-                $session->put('url.intended', $request->fullUrl());
-            }
-
             // Pages the user saw before the lock stay in the window's history; this makes them unreadable, so going
             // back reloads them from the server, which shows the lock screen.
             if ($justLocked) {
                 Inertia::clearHistory();
+            }
+
+            if ($request->expectsJson() && ! $request->header(Header::INERTIA)) {
+                return response()->json(['message' => 'The app is locked.'], Response::HTTP_LOCKED);
+            }
+
+            // Unlocking returns to this page. A background request is for the page that's open.
+            if ($request->isMethod('GET')) {
+                $session->put('url.intended', $request->fullUrl());
             }
 
             return redirect()->route('lock.show');

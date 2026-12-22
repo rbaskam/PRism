@@ -95,3 +95,21 @@ it('shows a new pull request found by a sync under the bell', function () {
         ->assertSee('acme/api#102: Fix login redirect')
         ->assertNoJavaScriptErrors();
 });
+
+it('brings the unread alerts back when marking them as read fails', function () {
+    Alert::factory()->count(2)->create();
+
+    $page = visit('/');
+    clickOnce($page, 'button[aria-label="Notifications, 2 unread"]')
+        ->waitForText('Mark all as read');
+    $page->script(<<<'JS'
+        function () {
+            window.fetch = () => Promise.resolve(new Response(JSON.stringify({ message: 'The disk is full.' }), { status: 500 }));
+        }
+        JS);
+    clickOnce($page, 'internal:role=button[name="Mark all as read"i]')
+        ->waitForText('The disk is full.')
+        ->assertPresent('button[aria-label="Notifications, 2 unread"]');
+
+    expect(Alert::query()->unread()->count())->toBe(2);
+});

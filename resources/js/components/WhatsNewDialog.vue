@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import MarkdownText from '@/components/pull-request/MarkdownText.vue';
+import { pageVisit } from '@/components/pull-request/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { SharedData } from '@/types';
@@ -14,6 +15,7 @@ const page = usePage<SharedData>();
 
 const open = ref(false);
 const dismissedVersion = ref<string | null>(null);
+const gotItButton = ref<InstanceType<typeof Button> | null>(null);
 
 watch(
     () => page.props.whatsNew?.version,
@@ -51,7 +53,7 @@ function dismiss(onFinish?: () => void): void {
         return;
     }
 
-    router.post(route('whats-new.dismiss'), {}, { preserveScroll: true, preserveState: true, onFinish });
+    router.post(route('whats-new.dismiss'), {}, pageVisit({ onFinish }));
 }
 
 /** Dismiss first, then navigate, so the two requests don't cancel each other. */
@@ -59,11 +61,17 @@ function seeFullChangelog(): void {
     dismiss(() => router.visit(route('settings.about')));
     open.value = false;
 }
+
+/** Without this the link to the full changelog, the first thing that takes focus, looks like the one to press. */
+function focusGotIt(event: Event): void {
+    event.preventDefault();
+    (gotItButton.value?.$el as HTMLElement | undefined)?.focus();
+}
 </script>
 
 <template>
     <Dialog v-model:open="open">
-        <DialogContent v-if="page.props.whatsNew" class="flex max-h-[85vh] max-w-xl flex-col">
+        <DialogContent v-if="page.props.whatsNew" class="flex max-h-[85vh] max-w-xl flex-col" @open-auto-focus="focusGotIt">
             <DialogHeader>
                 <DialogTitle class="flex items-center gap-2">
                     <Sparkles class="size-5 text-violet-500" />
@@ -78,7 +86,7 @@ function seeFullChangelog(): void {
 
             <DialogFooter class="items-center gap-2 sm:justify-between">
                 <Button variant="link" class="px-0" @click="seeFullChangelog">See the full changelog</Button>
-                <Button @click="open = false">Got it</Button>
+                <Button ref="gotItButton" @click="open = false">Got it</Button>
             </DialogFooter>
         </DialogContent>
     </Dialog>

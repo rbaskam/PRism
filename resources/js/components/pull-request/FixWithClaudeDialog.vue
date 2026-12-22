@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useMemeReactions } from '@/composables/useMemeReactions';
 import { cn } from '@/lib/utils';
-import type { CodeChangeTarget, PullRequest, PullRequestConversation, PullRequestPermissions, ReviewFinding } from '@/types';
+import type { CodeChangeTarget, PullRequest, PullRequestConversation, PullRequestPermissions, ReviewFinding, ReviewThread } from '@/types';
 import { useForm } from '@inertiajs/vue3';
 import { GitBranch, GitPullRequestArrow, Info, Loader2, ShieldCheck, Wand2 } from 'lucide-vue-next';
 import { computed, watch } from 'vue';
@@ -97,18 +97,28 @@ const canSubmit = computed(
 );
 const otherError = computed(() => Object.entries(form.errors).find(([field]) => field !== 'instructions')?.[1]);
 
+/** Whether the attempt being tried again was given one of the thread's comments. */
+function isInDraft(thread: ReviewThread): boolean {
+    return thread.comments.some((comment) =>
+        props.draft.comments?.some(
+            (chosen) =>
+                chosen.author === comment.author_login && chosen.path === thread.path && chosen.body === comment.body.slice(0, MAX_COMMENT_LENGTH),
+        ),
+    );
+}
+
 /** Start from the draft when it has content (a finding, a retry); otherwise keep what was typed last time. */
 watch(open, (isOpen) => {
     if (!isOpen) {
         return;
     }
 
-    const hasDraft = Boolean(props.draft.instructions) || (props.draft.findingIds?.length ?? 0) > 0;
+    const hasDraft = Boolean(props.draft.instructions) || (props.draft.findingIds?.length ?? 0) > 0 || (props.draft.comments?.length ?? 0) > 0;
 
     if (hasDraft) {
         form.instructions = props.draft.instructions ?? '';
         form.finding_ids = (props.draft.findingIds ?? []).filter((id) => openFindings.value.some((finding) => finding.id === id));
-        form.thread_ids = [];
+        form.thread_ids = unresolvedThreads.value.filter(isInDraft).map((thread) => thread.id);
     }
 
     const target = props.draft.target ?? (hasDraft ? defaultTarget.value : form.target);

@@ -472,7 +472,7 @@ it('fails with what GitHub said when it answers without any data', function (arr
 
 it('returns only pull requests whose review was newly requested from the user', function () {
     $account = GithubAccount::factory()->create(['login' => 'octocat']);
-    $repository = Repository::factory()->create();
+    $repository = Repository::factory()->create(['synced_at' => now()->subMinutes(5)]);
     PullRequest::factory()->for($repository)->awaitingMyReview()->create(['number' => 1]);
     $requested = ['reviewRequests' => ['nodes' => [['requestedReviewer' => ['__typename' => 'User', 'login' => 'octocat']]]]];
     Http::fake(['api.github.com/graphql' => Http::response(githubOpenPullRequestsResponse([
@@ -517,14 +517,18 @@ it('reports pull requests opened by someone else since the last sync', function 
     expect($result['newly_opened']->pluck('number')->all())->toBe([2]);
 });
 
-it('does not report every existing pull request as new on a repository\'s first sync', function () {
-    $account = GithubAccount::factory()->create();
+it('does not report every existing pull request, or review request, as new on a repository\'s first sync', function () {
+    $account = GithubAccount::factory()->create(['login' => 'octocat']);
     $repository = Repository::factory()->create(['synced_at' => null]);
-    Http::fake(['api.github.com/graphql' => Http::response(githubOpenPullRequestsResponse([githubPullRequestNode()]))]);
+    Http::fake(['api.github.com/graphql' => Http::response(githubOpenPullRequestsResponse([githubPullRequestNode([
+        'reviewRequests' => ['nodes' => [['requestedReviewer' => ['__typename' => 'User', 'login' => 'octocat']]]],
+    ])]))]);
 
     $result = app(SyncRepositoryPullRequests::class)->handle($repository, $account);
 
-    expect($result['newly_opened'])->toBeEmpty();
+    expect($result['newly_opened'])->toBeEmpty()
+        ->and($result['newly_requested'])->toBeEmpty()
+        ->and($repository->pullRequests()->sole()->is_review_requested_from_me)->toBeTrue();
 });
 
 it('records when the user or one of their teams was last asked to review, and keeps it once GitHub stops sending the request', function () {

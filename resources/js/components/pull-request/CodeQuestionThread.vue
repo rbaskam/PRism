@@ -5,28 +5,16 @@ import { formatDuration, timeAgo } from '@/lib/pull-requests';
 import type { CodeQuestion, PullRequest } from '@/types';
 import { router } from '@inertiajs/vue3';
 import { useClipboard } from '@vueuse/core';
-import {
-    AlertTriangle,
-    Check,
-    ChevronRight,
-    Clock,
-    Copy,
-    Crosshair,
-    GitCommitHorizontal,
-    Loader2,
-    MessageSquarePlus,
-    RotateCcw,
-    Sparkles,
-    Trash2,
-} from 'lucide-vue-next';
+import { AlertTriangle, Check, ChevronRight, Clock, Copy, Crosshair, Loader2, MessageSquarePlus, RotateCcw, Sparkles, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import AskClaudeComposer from './AskClaudeComposer.vue';
 import type { QuestionThread } from './code-questions';
 import { formatLineRange } from './diff';
 import DiffHunk from './DiffHunk.vue';
+import EarlierCommitBadge from './EarlierCommitBadge.vue';
 import ElapsedTime from './ElapsedTime.vue';
 import MarkdownText from './MarkdownText.vue';
-import { failedWithFlash, formatCost, formatDateTime, pageVisit } from './utils';
+import { failedWithFlash, formatCost, formatDateTime, isOnEarlierCommit, pageVisit } from './utils';
 
 /**
  * A question about highlighted lines with Claude's answers and any follow-ups.
@@ -86,10 +74,6 @@ const statusLabel = computed(() => {
     }
 });
 
-function isOnEarlierCommit(question: CodeQuestion): boolean {
-    return question.head_sha !== null && props.pullRequest.head_sha !== null && question.head_sha !== props.pullRequest.head_sha;
-}
-
 async function copySuggestion(question: CodeQuestion): Promise<void> {
     if (!question.suggested_code) {
         return;
@@ -123,6 +107,7 @@ function retry(question: CodeQuestion): void {
             end_line: question.end_line,
             selected_code: question.selected_code,
             prompt: question.prompt,
+            head_sha: question.head_sha,
             ...(parentId ? { parent_id: parentId } : {}),
         },
         pageVisit({
@@ -219,15 +204,7 @@ function destroy(): void {
                         >You</span
                     >
                     <p class="min-w-0 flex-1 text-sm font-medium wrap-anywhere whitespace-pre-wrap">{{ question.prompt }}</p>
-                    <Badge
-                        v-if="isOnEarlierCommit(question)"
-                        variant="warning"
-                        class="px-1.5 text-[0.625rem]"
-                        title="The code may have changed since"
-                    >
-                        <GitCommitHorizontal />
-                        asked on an earlier commit
-                    </Badge>
+                    <EarlierCommitBadge v-if="isOnEarlierCommit(question, pullRequest.head_sha)" label="asked on an earlier commit" />
                     <span class="text-xs text-muted-foreground" :title="formatDateTime(question.created_at)">{{ timeAgo(question.created_at) }}</span>
                 </div>
 

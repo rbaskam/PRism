@@ -119,6 +119,9 @@ const isReviewRunning = computed(() => latestRun.value?.is_active === true);
 /** Only a review that finished can have found nothing: one that failed or was cancelled didn't look. */
 const hasCompletedRun = computed(() => props.reviewRuns.some((run) => run.status === 'completed'));
 
+/** The failed run says what went wrong and offers another try, so "No AI review yet" under it would only repeat that. */
+const showsOnlyFailure = computed(() => latestRun.value?.status === 'failed' && !hasCompletedRun.value && props.permissions.can_run_review);
+
 const selectedVisibleIds = computed(() => selectedIds.value.filter((id) => listedFindings.value.some((finding) => finding.id === id)));
 
 /**
@@ -158,7 +161,12 @@ function toggleSelectAll(): void {
 function updateStatus(finding: ReviewFinding, status: FindingStatus): void {
     pendingIds.add(finding.id);
 
-    router.patch(route('findings.update', { finding: finding.id }), { status }, pageVisit({ onFinish: () => pendingIds.delete(finding.id) }));
+    router.patch(
+        route('findings.update', { finding: finding.id }),
+        { status },
+        // Alongside other requests, so triaging one finding after another never cuts the previous one off.
+        pageVisit({ async: true, onFinish: () => pendingIds.delete(finding.id) }),
+    );
 }
 
 function bulkUpdate(status: FindingStatus): void {
@@ -362,7 +370,7 @@ function resetFilters(): void {
             Findings will appear here as soon as Claude finishes.
         </div>
 
-        <div v-else class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center">
+        <div v-else-if="!showsOnlyFailure" class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center">
             <Sparkles class="size-8 text-violet-500/70" />
             <div class="space-y-1">
                 <p class="text-sm font-medium">{{ hasCompletedRun ? 'Claude found nothing to flag' : 'No AI review yet' }}</p>

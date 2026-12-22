@@ -8,8 +8,9 @@ import { router } from '@inertiajs/vue3';
 import { Clock, Loader2, Pencil, Trash2 } from 'lucide-vue-next';
 import { ref } from 'vue';
 import { formatLineRange } from './diff';
+import EarlierCommitBadge from './EarlierCommitBadge.vue';
 import MarkdownText from './MarkdownText.vue';
-import { pageVisit } from './utils';
+import { isOnEarlierCommit, pageVisit } from './utils';
 
 /**
  * A comment waiting to be posted with the user's review, shown under the lines it's on. It can be edited or removed
@@ -20,9 +21,12 @@ const props = withDefaults(
         comment: PendingReviewComment;
         /** Show the file and lines, for comments listed away from their lines. */
         showLocation?: boolean;
+        /** The commit on screen, to say when the comment was written on an earlier one. */
+        headSha?: string | null;
     }>(),
     {
         showLocation: false,
+        headSha: null,
     },
 );
 
@@ -84,6 +88,7 @@ function handleKeydown(event: KeyboardEvent): void {
                 {{ formatLineRange(comment.start_line ?? comment.line, comment.line) }}{{ comment.side === 'LEFT' ? ' (removed code)' : '' }}
                 · posted when you submit your review
             </span>
+            <EarlierCommitBadge v-if="isOnEarlierCommit(comment, headSha)" />
             <div v-if="!editing" class="ml-auto flex items-center gap-1">
                 <Button
                     variant="ghost"

@@ -3,7 +3,9 @@
 use App\Services\Git\Git;
 use App\Services\Git\GitException;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
 
 it('reads the GitHub repository from a remote URL', function (string $url, ?string $expected) {
     expect(Git::parseGithubRemote($url))->toBe($expected);
@@ -65,4 +67,35 @@ it('pushes the approved commit, never HEAD, and refuses anything that is not a c
         && ! str_contains(implode(' ', $process->command), 'ghp_test'));
     expect(fn () => app(Git::class)->push(sys_get_temp_dir(), 'acme/app', 'HEAD', 'feature/billing', 'ghp_test'))
         ->toThrow(GitException::class);
+});
+
+it('reads a change as git\'s own patch, whatever the user\'s git settings and the files\' encoding', function () {
+    $repository = sys_get_temp_dir().'/prism-git-'.Str::random(8);
+    File::ensureDirectoryExists($repository);
+    $git = app(Git::class);
+    $identity = ['-c', 'commit.gpgsign=false', '-c', 'user.name=Octocat', '-c', 'user.email=octocat@example.com'];
+
+    try {
+        $git->run($repository, ['init', '--quiet']);
+        $git->run($repository, [...$identity, 'commit', '--quiet', '--allow-empty', '-m', 'Start']);
+        $base = $git->head($repository);
+        // "café" in Latin-1, which isn't valid UTF-8.
+        file_put_contents("{$repository}/menu.txt", "caf\xe9\n");
+        $git->run($repository, ['add', '--all']);
+        $git->run($repository, [...$identity, 'commit', '--quiet', '-m', 'Add a menu']);
+        // A diff tool that prints nothing, paths without a/ and b/, and untracked files left out of the status.
+        $git->run($repository, ['config', 'diff.external', 'true']);
+        $git->run($repository, ['config', 'diff.noprefix', 'true']);
+        $git->run($repository, ['config', 'status.showUntrackedFiles', 'no']);
+        file_put_contents("{$repository}/new.txt", "new\n");
+
+        $diff = $git->diffSince($repository, $base);
+
+        expect($diff['diff'])->toContain('diff --git a/menu.txt b/menu.txt')->toContain('+caf')
+            ->and(json_encode($diff))->toBeString()
+            ->and($diff['files_changed'])->toBe(1)
+            ->and($git->hasUncommittedChanges($repository))->toBeTrue();
+    } finally {
+        File::deleteDirectory($repository);
+    }
 });

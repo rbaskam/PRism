@@ -6,6 +6,7 @@ use App\Actions\SubmitPullRequestReview;
 use App\Enums\SubmitReviewEvent;
 use App\Models\PullRequest;
 use App\Services\AppSettings;
+use App\Services\DesktopNotifier;
 use App\Services\Github\GithubClient;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -18,7 +19,7 @@ use Illuminate\Validation\Rule;
  */
 class PullRequestReviewController extends Controller
 {
-    public function store(Request $request, PullRequest $pullRequest, AppSettings $settings, SubmitPullRequestReview $submit): RedirectResponse
+    public function store(Request $request, PullRequest $pullRequest, AppSettings $settings, SubmitPullRequestReview $submit, DesktopNotifier $notifier): RedirectResponse
     {
         $validated = $request->validate([
             'event' => ['required', Rule::enum(SubmitReviewEvent::class)],
@@ -64,6 +65,8 @@ class PullRequestReviewController extends Controller
         } catch (RequestException|ConnectionException $exception) {
             return back()->with('error', GithubClient::describeFailure($exception));
         }
+
+        $notifier->setBadgeCount(PullRequest::query()->awaitingMyReview()->count());
 
         return back()->with('success', match ($event) {
             SubmitReviewEvent::Approve => 'Pull request approved.',

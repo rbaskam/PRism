@@ -4,6 +4,7 @@ use App\Enums\ReviewState;
 use App\Models\PullRequest;
 use App\Models\ReviewFinding;
 use App\Services\AppSettings;
+use App\Services\DesktopNotifier;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -195,4 +196,35 @@ it('puts every comment in the message when the diff cannot say which line GitHub
     $sent = Http::recorded()->last()[0];
     expect($sent->data())->not->toHaveKey('comments')
         ->and($sent['body'])->toContain('Off by one');
+});
+
+it('leaves an earlier approval as it was after a comment, the way GitHub does', function () {
+    onboardedAccount();
+    $approvedAt = now()->subDays(5)->startOfSecond();
+    $pullRequest = PullRequest::factory()->create([
+        'head_sha' => 'latestsha',
+        'my_review_state' => ReviewState::Approved,
+        'my_review_submitted_at' => $approvedAt,
+        'my_review_commit_sha' => 'approvedsha',
+    ]);
+    Http::fake(['api.github.com/*' => Http::response(['id' => 1, 'html_url' => 'https://example.com/r/1'])]);
+
+    $this->post(route('pull-requests.reviews.store', $pullRequest), ['event' => 'COMMENT', 'body' => 'One more thing.']);
+
+    expect($pullRequest->fresh())
+        ->my_review_state->toBe(ReviewState::Approved)
+        ->my_review_submitted_at->toEqual($approvedAt)
+        ->hasCommitsSinceMyReview()->toBeTrue();
+});
+
+it('takes the pull request off the Dock badge as soon as the review is submitted', function () {
+    onboardedAccount();
+    $notifier = $this->spy(DesktopNotifier::class);
+    $pullRequest = PullRequest::factory()->for(trackedRepository('acme/api'))->awaitingMyReview()->create(['has_my_pending_review' => true]);
+    Http::fake(['api.github.com/*' => Http::response(['id' => 1, 'html_url' => 'https://example.com/r/1'])]);
+
+    $this->post(route('pull-requests.reviews.store', $pullRequest), ['event' => 'APPROVE']);
+
+    expect($pullRequest->fresh()->hasUnsubmittedReview())->toBeFalse();
+    $notifier->shouldHaveReceived('setBadgeCount')->with(0);
 });
