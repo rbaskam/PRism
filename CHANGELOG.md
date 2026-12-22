@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-22
+
 ### Changed
 
 - New commits no longer throw away what you're writing. The files and the conversation load again by themselves, and a comment or question you haven't sent stays where it was. If its file changed, PRism asks you to select the lines again and keeps your text.
