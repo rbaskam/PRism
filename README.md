@@ -100,9 +100,10 @@ If you review code in several repositories, or you're a tech lead whose team is 
 - **Triage** each finding as read, not useful or not a blocker, one at a time with keyboard shortcuts or several at once. Filter findings by status (new, read, not useful, not a blocker, resolved or posted) and by severity.
 - **Re-runs re-check instead of repeating.** Earlier findings and your decisions on them are sent back to Claude, fixed findings are marked as resolved, and PRism tells you when new commits arrive after a review.
 - **A summary and a verdict** for every review: Claude suggests approving, suggests changes, or has comments.
-- **Review history** for every run: new, still present and resolved findings, cost, duration, model, the commit that was reviewed and the prompt that was used.
+- **Review history** for every run: new, still present and resolved findings, cost, duration, model, effort, the commit that was reviewed and the prompt that was used.
+- **As thorough as you need.** Pick how hard Claude thinks (its effort) each time you start a review, or turn on **Ultracode** to have several agents review the pull request from different angles and check each other's findings. Ultracode takes several times as long, uses many times more of your Claude plan or budget, and needs Claude Code 2.1.353 or later.
 - **Automatic reviews (optional).** Turn on "Automatically run an AI review when my review is requested" in Settings → PR review, and the findings are ready by the time you open the pull request.
-- **Your Claude account, your limits.** Use your existing Claude Code login, a Claude Pro or Max subscription token from `claude setup-token`, or an Anthropic API key. You can pick the model (for example `opus` or `sonnet`) and set a maximum spend per review in Settings → Claude.
+- **Your Claude account, your limits.** Use your existing Claude Code login, a Claude Pro or Max subscription token from `claude setup-token`, or an Anthropic API key. Pick the model, the usual effort and a maximum spend per review in Settings → Claude.
 
 ### Ask Claude about code
 
@@ -180,7 +181,7 @@ PRism is designed so that you stay in control of your code and your GitHub accou
 - **Nothing is written to GitHub without you.** Posting findings, commenting, replying to comments and pushing code changes each need the matching setting in Settings → PR review (all off by default), and then a click on the button. AI reviews never post anything by themselves.
 - **Code changes stay isolated.** Fix with Claude works only in separate git worktrees in PRism's own storage, never in your own checkout, and its changes are pushed only after you've reviewed and approved the diff.
 - **Secrets are encrypted.** Your GitHub token and Claude credentials are stored encrypted in the app's local database, with an encryption key unique to your installation. The app lock PIN is stored as a one-way hash. When PRism pushes, git gets your token from the environment, never from the command line.
-- **You control the cost.** AI reviews only run when you start them, unless you turn on automatic reviews, and you can set a maximum spend per review in Settings → Claude.
+- **You control the cost.** AI reviews only run when you start them, unless you turn on automatic reviews, and you can set a maximum spend per review in Settings → Claude. Ultracode only runs for the reviews you turn it on for.
 - **Updates come only from this repository.** PRism downloads new versions from its GitHub releases, over HTTPS, and checks each download against the checksum published with that release. On macOS it installs an update only when it is signed with the same certificate as the copy you're running.
 
 ## Install

@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Enums\AiTaskStatus;
+use App\Enums\ClaudeEffort;
 use App\Jobs\RunPullRequestReview;
 use App\Models\PullRequest;
 use App\Models\ReviewRun;
@@ -16,9 +17,9 @@ use Illuminate\Database\Eloquent\Builder;
 class QueuePullRequestReview
 {
     /**
-     * A run still marked as running this long after it started was interrupted: the queue stops a review after 30 minutes.
+     * A run still marked as running this long after it started was interrupted: no review runs for longer than an hour.
      */
-    public const STALE_AFTER_MINUTES = 45;
+    public const STALE_AFTER_MINUTES = 75;
 
     /**
      * The reviews worker runs one review at a time, so a run can wait a long while for its turn and still be on its way.
@@ -31,7 +32,11 @@ class QueuePullRequestReview
         private readonly AppSettings $settings,
     ) {}
 
-    public function handle(PullRequest $pullRequest): ReviewRun
+    /**
+     * Claude works at the effort chosen in Settings → Claude unless $effort says otherwise. With $ultracode it has
+     * several agents review the pull request, which costs a lot more, so that is only ever the user's own choice.
+     */
+    public function handle(PullRequest $pullRequest, ?ClaudeEffort $effort = null, bool $ultracode = false): ReviewRun
     {
         $activeRun = $pullRequest->reviewRuns()
             ->where(self::whereActive(...))
@@ -46,6 +51,8 @@ class QueuePullRequestReview
             'status' => AiTaskStatus::Queued,
             'head_sha' => $pullRequest->head_sha,
             'model' => $this->settings->claudeModel(),
+            'effort' => $effort ?? $this->settings->claudeEffort(),
+            'ultracode' => $ultracode,
             'prompt' => $this->prompt->prompt($pullRequest),
         ]);
 

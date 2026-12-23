@@ -255,7 +255,9 @@ const mostExpensive = computed(() => Math.max(0, ...props.claude.repositories.ma
                                 claude.totals.typical_review_duration_ms === null ? '—' : formatLongDuration(claude.totals.typical_review_duration_ms)
                             "
                             :hint="
-                                claude.totals.typical_review_duration_ms === null ? 'No review has finished yet' : 'How long a review takes (median)'
+                                claude.totals.typical_review_duration_ms === null
+                                    ? 'No review has finished yet'
+                                    : 'How long a review takes (median, normally without ultracode)'
                             "
                             :is-empty="claude.totals.typical_review_duration_ms === null"
                         />

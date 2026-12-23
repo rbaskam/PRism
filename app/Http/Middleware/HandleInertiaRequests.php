@@ -73,7 +73,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...$shared,
             'github' => fn (): ?array => $this->github(),
-            'claude' => fn (): array => ['configured' => app(AppSettings::class)->isClaudeConfigured()],
+            'claude' => fn (): array => $this->claude(app(AppSettings::class)),
             'appVersion' => fn (): string => app(UpdateChecker::class)->currentVersion(),
             'update' => fn (): ?array => app(UpdateChecker::class)->updateIsAvailable() ? app(UpdateChecker::class)->latestRelease() : null,
             'updateReady' => fn (): ?string => app(UpdateChecker::class)->readyVersion(),
@@ -82,6 +82,20 @@ class HandleInertiaRequests extends Middleware
             'claudeActivity' => fn (): array => app(ClaudeActivity::class)->summary(),
             'recentPullRequests' => fn (): array => $this->recentPullRequests(),
             'recentlyAddedPullRequests' => fn (): array => $this->recentlyAddedPullRequests(),
+        ];
+    }
+
+    /**
+     * Whether Claude can review, and what a review starts with unless the user picks something else in its dialog.
+     *
+     * @return array{configured: bool, effort: string, max_budget_usd: float|null}
+     */
+    private function claude(AppSettings $settings): array
+    {
+        return [
+            'configured' => $settings->isClaudeConfigured(),
+            'effort' => $settings->claudeEffort()->value,
+            'max_budget_usd' => $settings->claudeMaxBudgetUsd(),
         ];
     }
 

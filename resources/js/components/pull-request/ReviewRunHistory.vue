@@ -8,7 +8,7 @@ import ElapsedTime from './ElapsedTime.vue';
 import FindingCounts from './FindingCounts.vue';
 import MarkdownText from './MarkdownText.vue';
 import ReviewRunTrend from './ReviewRunTrend.vue';
-import { formatCost, formatDateTime, runStartedAt, runStatusStyles, shortSha, verdictStyles } from './utils';
+import { formatCost, formatDateTime, reviewRunSetup, runStartedAt, runStatusStyles, shortSha, verdictStyles } from './utils';
 
 /**
  * Every AI review of the pull request, newest first, with what it cost and the prompt it ran with. Above them, once
@@ -46,7 +46,7 @@ defineProps<{
                     <FindingCounts v-if="run.status === 'completed'" :run="run" />
                     <span v-if="run.cost_usd != null" class="tabular-nums">{{ formatCost(run.cost_usd) }}</span>
                     <span v-if="run.duration_ms != null" class="tabular-nums">{{ formatDuration(run.duration_ms) }}</span>
-                    <span v-if="run.model" class="font-mono">{{ run.model }}</span>
+                    <span v-if="reviewRunSetup(run)" class="font-mono" data-review-setup>{{ reviewRunSetup(run) }}</span>
                     <span v-if="run.head_sha" class="font-mono" title="Commit that was reviewed">{{ shortSha(run.head_sha) }}</span>
                     <span v-if="run.checkout_failed" title="PRism couldn't prepare your local checkout for this review">From the diff alone</span>
                 </div>

@@ -3,6 +3,7 @@
 namespace App\Services\Claude;
 
 use App\Enums\ClaudeAuthMode;
+use App\Enums\ClaudeEffort;
 use App\Services\AppSettings;
 use App\Services\ChildProcessEnvironment;
 use App\Services\CommandLocator;
@@ -152,6 +153,43 @@ class ClaudeCode
     ];
 
     /**
+     * The tool Claude starts several agents with, for an ultracode review. They get the tools Claude itself has, under
+     * the same rules.
+     */
+    public const WORKFLOW_TOOL = 'Workflow';
+
+    /**
+     * Claude writes the script its agents follow for every review. It may not run one that is kept in a file or by
+     * name, also not from its own script with workflow(): the pull request can bring its own, and it could start agents
+     * by the hundred. Nor may a script give an agent its own worktree: Claude Code makes that in the user's checkout,
+     * not in PRism's worktree, and leaves it there with a branch when the review is stopped.
+     *
+     * PullRequestReviewPrompt tells Claude what is refused, so it leaves that out instead of giving up on its agents.
+     * What limits a workflow in every case is that its agents have only the read-only tools. These rules come on top.
+     *
+     * @var list<string>
+     */
+    public const DENIED_WORKFLOWS = [
+        'Workflow(scriptPath:*)',
+        'Workflow(name:*)',
+        'Workflow(script:*scriptPath*)',
+        'Workflow(script:*workflow(*)',
+        'Workflow(script:*isolation*worktree*)',
+        'Workflow(script:*worktree*isolation*)',
+    ];
+
+    /**
+     * Settings for an ultracode review. On some Claude plans the Workflow tool is off until the user turns it on, which
+     * picking ultracode does for that review. Where an organisation has switched it off, it stays off.
+     */
+    public const ULTRACODE_SETTINGS = ['ultracode' => true, 'enableWorkflows' => true];
+
+    /**
+     * Older versions lose Claude's answer when agents were working in the background.
+     */
+    public const ULTRACODE_NEEDS_VERSION = '2.1.353';
+
+    /**
      * Settings for every run: no hooks (a pull request could otherwise bring its own in .claude/settings.json, which
      * isn't loaded anyway, see arguments()), and file tools that refuse paths outside the working directory.
      *
@@ -237,6 +275,9 @@ class ClaudeCode
      * Claude may not use. Pass `$keepRunning` to be able to stop Claude part way: it's asked about once a second while
      * Claude works, and Claude is stopped as soon as it returns false.
      *
+     * Claude works at the effort chosen in Settings → Claude unless you pass `$effort`. With `$ultracode` it can have
+     * several agents work on the prompt at once, which takes longer and costs a lot more.
+     *
      * @param  array<string, mixed>  $jsonSchema
      * @param  list<string>  $allowedTools
      * @param  list<string>  $tools
@@ -256,6 +297,8 @@ class ClaudeCode
         array $tools = self::AVAILABLE_TOOLS,
         ?Closure $keepRunning = null,
         ?string $repository = null,
+        ?ClaudeEffort $effort = null,
+        bool $ultracode = false,
     ): ClaudeResult {
         $binary = $this->binary() ?? throw new ClaudeException('Claude Code was not found. Set its path in Settings → Claude.');
 
@@ -263,11 +306,16 @@ class ClaudeCode
             throw new ClaudeException('Connect Claude in Settings → Claude before running a review.');
         }
 
+        if ($ultracode) {
+            $this->ensureUltracodeWorks($binary);
+        }
+
         $process = Process::path($workingDirectory ?? $this->defaultWorkingDirectory())
             ->env($this->environment($githubToken, $repository))
             ->input($prompt)
             ->timeout($timeoutSeconds);
-        $arguments = $this->arguments($binary, $jsonSchema, $systemPrompt, $allowedTools, $tools);
+        $arguments = $this->arguments($binary, $jsonSchema, $systemPrompt, $allowedTools, $tools, $effort, $ultracode);
+        $startedAt = now();
 
         try {
             $result = $keepRunning === null
@@ -282,7 +330,11 @@ class ClaudeCode
             throw new ClaudeException(trim($result->errorOutput()) ?: "Claude Code exited with code {$result->exitCode()}.");
         }
 
-        return ClaudeResult::fromJson($result->output());
+        if (str_contains($result->errorOutput(), 'Background tasks still running')) {
+            throw new ClaudeException("Claude Code stopped before Claude's agents had finished, so there is no complete answer.");
+        }
+
+        return ClaudeResult::fromJson($result->output(), $ultracode ? (int) $startedAt->diffInMilliseconds(now()) : null);
     }
 
     /**
@@ -305,8 +357,23 @@ class ClaudeCode
      * @param  list<string>  $tools
      * @return list<string>
      */
-    public function arguments(string $binary, array $jsonSchema, ?string $systemPrompt, array $allowedTools, array $tools = self::AVAILABLE_TOOLS): array
-    {
+    public function arguments(
+        string $binary,
+        array $jsonSchema,
+        ?string $systemPrompt,
+        array $allowedTools,
+        array $tools = self::AVAILABLE_TOOLS,
+        ?ClaudeEffort $effort = null,
+        bool $ultracode = false,
+    ): array {
+        $denied = self::DENIED_COMMANDS;
+
+        if ($ultracode) {
+            $tools[] = self::WORKFLOW_TOOL;
+            $allowedTools[] = self::WORKFLOW_TOOL;
+            array_push($denied, ...self::DENIED_WORKFLOWS);
+        }
+
         $arguments = [
             $binary,
             '-p',
@@ -314,12 +381,13 @@ class ClaudeCode
             '--json-schema', json_encode($jsonSchema),
             '--tools', implode(',', $tools),
             '--allowedTools', ...$allowedTools,
-            '--disallowedTools', ...self::DENIED_COMMANDS,
+            '--disallowedTools', ...$denied,
             '--permission-mode', 'dontAsk',
             '--setting-sources', 'user',
-            '--settings', json_encode(self::SETTINGS),
+            '--settings', json_encode([...self::SETTINGS, ...($ultracode ? self::ULTRACODE_SETTINGS : ['ultracode' => false])]),
             '--strict-mcp-config',
             '--no-session-persistence',
+            '--effort', ($effort ?? $this->settings->claudeEffort())->value,
         ];
 
         if ($model = $this->settings->claudeModel()) {
@@ -340,7 +408,8 @@ class ClaudeCode
     /**
      * The environment for Claude: a PATH that finds `gh`, the GitHub token and repository for `gh`, Claude
      * credentials, and git without hooks. PRism's own secrets are removed (see ChildProcessEnvironment), since the
-     * commands Claude runs inherit all of it.
+     * commands Claude runs inherit all of it. So is an effort level the user set for their own sessions, which would
+     * win over the one chosen in PRism.
      *
      * @return array<string, string|false>
      */
@@ -349,6 +418,10 @@ class ClaudeCode
         $environment = [
             'PATH' => $this->locator->searchPath([$this->binary(), $this->githubCli->binary()]),
             'NO_COLOR' => '1',
+            'CLAUDE_CODE_EFFORT_LEVEL' => false,
+            // Wait for Claude's agents however long they take: run() has its own time limit. Claude Code would give up
+            // on them after ten minutes, and return what Claude said while they were still working.
+            'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS' => '0',
             ...Git::safeEnvironment(),
         ];
 
@@ -400,6 +473,22 @@ class ClaudeCode
         }
 
         return $process->wait();
+    }
+
+    /**
+     * A version that can't be read is no reason to stop: the review itself says what's wrong with Claude Code, if anything.
+     *
+     * @throws ClaudeException when this Claude Code is too old for an ultracode review
+     */
+    private function ensureUltracodeWorks(string $binary): void
+    {
+        $output = rescue(fn (): string => Process::env($this->environment())->timeout(20)->run([$binary, '--version'])->output(), '', report: false);
+
+        if (preg_match('/^\d+\.\d+\.\d+/', trim($output), $matches) === 1 && version_compare($matches[0], self::ULTRACODE_NEEDS_VERSION, '<')) {
+            throw new ClaudeException(
+                'Ultracode needs Claude Code '.self::ULTRACODE_NEEDS_VERSION." or later, and this is {$matches[0]}. Run `claude update` in a terminal, or start the review without ultracode.",
+            );
+        }
     }
 
     private function ranOutOfTime(int $timeoutSeconds): ClaudeException

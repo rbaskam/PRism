@@ -7,8 +7,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useKeptWhileLocked } from '@/composables/useDraft';
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard';
+import { DEFAULT_EFFORT, efforts, isListedModel, latestModels, modelVersions } from '@/lib/claude';
 import { cn } from '@/lib/utils';
 import type { ClaudeStatus } from '@/types';
 import { router, useForm } from '@inertiajs/vue3';
@@ -75,12 +77,11 @@ const authModeOptions = computed(() =>
     props.authModes ? allAuthModeOptions.filter((option) => props.authModes!.some((mode) => mode.value === option.value)) : allAuthModeOptions,
 );
 
-const modelSuggestions = ['opus', 'sonnet', 'haiku', 'fable'];
-
 const form = useForm({
     auth_mode: (props.settings.auth_mode ?? (props.status.logged_in ? 'cli_login' : null)) as ClaudeAuthMode | null,
     credential: '',
     model: props.settings.model ?? '',
+    effort: props.settings.effort ?? DEFAULT_EFFORT,
     binary_path: props.settings.binary_path ?? '',
     max_budget_usd: props.settings.max_budget_usd?.toString() ?? '',
 });
@@ -89,11 +90,29 @@ const form = useForm({
 Object.assign(
     form,
     useKeptWhileLocked('settings:claude', () => {
-        const { auth_mode, model, binary_path, max_budget_usd } = form.data();
+        const { auth_mode, model, effort, binary_path, max_budget_usd } = form.data();
 
-        return form.isDirty ? { auth_mode, model, binary_path, max_budget_usd } : null;
+        return form.isDirty ? { auth_mode, model, effort, binary_path, max_budget_usd } : null;
     }),
 );
+
+/** Stands for "Another model…" in the list. No model can have this name. */
+const ANOTHER_MODEL = '*';
+
+/** The user types the name of a model that isn't in the list. */
+const typesModel = ref(!isListedModel(form.model));
+
+const pickedModel = computed({
+    get: () => (typesModel.value ? ANOTHER_MODEL : form.model),
+    set: (picked: string) => {
+        typesModel.value = picked === ANOTHER_MODEL;
+
+        // The current name stays in the text field, so it isn't lost when the user leaves without typing another.
+        if (!typesModel.value) {
+            form.model = picked;
+        }
+    },
+});
 
 const needsCredential = computed(() => form.auth_mode === 'api_key' || form.auth_mode === 'oauth_token');
 
@@ -111,7 +130,7 @@ const hasUnsavedChanges = computed(() => form.isDirty || form.auth_mode !== prop
 /** Only the user's own edits are worth a warning, not the auth mode picked for them. */
 useUnsavedChangesGuard(() => form.isDirty);
 
-const advancedOpen = ref(Boolean(form.model || form.binary_path || form.max_budget_usd) || !props.status.installed);
+const advancedOpen = ref(Boolean(form.model || form.effort !== DEFAULT_EFFORT || form.binary_path || form.max_budget_usd) || !props.status.installed);
 
 const checking = ref(false);
 const confirmingDisconnect = ref(false);
@@ -129,7 +148,7 @@ watch(
 );
 
 watch(
-    () => [form.errors.model, form.errors.binary_path, form.errors.max_budget_usd],
+    () => [form.errors.model, form.errors.effort, form.errors.binary_path, form.errors.max_budget_usd],
     (errors) => {
         if (errors.some(Boolean)) {
             advancedOpen.value = true;
@@ -143,6 +162,8 @@ function save(): void {
         onSuccess: () => {
             form.credential = '';
             form.defaults();
+            // Left empty, "Another model…" is saved as Claude Code's default.
+            typesModel.value = !isListedModel(form.model);
         },
     });
 }
@@ -162,6 +183,7 @@ function disconnect(): void {
             auth_mode: null,
             credential: null,
             model: props.settings.model ?? null,
+            effort: props.settings.effort ?? null,
             binary_path: props.settings.binary_path ?? null,
             max_budget_usd: props.settings.max_budget_usd ?? null,
         },
@@ -185,13 +207,14 @@ function disconnect(): void {
 </script>
 
 <script lang="ts">
-import type { ClaudeAuthMode } from '@/types';
+import type { ClaudeAuthMode, ClaudeEffort } from '@/types';
 
 /** Saved Claude settings. During onboarding only `auth_mode` is known. */
 export interface ClaudeConnectionSettings {
     auth_mode: ClaudeAuthMode | null;
     has_credential?: boolean | null;
     model?: string | null;
+    effort?: ClaudeEffort | null;
     binary_path?: string | null;
     max_budget_usd?: number | null;
 }
@@ -358,20 +381,45 @@ export interface ClaudeConnectionSettings {
                     <div class="grid gap-5 border-t px-4 py-4">
                         <div class="grid gap-2">
                             <Label for="claude-model">Model</Label>
+                            <NativeSelect id="claude-model" v-model="pickedModel" class="sm:max-w-72">
+                                <option value="">Claude Code's default</option>
+                                <optgroup label="One version">
+                                    <option v-for="model in modelVersions" :key="model.value" :value="model.value">{{ model.label }}</option>
+                                </optgroup>
+                                <optgroup label="The latest version">
+                                    <option v-for="model in latestModels" :key="model.value" :value="model.value">{{ model.label }}</option>
+                                </optgroup>
+                                <option :value="ANOTHER_MODEL">Another model…</option>
+                            </NativeSelect>
                             <Input
-                                id="claude-model"
+                                v-if="typesModel"
+                                id="claude-model-name"
                                 v-model="form.model"
-                                list="claude-model-suggestions"
-                                placeholder="Claude Code default"
+                                aria-label="Name of the model"
+                                placeholder="claude-opus-5-6"
+                                class="font-mono sm:max-w-72"
                                 autocomplete="off"
+                                spellcheck="false"
+                                required
                             />
-                            <datalist id="claude-model-suggestions">
-                                <option v-for="model in modelSuggestions" :key="model" :value="model" />
-                            </datalist>
                             <p class="text-xs text-muted-foreground">
-                                An alias such as opus or sonnet, or a full model name. Leave blank to use Claude Code's default.
+                                A model with a number stays on that version. The latest ones move on to new versions when you update Claude Code.
                             </p>
                             <InputError :message="form.errors.model" />
+                        </div>
+
+                        <div class="grid gap-2">
+                            <Label for="claude-effort">Effort</Label>
+                            <NativeSelect id="claude-effort" v-model="form.effort" class="sm:max-w-72">
+                                <option v-for="effort in efforts" :key="effort.value" :value="effort.value">
+                                    {{ effort.label }}{{ effort.value === DEFAULT_EFFORT ? ' (default)' : '' }}
+                                </option>
+                            </NativeSelect>
+                            <p class="text-xs text-muted-foreground">
+                                How hard Claude thinks in everything it does here. More effort can find more, but takes longer and uses more of your
+                                Claude plan or budget. You can pick another level each time you start a review.
+                            </p>
+                            <InputError :message="form.errors.effort" />
                         </div>
 
                         <div class="grid gap-2">

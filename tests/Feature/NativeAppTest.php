@@ -39,9 +39,9 @@ it('starts a worker per queue when the app starts, and the review runners the us
 
     expect(collect($this->queueWorkers->ups)->map(fn (QueueConfig $config): array => [$config->alias, $config->queuesToConsume, $config->timeout])->all())->toBe([
         ['default', ['default'], 600],
-        ['reviews', ['reviews'], 1800],
-        ['reviews-2', ['reviews'], 1800],
-        ['reviews-3', ['reviews'], 1800],
+        ['reviews', ['reviews'], 3600],
+        ['reviews-2', ['reviews'], 3600],
+        ['reviews-3', ['reviews'], 3600],
     ]);
 });
 

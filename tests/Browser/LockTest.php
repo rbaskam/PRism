@@ -333,7 +333,8 @@ it('keeps the settings you had not saved yet', function (string $path, Closure $
 })->with([
     'for reviews' => ['/settings/review', fn (AwaitableWebpage $page) => $page->fill('#review-prompt', 'Look closely at'), AppSettings::REVIEW_PROMPT, 'Look closely at'],
     'for notifications' => ['/settings/notifications', fn (AwaitableWebpage $page) => clickOnce($page, '#desktop'), AppSettings::NOTIFY_DESKTOP, false],
-    'for Claude' => ['/settings/claude', fn (AwaitableWebpage $page) => $page->fill('#claude-model', 'claude-test'), AppSettings::CLAUDE_MODEL, 'claude-test'],
+    'the model for Claude' => ['/settings/claude', fn (AwaitableWebpage $page) => $page->select('#claude-model', '*')->fill('#claude-model-name', 'claude-test'), AppSettings::CLAUDE_MODEL, 'claude-test'],
+    'the effort for Claude' => ['/settings/claude', fn (AwaitableWebpage $page) => $page->select('#claude-effort', 'xhigh'), AppSettings::CLAUDE_EFFORT, 'xhigh'],
     'for the app lock' => ['/settings/security', fn (AwaitableWebpage $page) => $page->select('#auto_lock_minutes', '1'), AppSettings::APP_LOCK_AUTO_LOCK_MINUTES, 1],
     'for the GitHub CLI' => ['/settings/github', fn (AwaitableWebpage $page) => $page->fill('#github-cli-path', '/bin/ls'), AppSettings::GITHUB_CLI_PATH, '/bin/ls'],
 ]);

@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import ReviewChoiceFields from '@/components/pull-request/ReviewChoiceFields.vue';
 import { failedWithFlash, startReviewRuns } from '@/components/pull-request/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useReviewChoices } from '@/composables/useReviewChoices';
 import type { PullRequest } from '@/types';
 import { Link } from '@inertiajs/vue3';
 import { Bot, Info, Loader2, LoaderCircle, Sparkles } from 'lucide-vue-next';
@@ -23,6 +25,7 @@ const emit = defineEmits<{
 }>();
 
 const processing = ref(false);
+const choices = useReviewChoices(open);
 
 const toStart = computed(() => props.pullRequests.filter((pullRequest) => !pullRequest.latest_review_run?.is_active));
 const alreadyRunning = computed(() => props.pullRequests.length - toStart.value.length);
@@ -35,6 +38,7 @@ function plural(count: number, noun: string): string {
 function confirm(): void {
     startReviewRuns(
         toStart.value.map((pullRequest) => pullRequest.id),
+        choices.value,
         {
             onStart: () => (processing.value = true),
             onFinish: () => (processing.value = false),
@@ -51,7 +55,7 @@ function confirm(): void {
 
 <template>
     <Dialog v-model:open="open">
-        <DialogContent class="max-w-2xl">
+        <DialogContent class="max-h-[90vh] max-w-2xl overflow-y-auto">
             <DialogHeader>
                 <DialogTitle class="flex items-center gap-2">
                     <Bot class="size-5 text-violet-500" />
@@ -70,7 +74,7 @@ function confirm(): void {
                         Edit the review prompt
                     </Link>
                 </div>
-                <ol class="max-h-72 divide-y overflow-auto rounded-md border text-sm" data-bulk-review-list>
+                <ol class="max-h-[clamp(6rem,90vh-29rem,18rem)] divide-y overflow-auto rounded-md border text-sm" data-bulk-review-list>
                     <li v-for="pullRequest in pullRequests" :key="pullRequest.id" class="flex min-w-0 items-center gap-3 px-3 py-2">
                         <div class="min-w-0 flex-1">
                             <p class="truncate text-xs text-muted-foreground">
@@ -90,6 +94,8 @@ function confirm(): void {
                     </li>
                 </ol>
             </div>
+
+            <ReviewChoiceFields v-model="choices" />
 
             <p
                 v-if="hasEarlierReviews"

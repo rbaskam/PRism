@@ -18,6 +18,8 @@ use App\Services\Git\Git;
 use App\Services\Git\PullRequestCheckout;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Jobs\DatabaseJob;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -36,6 +38,16 @@ class RunPullRequestReview implements ShouldQueue
     public const CLAUDE_TIMEOUT = 1500;
 
     /**
+     * An ultracode review has agents working one after another as well as side by side, so it may take 55 minutes.
+     */
+    public const ULTRACODE_TIMEOUT = 3300;
+
+    /**
+     * What an ultracode review gets instead of $timeout.
+     */
+    public const ULTRACODE_JOB_TIMEOUT = 3600;
+
+    /**
      * Kept back at the end of the job for saving the findings.
      */
     public const SAVING_SECONDS = 60;
@@ -50,6 +62,10 @@ class RunPullRequestReview implements ShouldQueue
     public function __construct(public ReviewRun $reviewRun)
     {
         $this->onQueue(self::QUEUE);
+
+        if ($reviewRun->ultracode) {
+            $this->timeout = self::ULTRACODE_JOB_TIMEOUT;
+        }
     }
 
     public function handle(
@@ -69,6 +85,7 @@ class RunPullRequestReview implements ShouldQueue
 
         $pullRequest = $run->pullRequest->load('repository');
         $account = GithubAccount::current();
+        $claudeTimeout = $run->ultracode ? self::ULTRACODE_TIMEOUT : self::CLAUDE_TIMEOUT;
 
         $deadline = now()->addSeconds($this->timeout - self::SAVING_SECONDS);
         $run->update(['status' => AiTaskStatus::Running, 'started_at' => now(), 'error' => null]);
@@ -82,24 +99,33 @@ class RunPullRequestReview implements ShouldQueue
         $run->update(['head_sha' => $pullRequest->head_sha ?? $run->head_sha]);
 
         try {
-            $result = $checkout->using($pullRequest, function (?string $worktree) use ($claude, $prompt, $run, $pullRequest, $account, $deadline): ClaudeResult {
+            $result = $checkout->using($pullRequest, function (?string $worktree) use ($claude, $prompt, $run, $pullRequest, $account, $deadline, $claudeTimeout): ClaudeResult {
                 // Worth saying: the user linked a checkout and expects Claude to have read more than the diff.
                 if ($worktree === null && $pullRequest->repository->localCheckoutPath() !== null) {
                     $run->update(['checkout_failed' => true]);
                 }
 
+                $timeoutSeconds = ClaudeCode::timeoutBefore(
+                    $worktree === null ? $deadline : $deadline->copy()->subSeconds(Git::REMOVE_WORKTREE_TIMEOUT),
+                    $claudeTimeout,
+                );
+
                 return $claude->run(
                     prompt: $run->prompt,
                     jsonSchema: PullRequestReviewPrompt::schema(),
-                    systemPrompt: $prompt->systemPrompt($pullRequest, $pullRequest->findings()->whereNull('resolved_at')->get(), $worktree !== null),
+                    systemPrompt: $prompt->systemPrompt(
+                        $pullRequest,
+                        $pullRequest->findings()->whereNull('resolved_at')->get(),
+                        $worktree !== null,
+                        $run->ultracode ? intdiv($timeoutSeconds, 60) : null,
+                    ),
                     workingDirectory: $worktree,
                     githubToken: $account?->token,
-                    timeoutSeconds: ClaudeCode::timeoutBefore(
-                        $worktree === null ? $deadline : $deadline->copy()->subSeconds(Git::REMOVE_WORKTREE_TIMEOUT),
-                        self::CLAUDE_TIMEOUT,
-                    ),
+                    timeoutSeconds: $timeoutSeconds,
                     keepRunning: fn (): bool => $this->keepRunning($run),
                     repository: $pullRequest->repository->full_name,
+                    effort: $run->effort,
+                    ultracode: $run->ultracode,
                 );
             }, $run->head_sha);
         } catch (ClaudeStoppedException) {
@@ -167,9 +193,28 @@ class RunPullRequestReview implements ShouldQueue
 
         if ($run->updated_at === null || $run->updated_at->lte(now()->subSeconds(ReviewRun::HEARTBEAT_SECONDS))) {
             $run->touch();
+            $this->holdJob();
         }
 
         return true;
+    }
+
+    /**
+     * Keep the job while Claude works. The queue gives a job to another runner once it has been held for `retry_after`
+     * (see config/queue.php), which an ultracode review can outlast, and that runner would mark the review as failed.
+     */
+    private function holdJob(): void
+    {
+        if (! $this->job instanceof DatabaseJob) {
+            return;
+        }
+
+        $queue = config('queue.connections.'.$this->job->getConnectionName());
+
+        rescue(fn (): int => DB::connection($queue['connection'] ?? null)
+            ->table($queue['table'])
+            ->where('id', $this->job->getJobId())
+            ->update(['reserved_at' => now()->getTimestamp()]));
     }
 
     private function isCancelled(ReviewRun $run): bool

@@ -29,9 +29,10 @@ class CleanUpWorktrees implements ShouldQueue
     use Queueable;
 
     /**
-     * A worktree this old doesn't belong to a review, question or change that is still running: no job runs longer.
+     * A worktree this old doesn't belong to a review, question or change that is still running: no job runs longer than
+     * an hour (see RunPullRequestReview::ULTRACODE_JOB_TIMEOUT).
      */
-    public const STALE_AFTER_MINUTES = CodeChange::INTERRUPTED_AFTER_MINUTES;
+    public const STALE_AFTER_MINUTES = 90;
 
     public int $tries = 1;
 

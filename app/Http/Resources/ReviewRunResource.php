@@ -24,6 +24,8 @@ class ReviewRunResource extends JsonResource
             'is_active' => $this->status->isActive(),
             'head_sha' => $this->head_sha,
             'model' => $this->model,
+            'effort' => $this->effort?->value,
+            'ultracode' => $this->ultracode,
             'prompt' => $this->prompt,
             'summary' => $this->summary,
             'verdict' => $this->verdict,

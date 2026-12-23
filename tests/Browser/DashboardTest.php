@@ -3,6 +3,7 @@
 use App\Actions\RecordReviewResult;
 use App\Enums\AiTaskStatus;
 use App\Enums\ClaudeAuthMode;
+use App\Enums\ClaudeEffort;
 use App\Enums\FindingSeverity;
 use App\Jobs\RunPullRequestReview;
 use App\Models\CodeQuestion;
@@ -816,8 +817,10 @@ it('reviews several pull requests with AI at once, leaving out the ones Claude i
     clickOnce($page, 'internal:role=button[name="Review 2 with AI"s]')
         ->assertSee('Review 2 pull requests with AI?')
         ->assertSeeIn('[data-bulk-review-list] li:has-text("Fix login redirect")', 'Already reviewing')
-        ->assertSee('1 already has an AI review running and is left out.');
+        ->assertSee('1 already has an AI review running and is left out.')
+        ->assertSelected('[role="dialog"] select', 'medium');
 
+    $page->select('[role="dialog"] select', 'low');
     trackRequests($page);
     clickOnce($page, 'internal:role=button[name="Start 1 review"s]');
     waitForRequests($page);
@@ -828,7 +831,10 @@ it('reviews several pull requests with AI at once, leaving out the ones Claude i
         ->assertSeeIn('[data-pull-request-row]:has-text("Add rate limiting")', 'AI review queued')
         ->assertNoJavaScriptErrors();
 
-    expect(PullRequest::firstWhere('number', 101)->reviewRuns()->sole()->status)->toBe(AiTaskStatus::Queued)
+    expect(PullRequest::firstWhere('number', 101)->reviewRuns()->sole())
+        ->status->toBe(AiTaskStatus::Queued)
+        ->effort->toBe(ClaudeEffort::Low)
+        ->ultracode->toBeFalse()
         ->and(PullRequest::firstWhere('number', 102)->reviewRuns()->sole()->is($alreadyReviewing))->toBeTrue();
     Queue::assertPushed(RunPullRequestReview::class, 1);
 });

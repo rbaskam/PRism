@@ -4,6 +4,7 @@ use App\Actions\RefreshPullRequest;
 use App\Enums\AiTaskStatus;
 use App\Enums\AlertType;
 use App\Enums\ClaudeAuthMode;
+use App\Enums\ClaudeEffort;
 use App\Jobs\RunPullRequestReview;
 use App\Jobs\SyncRepository;
 use App\Models\Alert;
@@ -35,7 +36,10 @@ it('starts an AI review when the user is newly asked to review and auto review i
 
     SyncRepository::dispatchSync($repository);
 
-    expect(ReviewRun::sole()->pullRequest->number)->toBe(1);
+    expect(ReviewRun::sole())
+        ->pullRequest->number->toBe(1)
+        ->effort->toBe(ClaudeEffort::Medium)
+        ->ultracode->toBeFalse();
     Queue::assertPushed(RunPullRequestReview::class, 1);
 });
 

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\AlertType;
 use App\Enums\ClaudeAuthMode;
+use App\Enums\ClaudeEffort;
 use App\Enums\NotificationSound;
 use App\Models\Setting;
 use Illuminate\Support\Facades\Crypt;
@@ -32,6 +33,8 @@ class AppSettings
     public const CLAUDE_CREDENTIAL = 'claude.credential';
 
     public const CLAUDE_MODEL = 'claude.model';
+
+    public const CLAUDE_EFFORT = 'claude.effort';
 
     public const CLAUDE_BINARY_PATH = 'claude.binary_path';
 
@@ -243,6 +246,14 @@ class AppSettings
         return $this->get(self::CLAUDE_MODEL) ?: null;
     }
 
+    /**
+     * How hard Claude thinks in everything it does for the user, unless they pick another level for one review.
+     */
+    public function claudeEffort(): ClaudeEffort
+    {
+        return ClaudeEffort::tryFrom((string) $this->get(self::CLAUDE_EFFORT)) ?? ClaudeEffort::DEFAULT;
+    }
+
     public function claudeBinaryPath(): ?string
     {
         return $this->get(self::CLAUDE_BINARY_PATH) ?: null;
@@ -258,7 +269,7 @@ class AppSettings
     /**
      * The Claude connection settings shown on the settings and onboarding pages. Never includes the secret itself.
      *
-     * @return array{auth_mode: ?string, has_credential: bool, model: ?string, binary_path: ?string, max_budget_usd: ?float}
+     * @return array{auth_mode: ?string, has_credential: bool, model: ?string, effort: string, binary_path: ?string, max_budget_usd: ?float}
      */
     public function claudeConnectionSettings(): array
     {
@@ -266,6 +277,7 @@ class AppSettings
             'auth_mode' => $this->claudeAuthMode()?->value,
             'has_credential' => $this->claudeCredential() !== null,
             'model' => $this->claudeModel(),
+            'effort' => $this->claudeEffort()->value,
             'binary_path' => $this->claudeBinaryPath(),
             'max_budget_usd' => $this->claudeMaxBudgetUsd(),
         ];

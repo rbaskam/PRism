@@ -2,6 +2,7 @@
 
 use App\Enums\AiTaskStatus;
 use App\Enums\ClaudeAuthMode;
+use App\Enums\ClaudeEffort;
 use App\Jobs\RunPullRequestReview;
 use App\Models\PullRequest;
 use App\Models\ReviewRun;
@@ -24,6 +25,35 @@ it('queues an AI review with the rendered review prompt', function () {
         ->prompt->toBe("Review {$pullRequest->repository->full_name}#1578 please")
         ->head_sha->toBe($pullRequest->head_sha);
     Queue::assertPushedOn('reviews', RunPullRequestReview::class, fn (RunPullRequestReview $job): bool => $job->reviewRun->is($run));
+});
+
+it('starts reviews with the effort and ultracode the user picked', function () {
+    Queue::fake([RunPullRequestReview::class]);
+    onboardedAccount();
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    [$first, $second, $third] = PullRequest::factory()->count(3)->create();
+
+    $this->post(route('pull-requests.review-runs.store', $first), ['effort' => 'xhigh', 'ultracode' => true])->assertSessionHasNoErrors();
+    $this->post(route('review-runs.bulk-store'), ['pull_request_ids' => [$second->id, $third->id], 'effort' => 'low', 'ultracode' => true])
+        ->assertSessionHasNoErrors();
+
+    expect(ReviewRun::query()->orderBy('id')->get()->map(fn (ReviewRun $run): array => [$run->pull_request_id, $run->effort, $run->ultracode])->all())->toBe([
+        [$first->id, ClaudeEffort::ExtraHigh, true],
+        [$second->id, ClaudeEffort::Low, true],
+        [$third->id, ClaudeEffort::Low, true],
+    ]);
+});
+
+it('refuses to start reviews with an effort Claude Code does not have', function () {
+    Queue::fake([RunPullRequestReview::class]);
+    onboardedAccount();
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $pullRequest = PullRequest::factory()->create();
+
+    $this->post(route('pull-requests.review-runs.store', $pullRequest), ['effort' => 'extreme'])->assertSessionHasErrors('effort');
+    $this->post(route('review-runs.bulk-store'), ['pull_request_ids' => [$pullRequest->id], 'effort' => 'extreme'])->assertSessionHasErrors('effort');
+
+    expect(ReviewRun::count())->toBe(0);
 });
 
 it('does not start a second review while one is running', function () {

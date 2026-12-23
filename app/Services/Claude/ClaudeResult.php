@@ -20,9 +20,12 @@ final readonly class ClaudeResult
     ) {}
 
     /**
+     * Pass `$measuredMs` when Claude had agents working in the background: Claude Code starts a new turn when they
+     * finish, and only says how long the last turn took.
+     *
      * @throws ClaudeException
      */
-    public static function fromJson(string $output): self
+    public static function fromJson(string $output, ?int $measuredMs = null): self
     {
         $decoded = json_decode(trim($output), true);
 
@@ -37,7 +40,7 @@ final readonly class ClaudeResult
         }
 
         $costUsd = isset($decoded['total_cost_usd']) ? (float) $decoded['total_cost_usd'] : null;
-        $durationMs = isset($decoded['duration_ms']) ? (int) $decoded['duration_ms'] : null;
+        $durationMs = $measuredMs ?? (isset($decoded['duration_ms']) ? (int) $decoded['duration_ms'] : null);
 
         if (($decoded['is_error'] ?? false) || ($decoded['subtype'] ?? 'success') !== 'success') {
             throw new ClaudeException(self::describeError($decoded), $costUsd, $durationMs);
