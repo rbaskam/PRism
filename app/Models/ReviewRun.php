@@ -21,7 +21,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $head_sha
  * @property string|null $model
  * @property ClaudeEffort|null $effort Not known for reviews from before users could choose.
- * @property bool $ultracode Claude had several agents review the pull request and check each other's findings.
+ * @property bool $ultracode The user asked for several agents to review the pull request and check each other's findings.
  * @property string $prompt
  * @property string|null $summary
  * @property string|null $verdict

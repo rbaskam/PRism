@@ -160,15 +160,20 @@ class ClaudeCode
 
     /**
      * Claude writes the script its agents follow for every review. It may not run one that is kept in a file or by
-     * name: the pull request can bring its own, and it could start agents by the hundred. Nor may a script give an
-     * agent its own worktree: Claude Code makes that in the user's checkout, not in PRism's worktree, and leaves it
-     * there with a branch when the review is stopped.
+     * name, also not from its own script with workflow(): the pull request can bring its own, and it could start agents
+     * by the hundred. Nor may a script give an agent its own worktree: Claude Code makes that in the user's checkout,
+     * not in PRism's worktree, and leaves it there with a branch when the review is stopped.
+     *
+     * PullRequestReviewPrompt tells Claude what is refused, so it leaves that out instead of giving up on its agents.
+     * What limits a workflow in every case is that its agents have only the read-only tools. These rules come on top.
      *
      * @var list<string>
      */
     public const DENIED_WORKFLOWS = [
         'Workflow(scriptPath:*)',
         'Workflow(name:*)',
+        'Workflow(script:*scriptPath*)',
+        'Workflow(script:*workflow(*)',
         'Workflow(script:*isolation*worktree*)',
         'Workflow(script:*worktree*isolation*)',
     ];

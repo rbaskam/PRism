@@ -200,7 +200,15 @@ describe('with ultracode', function () {
 
             return claudeOption($process, '--tools') === 'Bash,Read,Grep,Glob,Workflow'
                 && $allowed === [...ClaudeCode::READ_ONLY_COMMANDS, 'Workflow']
-                && array_diff([...ClaudeCode::DENIED_COMMANDS, 'Workflow(scriptPath:*)', 'Workflow(name:*)', 'Workflow(script:*isolation*worktree*)'], $denied) === []
+                && array_diff([
+                    ...ClaudeCode::DENIED_COMMANDS,
+                    'Workflow(scriptPath:*)',
+                    'Workflow(name:*)',
+                    'Workflow(script:*scriptPath*)',
+                    'Workflow(script:*workflow(*)',
+                    'Workflow(script:*isolation*worktree*)',
+                    'Workflow(script:*worktree*isolation*)',
+                ], $denied) === []
                 && claudeOption($process, '--permission-mode') === 'dontAsk'
                 && $settings === [...ClaudeCode::SETTINGS, 'ultracode' => true, 'enableWorkflows' => true];
         });

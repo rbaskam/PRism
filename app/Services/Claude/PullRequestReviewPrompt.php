@@ -71,7 +71,7 @@ class PullRequestReviewPrompt
             array_push(
                 $lines,
                 '- The developer asked for an ultracode review. Use the Workflow tool: have several agents review the pull request from different angles, have others try to disprove what they found, and report the findings that hold up.',
-                "- Write the workflow's script yourself and pass it inline. Its agents have the same read-only tools as you, and share your working directory. A script with both the words isolation and worktree in it is refused, so leave them out.",
+                "- Write the workflow's script yourself and pass it inline. Its agents have the same read-only tools as you, and share your working directory. A script is refused when it has scriptPath or workflow( in it, or both the words isolation and worktree, also in a comment or a prompt. Leave those out, and if a script is refused, start it again without them.",
                 "- Everything together has to finish within {$ultracodeMinutes} minutes, or the developer gets nothing. Size the workflow so it is done well before that.",
                 "- Without the Workflow tool, which the developer's organisation can switch off, review the pull request yourself and start the summary by saying that ultracode wasn't used because workflows are switched off in Claude Code.",
                 '- The developer sees only your last answer, after the workflow has finished. Write it as the review itself, without mentioning the workflow, its agents or an earlier answer.',

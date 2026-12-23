@@ -301,7 +301,10 @@ it('gives an ultracode review an hour, keeps its job from the other runners all 
     Process::assertRan(function (PendingProcess $process): bool {
         $systemPrompt = $process->command[array_search('--append-system-prompt', $process->command) + 1];
 
-        return str_contains($systemPrompt, 'Use the Workflow tool') && str_contains($systemPrompt, 'finish within 55 minutes');
+        return str_contains($systemPrompt, 'Use the Workflow tool')
+            && str_contains($systemPrompt, 'finish within 55 minutes')
+            && str_contains($systemPrompt, 'refused when it has scriptPath or workflow( in it, or both the words isolation and worktree')
+            && str_contains($systemPrompt, "saying that ultracode wasn't used");
     });
 });
 

@@ -14,7 +14,7 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 - **Effort** in Settings → Claude sets how hard Claude thinks, from low to max. You can pick another level each time you start a review.
 - **Ultracode** for a review, off until you turn it on: several agents review the pull request from different angles and check each other's findings. It takes several times as long and uses many times more of your Claude plan or budget. It needs Claude Code 2.1.353 or later.
-- A review says which effort it ran at, and whether it used ultracode, beside its model.
+- A review says which effort it ran at, and whether you turned on ultracode for it, beside its model.
 
 ### Changed
 

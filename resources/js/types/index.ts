@@ -193,7 +193,7 @@ export interface ReviewRun {
     model: string | null;
     /** Null for reviews from before users could choose. */
     effort: ClaudeEffort | null;
-    /** Claude had several agents review the pull request and check each other's findings. */
+    /** The user asked for several agents to review the pull request and check each other's findings. */
     ultracode: boolean;
     prompt: string;
     summary: string | null;
