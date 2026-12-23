@@ -101,14 +101,26 @@ export function openReplyDrafts(
     });
 }
 
+/** What can be picked each time a review starts. Without an effort it's the one in Settings → Claude. */
+export type ReviewChoices = Pick<ReviewRun, 'effort' | 'ultracode'>;
+
 /** Queues an AI review of the pull request. */
-export function startReviewRun(pullRequestId: number, options: VisitOptions = {}): void {
-    router.post(route('pull-requests.review-runs.store', { pullRequest: pullRequestId }), {}, pageVisit(options));
+export function startReviewRun(pullRequestId: number, { effort, ultracode }: ReviewChoices, options: VisitOptions = {}): void {
+    router.post(route('pull-requests.review-runs.store', { pullRequest: pullRequestId }), { effort, ultracode }, pageVisit(options));
 }
 
 /** Queues AI reviews of several pull requests, e.g. the ones selected in a list. Claude reviews them in this order. */
-export function startReviewRuns(pullRequestIds: number[], options: VisitOptions = {}): void {
-    router.post(route('review-runs.bulk-store'), { pull_request_ids: pullRequestIds }, { preserveScroll: true, preserveState: true, ...options });
+export function startReviewRuns(pullRequestIds: number[], { effort, ultracode }: ReviewChoices, options: VisitOptions = {}): void {
+    router.post(
+        route('review-runs.bulk-store'),
+        { pull_request_ids: pullRequestIds, effort, ultracode },
+        { preserveScroll: true, preserveState: true, ...options },
+    );
+}
+
+/** "opus · xhigh effort · ultracode": what a review ran with, as far as that was recorded. */
+export function reviewRunSetup(run: Pick<ReviewRun, 'model' | 'effort' | 'ultracode'>): string {
+    return [run.model, run.effort && `${run.effort} effort`, run.ultracode && 'ultracode'].filter(Boolean).join(' · ');
 }
 
 /** Stops an AI review that hasn't finished. */

@@ -78,7 +78,8 @@ export interface SharedData {
     /** The web version is running inside Laravel Sail (Docker), so host CLIs and folders aren't available. */
     isContainer: boolean;
     github: ConnectedGithubUser | null;
-    claude: { configured: boolean };
+    /** Whether Claude is connected, and what a review starts with unless another effort is picked for it. */
+    claude: { configured: boolean; effort: ClaudeEffort; max_budget_usd: number | null };
     /** The app lock from Settings → Security. */
     appLock: { enabled: boolean };
     /** The running app version, e.g. "0.1.0". */
@@ -181,12 +182,19 @@ export interface AvailableRepository {
     has_review_requests: boolean;
 }
 
+/** How hard Claude thinks before it answers. */
+export type ClaudeEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
 export interface ReviewRun {
     id: number;
     status: AiTaskStatus;
     is_active: boolean;
     head_sha: string | null;
     model: string | null;
+    /** Null for reviews from before users could choose. */
+    effort: ClaudeEffort | null;
+    /** Claude had several agents review the pull request and check each other's findings. */
+    ultracode: boolean;
     prompt: string;
     summary: string | null;
     verdict: 'approve' | 'request_changes' | 'comment' | null;

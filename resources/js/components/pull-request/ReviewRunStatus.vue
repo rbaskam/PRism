@@ -19,6 +19,7 @@ import {
     formatDateTime,
     isReviewOutOfDate,
     latestCompletedReviewRun,
+    reviewRunSetup,
     runStartedAt,
     shortSha,
     startReviewRun,
@@ -73,9 +74,12 @@ const queuedHeadline = computed(() => {
     return afterFreeRunners === 1 ? 'Queued — next in line' : `Queued — ${ordinal(afterFreeRunners)} in line`;
 });
 
+/** An ultracode review takes far longer than the others, so how long those usually take says nothing about it. */
+const typicalDuration = computed(() => (latestRun.value?.ultracode ? null : props.typicalReviewDuration));
+
 /** "Reviews of this repository usually take about 3m." */
 const typicalDurationText = computed(() => {
-    const typical = props.typicalReviewDuration;
+    const typical = typicalDuration.value;
 
     if (!typical) {
         return null;
@@ -91,7 +95,7 @@ const now = useNow({ interval: 1000 });
 /** How far the running review is through the time reviews usually take. It is a guide, not a promise. */
 const runningProgress = computed(() => {
     const run = latestRun.value;
-    const typical = props.typicalReviewDuration?.duration_ms;
+    const typical = typicalDuration.value?.duration_ms;
     const startedAt = run?.status === 'running' ? runStartedAt(run) : null;
 
     if (!typical || !startedAt) {
@@ -105,8 +109,9 @@ const runningProgress = computed(() => {
 
 const retrying = ref(false);
 
-function retry(): void {
-    startReviewRun(props.pullRequest.id, {
+/** Runs a failed review again just as it was. */
+function retry(run: ReviewRun): void {
+    startReviewRun(props.pullRequest.id, run, {
         onStart: () => (retrying.value = true),
         onFinish: () => (retrying.value = false),
     });
@@ -157,7 +162,12 @@ function cancel(run: ReviewRun): void {
         >
             <Loader2 class="size-4 shrink-0 animate-spin text-violet-500" />
             <div class="space-y-1 min-w-0">
-                <p class="font-medium">Claude is reviewing… (<ElapsedTime :since="runStartedAt(latestRun)" />)</p>
+                <p class="font-medium">
+                    {{ latestRun.ultracode ? 'Claude is reviewing with ultracode…' : 'Claude is reviewing…' }} (<ElapsedTime
+                        :since="runStartedAt(latestRun)"
+                    />)
+                </p>
+                <p v-if="latestRun.ultracode" class="text-xs opacity-75">Several agents are working on it, so this can take a while.</p>
                 <template v-if="runningProgress && typicalDurationText">
                     <p class="text-xs opacity-75" data-typical-duration>
                         {{ runningProgress.isTakingLonger ? `This one is taking longer than usual. ${typicalDurationText}` : typicalDurationText }}
@@ -208,11 +218,11 @@ function cancel(run: ReviewRun): void {
                 variant="outline"
                 class="shrink-0 border-red-300 bg-transparent hover:bg-red-100 dark:border-red-500/40 dark:hover:bg-red-500/20"
                 :disabled="retrying"
-                @click="retry"
+                @click="retry(latestRun)"
             >
                 <Loader2 v-if="retrying" class="animate-spin" />
                 <RotateCcw v-else />
-                Try again
+                {{ latestRun.ultracode ? 'Try again with ultracode' : 'Try again' }}
             </Button>
         </div>
 
@@ -295,7 +305,7 @@ function cancel(run: ReviewRun): void {
                 <FindingCounts :run="latestCompletedRun" />
                 <span v-if="latestCompletedRun.cost_usd != null" class="tabular-nums">{{ formatCost(latestCompletedRun.cost_usd) }}</span>
                 <span v-if="latestCompletedRun.duration_ms != null" class="tabular-nums">{{ formatDuration(latestCompletedRun.duration_ms) }}</span>
-                <span v-if="latestCompletedRun.model" class="font-mono">{{ latestCompletedRun.model }}</span>
+                <span v-if="reviewRunSetup(latestCompletedRun)" class="font-mono" data-review-setup>{{ reviewRunSetup(latestCompletedRun) }}</span>
             </div>
         </section>
     </div>

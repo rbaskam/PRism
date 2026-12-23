@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\ClaudeAuthMode;
+use App\Enums\ClaudeEffort;
 use App\Services\AppSettings;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -34,6 +35,7 @@ class UpdateClaudeSettingsRequest extends FormRequest
             'auth_mode' => ['nullable', Rule::enum(ClaudeAuthMode::class)],
             'credential' => [Rule::requiredIf($needsCredential && ! $keepsExistingCredential), 'nullable', 'string', 'max:500'],
             'model' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9.\-\[\]_]+$/'],
+            'effort' => ['nullable', Rule::enum(ClaudeEffort::class)],
             'binary_path' => ['nullable', 'string', 'max:1024', function (string $attribute, mixed $value, Closure $fail): void {
                 if (filled($value) && ! is_executable($value)) {
                     $fail('No executable was found at that path.');

@@ -43,9 +43,11 @@ class PullRequestReviewPrompt
     }
 
     /**
+     * Pass `$ultracodeMinutes` for a review by several agents: how long all of them together have.
+     *
      * @param  Collection<int, ReviewFinding>  $previousFindings
      */
-    public function systemPrompt(PullRequest $pullRequest, Collection $previousFindings, bool $hasLocalCheckout): string
+    public function systemPrompt(PullRequest $pullRequest, Collection $previousFindings, bool $hasLocalCheckout, ?int $ultracodeMinutes = null): string
     {
         $repository = $pullRequest->repository->full_name;
         $number = $pullRequest->number;
@@ -64,6 +66,17 @@ class PullRequestReviewPrompt
             '- Keep body short and specific. Put a concrete fix in suggestion, or null if there is none.',
             '- verdict: approve when nothing should block merging, request_changes when something must be fixed first, otherwise comment.',
         ];
+
+        if ($ultracodeMinutes !== null) {
+            array_push(
+                $lines,
+                '- The developer asked for an ultracode review. Use the Workflow tool: have several agents review the pull request from different angles, have others try to disprove what they found, and report the findings that hold up.',
+                "- Write the workflow's script yourself and pass it inline. Its agents have the same read-only tools as you, and share your working directory. A script with both the words isolation and worktree in it is refused, so leave them out.",
+                "- Everything together has to finish within {$ultracodeMinutes} minutes, or the developer gets nothing. Size the workflow so it is done well before that.",
+                "- Without the Workflow tool, which the developer's organisation can switch off, review the pull request yourself and start the summary by saying that ultracode wasn't used because workflows are switched off in Claude Code.",
+                '- The developer sees only your last answer, after the workflow has finished. Write it as the review itself, without mentioning the workflow, its agents or an earlier answer.',
+            );
+        }
 
         if ($previousFindings->isEmpty()) {
             $lines[] = '- previous_findings must be an empty array.';

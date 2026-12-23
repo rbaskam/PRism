@@ -35,6 +35,7 @@ class ClaudeSettingsController extends Controller
         $settings->setMany([
             AppSettings::CLAUDE_AUTH_MODE => $mode?->value,
             AppSettings::CLAUDE_MODEL => $validated['model'] ?? null,
+            AppSettings::CLAUDE_EFFORT => $validated['effort'] ?? null,
             AppSettings::CLAUDE_BINARY_PATH => $validated['binary_path'] ?? null,
             AppSettings::CLAUDE_MAX_BUDGET_USD => $validated['max_budget_usd'] ?? null,
         ]);

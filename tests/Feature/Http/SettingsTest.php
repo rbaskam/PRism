@@ -2,6 +2,7 @@
 
 use App\Enums\AlertType;
 use App\Enums\ClaudeAuthMode;
+use App\Enums\ClaudeEffort;
 use App\Enums\NotificationSound;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\SyncGithub;
@@ -11,6 +12,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
+use Inertia\Testing\AssertableInertia as Assert;
 use Native\Desktop\DataObjects\QueueConfig;
 use Native\Desktop\Facades\QueueWorker;
 
@@ -31,6 +33,28 @@ it('saves an Anthropic API key encrypted', function () {
         ->and($settings->claudeModel())->toBe('sonnet')
         ->and($settings->claudeMaxBudgetUsd())->toBe(2.5)
         ->and(Setting::where('key', AppSettings::CLAUDE_CREDENTIAL)->value('value'))->not->toContain('sk-ant-secret');
+});
+
+it('has Claude work at medium effort until the user chooses another level', function () {
+    onboardedAccount();
+    $effortOnThePage = fn (string $effort): Closure => fn (Assert $page) => $page
+        ->where('settings.effort', $effort)
+        ->where('claude.effort', $effort);
+
+    $this->get(route('settings.claude'))->assertInertia($effortOnThePage('medium'));
+
+    $this->put(route('settings.claude.update'), ['auth_mode' => 'cli_login', 'effort' => 'xhigh'])->assertSessionHasNoErrors();
+
+    expect(app(AppSettings::class)->claudeEffort())->toBe(ClaudeEffort::ExtraHigh);
+    $this->get(route('settings.claude'))->assertInertia($effortOnThePage('xhigh'));
+});
+
+it('refuses an effort Claude Code does not have', function () {
+    onboardedAccount();
+
+    $this->put(route('settings.claude.update'), ['auth_mode' => 'cli_login', 'effort' => 'ultracode'])->assertSessionHasErrors('effort');
+
+    expect(app(AppSettings::class)->claudeEffort())->toBe(ClaudeEffort::Medium);
 });
 
 it('requires a key when switching to API key authentication', function () {

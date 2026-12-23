@@ -3,6 +3,7 @@
 use App\Enums\AiTaskStatus;
 use App\Enums\AlertType;
 use App\Enums\ClaudeAuthMode;
+use App\Enums\ClaudeEffort;
 use App\Jobs\RunPullRequestReview;
 use App\Models\Alert;
 use App\Models\GithubAccount;
@@ -16,6 +17,7 @@ use App\Services\Git\Git;
 use App\Services\Git\PullRequestCheckout;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Queue\MaxAttemptsExceededException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
@@ -255,6 +257,52 @@ it('stops Claude when it runs out of time', function () {
     expect($run->fresh())
         ->status->toBe(AiTaskStatus::Failed)
         ->error->toContain('25 minutes');
+});
+
+it('reviews at the effort picked for it, whatever the setting is by then', function () {
+    GithubAccount::factory()->create();
+    connectClaude();
+    app(AppSettings::class)->set(AppSettings::CLAUDE_EFFORT, 'low');
+    $run = ReviewRun::factory()->queued()->create(['effort' => ClaudeEffort::ExtraHigh]);
+    Process::fake(['*' => Process::result(claudeOutput(['summary' => 's', 'verdict' => 'approve', 'findings' => [], 'previous_findings' => []]))]);
+
+    RunPullRequestReview::dispatchSync($run);
+
+    Process::assertRan(fn (PendingProcess $process): bool => $process->command[array_search('--effort', $process->command) + 1] === 'xhigh');
+    Process::assertDidntRun(fn (PendingProcess $process): bool => str_contains(implode(' ', $process->command), 'Workflow'));
+});
+
+it('gives an ultracode review an hour, keeps its job from the other runners all that time, and records how long it took', function () {
+    GithubAccount::factory()->create();
+    connectClaude();
+    $run = ReviewRun::factory()->queued()->create(['ultracode' => true]);
+    $minutes = 50;
+    Process::fake([
+        '*--version*' => Process::result('2.1.356 (Claude Code)'),
+        '*' => Process::describe()
+            ->output(claudeOutput(['summary' => 's', 'verdict' => 'approve', 'findings' => [], 'previous_findings' => []]))
+            ->iterations($minutes * 60 * ClaudeCode::POLLS_PER_CHECK),
+    ]);
+    $this->freezeTime();
+    Sleep::fake(syncWithCarbon: true);
+    $longestHeld = 0;
+    Sleep::whenFakingSleep(function () use (&$longestHeld): void {
+        $longestHeld = max($longestHeld, now()->getTimestamp() - DB::table('jobs')->value('reserved_at'));
+    });
+    RunPullRequestReview::dispatch($run)->onConnection('database');
+
+    $this->artisan('queue:work', ['connection' => 'database', '--queue' => 'reviews', '--once' => true])->assertSuccessful();
+
+    expect($run->fresh())
+        ->status->toBe(AiTaskStatus::Completed)
+        ->duration_ms->toBe($minutes * 60 * 1000);
+    expect($longestHeld)->toBeLessThanOrEqual(ReviewRun::HEARTBEAT_SECONDS + 1);
+    expect(DB::table('jobs')->count())->toBe(0);
+    Process::assertRan(function (PendingProcess $process): bool {
+        $systemPrompt = $process->command[array_search('--append-system-prompt', $process->command) + 1];
+
+        return str_contains($systemPrompt, 'Use the Workflow tool') && str_contains($systemPrompt, 'finish within 55 minutes');
+    });
 });
 
 it('leaves a cancelled review alone when the queue gives up on its job', function () {

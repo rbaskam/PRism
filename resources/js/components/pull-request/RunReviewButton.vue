@@ -2,14 +2,17 @@
 import { Button, type ButtonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useReviewChoices } from '@/composables/useReviewChoices';
 import type { RepositorySummary } from '@/types';
 import { Link } from '@inertiajs/vue3';
 import { Bot, Info, Loader2, Sparkles } from 'lucide-vue-next';
 import { computed, ref, type HTMLAttributes } from 'vue';
+import ReviewChoiceFields from './ReviewChoiceFields.vue';
 import { failedWithFlash, startReviewRun } from './utils';
 
 /**
- * "Review with AI": shows the prompt Claude will run with before queueing the review.
+ * "Review with AI": shows the prompt Claude will run with before queueing the review, and lets the user pick how hard
+ * Claude thinks this time.
  *
  * It is the filled, main button where a review is the next thing to do: nothing has been reviewed yet, or commits
  * were pushed after the last review. Beside a review that is up to date it is passed `variant="outline"`, so it
@@ -39,6 +42,7 @@ const props = withDefaults(
 
 const open = ref(false);
 const processing = ref(false);
+const choices = useReviewChoices(open);
 
 const label = computed(() => (props.hasRuns ? 'Re-run AI review' : 'Review with AI'));
 
@@ -50,7 +54,7 @@ const promptLink = computed(() =>
 );
 
 function confirm(): void {
-    startReviewRun(props.pullRequestId, {
+    startReviewRun(props.pullRequestId, choices.value, {
         onStart: () => (processing.value = true),
         onFinish: () => (processing.value = false),
         onSuccess: (page) => {
@@ -91,7 +95,7 @@ function confirm(): void {
         </Button>
 
         <Dialog v-model:open="open">
-            <DialogContent class="max-w-2xl">
+            <DialogContent class="max-h-[90vh] max-w-2xl overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle class="flex items-center gap-2">
                         <Bot class="size-5 text-violet-500" />
@@ -110,9 +114,11 @@ function confirm(): void {
                         </Link>
                     </div>
                     <pre
-                        class="max-h-72 overflow-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap"
+                        class="max-h-[clamp(6rem,90vh-29rem,18rem)] overflow-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap"
                         >{{ reviewPrompt }}</pre>
                 </div>
+
+                <ReviewChoiceFields v-model="choices" />
 
                 <p v-if="hasRuns" class="flex items-start gap-2 rounded-md bg-sky-50 p-3 text-xs text-sky-900 dark:bg-sky-500/10 dark:text-sky-200">
                     <Info class="mt-px size-4 shrink-0" />

@@ -137,7 +137,7 @@ MenuBar::create()                         // PendingCreateMenuBar; calling again
 ```php
 'queue_workers' => [
     'default' => ['queues' => ['default'], 'memory_limit' => 128, 'timeout' => 600, 'sleep' => 3],
-    'reviews' => ['queues' => ['reviews'], 'memory_limit' => 256, 'timeout' => 1800, 'sleep' => 3],
+    'reviews' => ['queues' => ['reviews'], 'memory_limit' => 256, 'timeout' => 3600, 'sleep' => 3],
 ],
 // ReviewPullRequest::dispatch($pr)->onQueue('reviews');
 ```
@@ -151,7 +151,7 @@ MenuBar::create()                         // PendingCreateMenuBar; calling again
   - Dev: the `queue:listen` Symfony Process timeout applies per job.
   - **Production: not enforced.** The bundled PHP has no `pcntl` (check with `php -m` on the binary in `nativephp/binaries`), so `queue:work` never arms SIGALRM. A job's `$timeout` is ignored too.
   - Enforce limits with `Process::timeout(1800)`, which works without pcntl.
-- **`retry_after`:** `config/queue.php` → `connections.database.retry_after` (`DB_QUEUE_RETRY_AFTER`, default 90). Keep it above your longest job (e.g. 1900), or run only one worker per long queue.
+- **`retry_after`:** `config/queue.php` → `connections.database.retry_after` (`DB_QUEUE_RETRY_AFTER`, default 90). Keep it above your longest job (e.g. 1900), run only one worker per long queue, or renew the job's `reserved_at` while it works, as `RunPullRequestReview::holdJob()` does for ultracode reviews that take up to an hour.
 - **Quitting the app** tree-kills the workers and their children. The in-flight job stays reserved. On next launch it is re-reserved with attempts=2 > tries=1 and marked failed. Give such jobs a `failed()` handler or `$tries = 2`.
 - **Manual control:** `Native\Desktop\Facades\QueueWorker::up('reviews')` / `::down('reviews')`. The `native:run --no-queue` flag does nothing (`NATIVE_PHP_SKIP_QUEUE` is never read).
 

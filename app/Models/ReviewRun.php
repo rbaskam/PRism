@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AiTaskStatus;
+use App\Enums\ClaudeEffort;
 use Database\Factories\ReviewRunFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -19,6 +20,8 @@ use Illuminate\Support\Carbon;
  * @property AiTaskStatus $status
  * @property string|null $head_sha
  * @property string|null $model
+ * @property ClaudeEffort|null $effort Not known for reviews from before users could choose.
+ * @property bool $ultracode Claude had several agents review the pull request and check each other's findings.
  * @property string $prompt
  * @property string|null $summary
  * @property string|null $verdict
@@ -62,6 +65,8 @@ class ReviewRun extends Model
         'status',
         'head_sha',
         'model',
+        'effort',
+        'ultracode',
         'prompt',
         'summary',
         'verdict',
@@ -96,6 +101,8 @@ class ReviewRun extends Model
     {
         return [
             'status' => AiTaskStatus::class,
+            'effort' => ClaudeEffort::class,
+            'ultracode' => 'boolean',
             'checkout_failed' => 'boolean',
             'cost_usd' => 'float',
             'started_at' => 'datetime',

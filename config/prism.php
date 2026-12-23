@@ -51,7 +51,8 @@ return [
         'reviews' => [
             'queues' => ['reviews'],
             'memory_limit' => 256,
-            'timeout' => 1800,
+            // The longest job is an ultracode review. The others stop sooner, at their own $timeout.
+            'timeout' => 3600,
             'sleep' => 3,
         ],
     ],

@@ -33,6 +33,12 @@ class ClaudeActivity
 
     public const CHANGE = 'change';
 
+    /**
+     * No question, reply draft or code change runs for longer: MakeCodeChanges has the longest time limit. An ultracode
+     * review can, but a review shows that it's still going (see QueuePullRequestReview::whereActive()).
+     */
+    private const LONGEST_JOB_SECONDS = 1800;
+
     public function __construct(private readonly AppSettings $settings) {}
 
     /**
@@ -132,7 +138,7 @@ class ClaudeActivity
 
     /**
      * Limit a query to work that is waiting for a runner or being done. Work still marked as running after the
-     * longest a runner lets a job run was interrupted, usually because PRism quit, and work that has waited a day
+     * longest one can take was interrupted, usually because PRism quit, and work that has waited a day
      * was lost; neither is holding a runner.
      *
      * @template TModel of Model
@@ -147,15 +153,7 @@ class ClaudeActivity
                 ->where('created_at', '>=', now()->subHours(QueuePullRequestReview::QUEUED_FOR_AT_MOST_HOURS)))
             ->orWhere(fn (Builder $query) => $query
                 ->where('status', $running)
-                ->where($runningSince, '>=', now()->subSeconds($this->longestJobSeconds())));
-    }
-
-    /**
-     * The time limit of the runners' queue worker: no job on them runs for longer.
-     */
-    private function longestJobSeconds(): int
-    {
-        return (int) config('prism.queue_workers.'.ReviewRunners::FIRST.'.timeout', 1800);
+                ->where($runningSince, '>=', now()->subSeconds(self::LONGEST_JOB_SECONDS)));
     }
 
     /**

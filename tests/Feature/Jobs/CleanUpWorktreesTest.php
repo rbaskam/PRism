@@ -28,7 +28,8 @@ function worktreeDirectory(string $name, bool $old = true): string
 {
     $path = storage_path("app/worktrees/{$name}");
     File::ensureDirectoryExists($path);
-    touch($path, $old ? now()->subHours(2)->getTimestamp() : now()->getTimestamp());
+    // An ultracode review can use its worktree for an hour, and still has to save its findings then.
+    touch($path, $old ? now()->subHours(2)->getTimestamp() : now()->subMinutes(75)->getTimestamp());
 
     return $path;
 }

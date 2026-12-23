@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
  * What Claude's work has cost and how it went, from what each review, question and code change recorded: how long
  * reviews take, what they cost, and how many of their findings the user marked as not useful.
  *
- * @phpstan-type Work array{kind: string, pull_request_id: int, is_completed: bool, cost_usd: float|null, duration_ms: int|null, at: string|null}
+ * @phpstan-type Work array{kind: string, pull_request_id: int, is_completed: bool, cost_usd: float|null, duration_ms: int|null, at: string|null, is_ultracode: bool}
  * @phpstan-type FinishedWork array{at: string, kind: string, cost_usd: float, duration_ms: int}
  * @phpstan-type RepositoryUsage array{id: int, full_name: string, has_custom_review_prompt: bool, reviews: int, duration_ms: int, cost_usd: float, typical_review_duration_ms: int|null, findings: int, not_useful_findings: int}
  * @phpstan-type Totals array{reviews: int, questions: int, code_changes: int, duration_ms: int, cost_usd: float, cost_by_kind: array<string, float>, typical_review_duration_ms: int|null, findings: int, not_useful_findings: int}
@@ -45,7 +45,8 @@ class ClaudeUsage
 
     /**
      * How long a review of this repository's pull requests usually takes: the median of its latest completed reviews,
-     * or of every repository's while it has had too few to go by. Null until there are enough reviews at all.
+     * or of every repository's while it has had too few to go by. Null until there are enough reviews at all. Ultracode
+     * reviews take several times as long, so they don't count.
      *
      * @return array{duration_ms: int, scope: 'repository'|'all'}|null
      */
@@ -90,7 +91,7 @@ class ClaudeUsage
                 'cost_by_kind' => collect([ClaudeActivity::REVIEW, ClaudeActivity::QUESTION, ClaudeActivity::CHANGE])
                     ->mapWithKeys(fn (string $kind): array => [$kind => self::cost($work->where('kind', $kind))])
                     ->all(),
-                'typical_review_duration_ms' => self::median($completedReviews->pluck('duration_ms')->filter()),
+                'typical_review_duration_ms' => self::typicalDuration($completedReviews),
                 'findings' => $findings->count(),
                 'not_useful_findings' => $findings->where('status', FindingStatus::NotUseful)->count(),
             ],
@@ -116,10 +117,10 @@ class ClaudeUsage
     {
         return ReviewRun::query()
             ->where('created_at', '>=', $since)
-            ->get(['id', 'pull_request_id', 'status', 'cost_usd', 'duration_ms', 'created_at'])
+            ->get(['id', 'pull_request_id', 'status', 'ultracode', 'cost_usd', 'duration_ms', 'created_at'])
             ->toBase()
             ->map(fn (ReviewRun $run): array => self::work(
-                ClaudeActivity::REVIEW, $run->pull_request_id, $run->status === AiTaskStatus::Completed, $run->cost_usd, $run->duration_ms, $run->created_at,
+                ClaudeActivity::REVIEW, $run->pull_request_id, $run->status === AiTaskStatus::Completed, $run->cost_usd, $run->duration_ms, $run->created_at, $run->ultracode,
             ));
     }
 
@@ -161,7 +162,7 @@ class ClaudeUsage
     /**
      * @return Work
      */
-    private static function work(string $kind, int $pullRequestId, bool $isCompleted, ?float $costUsd, ?int $durationMs, ?Carbon $at): array
+    private static function work(string $kind, int $pullRequestId, bool $isCompleted, ?float $costUsd, ?int $durationMs, ?Carbon $at, bool $isUltracode = false): array
     {
         return [
             'kind' => $kind,
@@ -170,6 +171,7 @@ class ClaudeUsage
             'cost_usd' => $costUsd,
             'duration_ms' => $durationMs,
             'at' => $at?->toIso8601String(),
+            'is_ultracode' => $isUltracode,
         ];
     }
 
@@ -200,7 +202,7 @@ class ClaudeUsage
                     'reviews' => $completedReviews->count(),
                     'duration_ms' => (int) $repositoryWork->sum('duration_ms'),
                     'cost_usd' => self::cost($repositoryWork),
-                    'typical_review_duration_ms' => self::median($completedReviews->pluck('duration_ms')->filter()),
+                    'typical_review_duration_ms' => self::typicalDuration($completedReviews),
                     'findings' => $repositoryFindings->count(),
                     'not_useful_findings' => $repositoryFindings->where('status', FindingStatus::NotUseful)->count(),
                 ];
@@ -219,6 +221,7 @@ class ClaudeUsage
     {
         return ReviewRun::query()
             ->where('status', AiTaskStatus::Completed)
+            ->where('ultracode', false)
             ->whereNotNull('duration_ms')
             ->when($repository, fn ($query) => $query->whereRelation('pullRequest', 'repository_id', $repository->id))
             ->latest('id')
@@ -234,6 +237,19 @@ class ClaudeUsage
     private static function cost(Collection $work): float
     {
         return round((float) $work->sum('cost_usd'), 2);
+    }
+
+    /**
+     * How long a review usually takes. Like typicalReviewDuration() it leaves out ultracode reviews, unless there are no
+     * others.
+     *
+     * @param  Collection<int, Work>  $completedReviews
+     */
+    private static function typicalDuration(Collection $completedReviews): ?int
+    {
+        $ordinary = $completedReviews->where('is_ultracode', false)->pluck('duration_ms')->filter();
+
+        return self::median($ordinary->isNotEmpty() ? $ordinary : $completedReviews->pluck('duration_ms')->filter());
     }
 
     /**

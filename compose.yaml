@@ -40,7 +40,7 @@ services:
         restart: unless-stopped
     queue-reviews:
         image: 'sail-8.5/app'
-        command: ['php', 'artisan', 'queue:work', '--queue=reviews', '--tries=1', '--timeout=1800']
+        command: ['php', 'artisan', 'queue:work', '--queue=reviews', '--tries=1', '--timeout=3600']
         environment:
             WWWUSER: '${WWWUSER}'
             LARAVEL_SAIL: 1

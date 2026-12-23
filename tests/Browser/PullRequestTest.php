@@ -2,11 +2,13 @@
 
 use App\Enums\AiTaskStatus;
 use App\Enums\ClaudeAuthMode;
+use App\Enums\ClaudeEffort;
 use App\Enums\CodeChangeStatus;
 use App\Enums\CommentKind;
 use App\Enums\FindingSeverity;
 use App\Enums\FindingStatus;
 use App\Jobs\MakeCodeChanges;
+use App\Jobs\RunPullRequestReview;
 use App\Models\CodeChange;
 use App\Models\CodeQuestion;
 use App\Models\PendingReviewComment;
@@ -749,6 +751,78 @@ it('leaves re-running a review that is up to date as a quiet button', function (
         ->assertNotPresent('[data-review-out-of-date]')
         ->assertSeeIn('header [data-run-review]', 'Re-run AI review')
         ->assertAttributeDoesntContain('header [data-run-review]', 'class', 'bg-primary')
+        ->assertNoJavaScriptErrors();
+});
+
+it('starts a review with the effort and ultracode you pick, and from your usual effort the next time', function () {
+    Queue::fake([RunPullRequestReview::class]);
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    app(AppSettings::class)->set(AppSettings::CLAUDE_EFFORT, 'high');
+    app(AppSettings::class)->set(AppSettings::CLAUDE_MAX_BUDGET_USD, 5);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    $page = visit("/pull-requests/{$pullRequest->id}");
+
+    clickOnce($page, 'header [data-run-review]')
+        ->assertSelected('[role="dialog"] select', 'high')
+        ->assertAttribute('[role="dialog"] [role="switch"]', 'aria-checked', 'false')
+        ->assertDontSee('your maximum in Settings → Claude');
+    // Down to the smallest window the app allows, starting the review doesn't take any scrolling.
+    $page->resize(960, 640)
+        ->assertScript('document.querySelector("[role=dialog]").getBoundingClientRect().bottom <= window.innerHeight')
+        ->assertScript('(({ scrollHeight, clientHeight }) => scrollHeight <= clientHeight)(document.querySelector("[role=dialog]"))');
+    $page->select('[role="dialog"] select', 'xhigh');
+    clickOnce($page, '[role="dialog"] [role="switch"]')
+        ->assertSee('Claude stops without any findings once a review has cost $5.00, your maximum in Settings → Claude.');
+
+    // Closed without starting anything: the costly choice isn't still on the next time.
+    clickOnce($page, 'internal:role=button[name="Cancel"s]')
+        ->assertMissing('[role="dialog"]');
+    clickOnce($page, 'header [data-run-review]')
+        ->assertSelected('[role="dialog"] select', 'high')
+        ->assertAttribute('[role="dialog"] [role="switch"]', 'aria-checked', 'false');
+
+    $page->select('[role="dialog"] select', 'xhigh');
+    clickOnce($page, '[role="dialog"] [role="switch"]')
+        ->assertAttribute('[role="dialog"] [role="switch"]', 'aria-checked', 'true');
+    trackRequests($page);
+    clickOnce($page, 'internal:role=button[name="Start review"s]');
+    waitForRequests($page);
+    $page->assertMissing('[role="dialog"]')
+        ->assertNoJavaScriptErrors();
+
+    expect($pullRequest->reviewRuns()->sole())
+        ->effort->toBe(ClaudeEffort::ExtraHigh)
+        ->ultracode->toBeTrue();
+});
+
+it('says what a review ran with, and runs a failed one again just as it was', function () {
+    Queue::fake([RunPullRequestReview::class]);
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    $pullRequest = PullRequest::firstWhere('number', 101);
+    ReviewRun::factory()->count(3)->for($pullRequest)->create(['head_sha' => 'headsha', 'model' => 'opus', 'effort' => 'medium', 'duration_ms' => 60_000]);
+    ReviewRun::factory()->for($pullRequest)->create([
+        'status' => AiTaskStatus::Failed, 'error' => 'Claude Code did not finish within 55 minutes.', 'summary' => null, 'verdict' => null, 'effort' => 'xhigh', 'ultracode' => true,
+    ]);
+
+    $page = visit("/pull-requests/{$pullRequest->id}")
+        ->assertSeeIn('section [data-review-setup]', 'opus · medium effort');
+    trackRequests($page);
+    clickOnce($page, 'internal:role=button[name="Try again with ultracode"s]');
+    waitForRequests($page);
+
+    $again = $pullRequest->reviewRuns()->latest('id')->first();
+    expect($again)
+        ->status->toBe(AiTaskStatus::Queued)
+        ->effort->toBe(ClaudeEffort::ExtraHigh)
+        ->ultracode->toBeTrue();
+
+    // How long the other reviews took says nothing about this one.
+    $again->update(['status' => AiTaskStatus::Running, 'started_at' => now()]);
+    $page->navigate("/pull-requests/{$pullRequest->id}?tab=history")
+        ->assertSeeIn('li:has-text("Failed") [data-review-setup]', 'xhigh effort · ultracode')
+        ->navigate("/pull-requests/{$pullRequest->id}?tab=findings")
+        ->assertSee('Claude is reviewing with ultracode…')
+        ->assertNotPresent('[data-typical-duration]')
         ->assertNoJavaScriptErrors();
 });
 

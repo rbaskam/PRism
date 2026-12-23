@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\ClaudeAuthMode;
+use App\Enums\ClaudeEffort;
 use App\Enums\NotificationSound;
 use App\Models\CodeQuestion;
 use App\Models\GithubAccount;
@@ -11,6 +13,15 @@ use App\Services\AppSettings;
 use App\Services\DownloadedUpdate;
 use App\Services\UpdateChecker;
 use Tests\Browser\Support\FakeGithub;
+
+/**
+ * JavaScript that gives the text of the option picked in a list. Browsers draw the options themselves, so they don't
+ * count as visible.
+ */
+function pickedOption(string $list): string
+{
+    return "document.querySelector('{$list}').selectedOptions[0].textContent.trim()";
+}
 
 beforeEach(function () {
     onboardedAccount(['login' => 'octocat', 'name' => 'The Octocat']);
@@ -85,6 +96,57 @@ it('says when Claude Code is not installed', function () {
     visit('/settings/claude')
         ->assertSee("Claude Code wasn't found")
         ->assertNoJavaScriptErrors();
+});
+
+it('lets you pick the model and how hard Claude thinks from a list', function () {
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    app(AppSettings::class)->set(AppSettings::CLAUDE_MODEL, 'opus');
+    $page = visit('/settings/claude')
+        ->assertSelected('#claude-model', 'opus')
+        ->assertSelected('#claude-effort', 'medium')
+        ->assertScript(pickedOption('#claude-effort'), 'Medium (default)');
+    trackRequests($page);
+    $page->select('#claude-model', 'claude-opus-5-6')
+        ->select('#claude-effort', 'xhigh');
+    clickOnce($page, 'Save');
+    waitForRequests($page);
+
+    $page->navigate('/settings/claude')
+        ->assertScript(pickedOption('#claude-model'), 'Opus 5.6')
+        ->assertSelected('#claude-effort', 'xhigh')
+        ->assertMissing('#claude-model-name')
+        ->assertNoJavaScriptErrors();
+
+    expect(app(AppSettings::class))
+        ->claudeModel()->toBe('claude-opus-5-6')
+        ->claudeEffort()->toBe(ClaudeEffort::ExtraHigh);
+});
+
+it('takes the name of a model that is not in the list', function () {
+    app(AppSettings::class)->set(AppSettings::CLAUDE_AUTH_MODE, ClaudeAuthMode::CliLogin->value);
+    app(AppSettings::class)->set(AppSettings::CLAUDE_MODEL, 'claude-test-1');
+    $page = visit('/settings/claude')
+        ->assertScript(pickedOption('#claude-model'), 'Another model…')
+        ->assertValue('#claude-model-name', 'claude-test-1');
+    trackRequests($page);
+    $page->fill('#claude-model-name', 'claude-test-2');
+    clickOnce($page, 'Save');
+    waitForRequests($page);
+    expect(app()->build(AppSettings::class)->claudeModel())->toBe('claude-test-2');
+
+    // Picking "Another model…" by itself changes nothing: the name of the picked model stays until another is typed.
+    $page->select('#claude-model', 'claude-opus-5-6')
+        ->assertMissing('#claude-model-name')
+        ->select('#claude-model', '*')
+        ->assertValue('#claude-model-name', 'claude-opus-5-6');
+
+    $page->select('#claude-model', '')
+        ->assertMissing('#claude-model-name');
+    clickOnce($page, 'Save');
+    waitForRequests($page);
+    $page->assertNoJavaScriptErrors();
+
+    expect(app()->build(AppSettings::class)->claudeModel())->toBeNull();
 });
 
 it('saves the review prompt and what Claude may do', function () {
