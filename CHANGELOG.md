@@ -10,6 +10,8 @@ Every pull request adds its user-facing changes under **Unreleased**. When it is
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-23
+
 ### Added
 
 - **Effort** in Settings → Claude sets how hard Claude thinks, from low to max. You can pick another level each time you start a review.
