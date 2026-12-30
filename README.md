@@ -1,6 +1,6 @@
 # Downloads of PRism
 
-**184** downloads of the installers (.dmg, .exe) and **571** of every file attached to a release, as of 2026-12-29.
+**187** downloads of the installers (.dmg, .exe) and **576** of every file attached to a release, as of 2026-12-30.
 
 The [Download stats](https://github.com/rbaskam/PRism/actions/workflows/download-stats.yml) workflow records these once a day. Don't edit this branch by hand: the next run writes over this page, and adds to the two files beside it.
 
@@ -11,6 +11,7 @@ The [Download stats](https://github.com/rbaskam/PRism/actions/workflows/download
 
 | Date | Installers | Change | Every file | Change |
 | --- | ---: | ---: | ---: | ---: |
+| 2026-12-30 | 187 | +3 | 576 | +5 |
 | 2026-12-29 | 184 |  | 571 |  |
 | 2026-12-28 | 184 | +1 | 571 | +1 |
 | 2026-12-27 | 183 |  | 570 |  |
@@ -42,7 +43,7 @@ The [Download stats](https://github.com/rbaskam/PRism/actions/workflows/download
 
 | Release | Installers | Every file |
 | --- | ---: | ---: |
-| v0.39.0 | 4 | 21 |
+| v0.39.0 | 7 | 26 |
 | v0.38.0 | 4 | 20 |
 | v0.37.0 | 3 | 19 |
 | v0.36.0 | 3 | 15 |
@@ -79,10 +80,10 @@ The [Download stats](https://github.com/rbaskam/PRism/actions/workflows/download
 | Kind | Downloads |
 | --- | ---: |
 | `.blockmap` | 193 |
-| `.dmg` | 127 |
-| `.zip` | 105 |
+| `.dmg` | 129 |
+| `.zip` | 107 |
 | `.yml` | 89 |
-| `.exe` | 57 |
+| `.exe` | 58 |
 
 ## What the numbers mean
 
