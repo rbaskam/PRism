@@ -1,6 +1,6 @@
 # Downloads of PRism
 
-**187** downloads of the installers (.dmg, .exe) and **576** of every file attached to a release, as of 2026-12-30.
+**187** downloads of the installers (.dmg, .exe) and **576** of every file attached to a release, as of 2026-12-31.
 
 The [Download stats](https://github.com/rbaskam/PRism/actions/workflows/download-stats.yml) workflow records these once a day. Don't edit this branch by hand: the next run writes over this page, and adds to the two files beside it.
 
@@ -11,6 +11,7 @@ The [Download stats](https://github.com/rbaskam/PRism/actions/workflows/download
 
 | Date | Installers | Change | Every file | Change |
 | --- | ---: | ---: | ---: | ---: |
+| 2026-12-31 | 187 |  | 576 |  |
 | 2026-12-30 | 187 | +3 | 576 | +5 |
 | 2026-12-29 | 184 |  | 571 |  |
 | 2026-12-28 | 184 | +1 | 571 | +1 |
